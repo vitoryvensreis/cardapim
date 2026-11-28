@@ -747,3 +747,8 @@
 .saudacao-situacao { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .75rem; color: var(--c-ink); font-size: .92rem; }
 .saudacao-corrigir { margin: .25rem 0 1rem; }
 .saudacao-subtitulo { margin: 1rem 0 .5rem; color: var(--c-ink); font: 700 .95rem/1.3 var(--f-head); }
+
+/* WhatsApp da plataforma: teste automatico das lojas */
+.teste-automatico-intervalo { max-width: 22rem; margin-top: .75rem; }
+.teste-automatico-intervalo[hidden] { display: none; }
+.teste-automatico-resumo { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; margin-top: .75rem; color: var(--c-muted); font-size: .9rem; }

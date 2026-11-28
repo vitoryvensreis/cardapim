@@ -18,6 +18,7 @@ use Cardapim\Services\Plataforma\AplicativosParceirosService;
 use Cardapim\Services\Plataforma\CobrancaAssinaturas;
 use Cardapim\Services\Plataforma\SmsGatewayService;
 use Cardapim\Services\Plataforma\GoogleMapsService;
+use Cardapim\Services\WhatsApp\TesteAutomaticoConfig;
 use Cardapim\Shared\Seguranca\Cripto;
 
 /**
@@ -180,6 +181,16 @@ final class IntegracoesController extends BasePlataforma
         return Guard::semCache(Response::json($r, $r['ok'] ? 200 : 422));
     }
 
+    /** Liga/desliga e intervalo do teste automatico do WhatsApp das lojas. */
+    public function whatsappTesteAutomatico(): Response
+    {
+        if ($r = $this->entrar(true)) {
+            return $r;
+        }
+        $res = (new TesteAutomaticoConfig($this->db))->salvar(($_POST['ativo'] ?? '') === '1', $this->post('intervalo'), $this->usuario);
+        return $this->responder($res, '/painel/integracoes/whatsapp#teste-automatico');
+    }
+
     public function whatsappTeste(): Response
     {
         if ($r = $this->entrar(true)) {
@@ -340,10 +351,11 @@ final class IntegracoesController extends BasePlataforma
         return $this->tela('gerencia/integracoes/whatsapp', 'integracoes', 'WhatsApp', [
             'plataforma' => true,
             'integracao' => (new IntegracaoRepository($this->db))->buscar(null, 'whatsapp'),
+            'testeAutomatico' => ($cfg = new TesteAutomaticoConfig($this->db))->atual() + ['resumo' => $cfg->resumo()],
             'disponivel' => WhatsAppProvedores::algumDisponivel(),
             'erros' => $erros,
             'valores' => $valores,
-            'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
+            'pageScripts' => ['js/forms.js', 'js/integracoes.js', 'js/teste-automatico.js'],
         ], $status);
     }
 

@@ -260,6 +260,43 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
         <?php endif; ?>
         <?php endif; ?>
 
+        <?php if ($plataforma && isset($testeAutomatico)):
+            $ta = $testeAutomatico;
+            $tr = $ta['resumo']; ?>
+            <section class="bloco" id="teste-automatico" aria-labelledby="titulo-teste-automatico">
+                <div class="bloco-cabecalho">
+                    <h2 id="titulo-teste-automatico"><?= Icon::svg('shield-check') ?>Teste automático das lojas</h2>
+                    <p>No horário de funcionamento, a plataforma manda uma mensagem de teste para cada loja e confere se ela está recebendo. Se não chegar, o sistema reconecta sozinho e avisa a loja.</p>
+                </div>
+                <form method="post" action="<?= $e($base . '/integracoes/whatsapp/teste-automatico') ?>" data-teste-automatico>
+                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                    <?= Campo::alternador('ativo', 'Teste automático ligado', 'Desligado, as mensagens de teste param. A reconexão automática, os alertas de queda e as boas-vindas continuam.', $ta['ativo'], ['data-teste-ativo' => true]) ?>
+                    <div class="teste-automatico-intervalo" data-teste-intervalo<?= $ta['ativo'] ? '' : ' hidden' ?>>
+                        <?= Campo::selecao(['nome' => 'intervalo', 'rotulo' => 'De quanto em quanto tempo', 'valor' => (string) $ta['intervalo'], 'icone' => 'clock',
+                            'erro' => $erros['intervalo'] ?? null, 'dica' => 'Vale a partir do próximo teste de cada loja.'],
+                            array_map('strval', \Cardapim\Services\WhatsApp\TesteAutomaticoConfig::INTERVALOS)) ?>
+                    </div>
+                    <p class="teste-automatico-resumo">
+                        <?php if (!$ta['ativo']): ?>
+                            <span class="etiqueta etiqueta-neutra"><?= Icon::svg('pause') ?>Desligado</span>
+                        <?php elseif ($tr['ultimo'] === null): ?>
+                            <span class="etiqueta etiqueta-atencao"><?= Icon::svg('clock') ?>Nenhum teste ainda</span>
+                            <?= $statusIntegracao === 'conectado' ? 'O primeiro sai quando uma loja conectada estiver no horário de funcionamento.' : 'Conecte o WhatsApp da plataforma para os testes começarem.' ?>
+                        <?php else: ?>
+                            <span class="etiqueta <?= $tr['sem_receber'] > 0 ? 'etiqueta-alerta' : 'etiqueta-ok' ?>"><?= Icon::svg($tr['sem_receber'] > 0 ? 'circle-exclamation-point' : 'circle-check') ?><?= $tr['sem_receber'] > 0 ? 'Loja sem receber' : 'Funcionando' ?></span>
+                            Último teste: <?= $e(date('d/m H:i', (int) $tr['ultimo'])) ?>
+                            · <?= $tr['testadas'] === 1 ? '1 loja testada' : $tr['testadas'] . ' lojas testadas' ?>
+                            · <?= $tr['recebendo'] === 1 ? '1 recebendo' : $tr['recebendo'] . ' recebendo' ?>
+                            <?php if ($tr['sem_receber'] > 0): ?>· <?= $tr['sem_receber'] === 1 ? '1 sem receber' : $tr['sem_receber'] . ' sem receber' ?><?php endif; ?>
+                        <?php endif; ?>
+                    </p>
+                    <div class="bloco-rodape">
+                        <button class="btn btn-primary" type="submit" data-submit-label="Salvando..."><?= Icon::svg('check', 'icon-sm') ?>Salvar</button>
+                    </div>
+                </form>
+            </section>
+        <?php endif; ?>
+
         <section class="bloco" id="teste" aria-labelledby="titulo-teste" data-so-conectado<?= $statusIntegracao === 'conectado' ? '' : ' hidden' ?>>
             <div class="bloco-cabecalho">
                 <h2 id="titulo-teste"><?= Icon::svg('send') ?>Enviar mensagem de teste</h2>

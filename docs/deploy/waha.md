@@ -128,7 +128,7 @@ estiver de pé.
 - Número sem WhatsApp não repete. Boas-vindas que não saiu em 10 minutos é descartada (chegar atrasada atrapalha).
 - Envio interrompido no meio (processo caiu) não repete, para o cliente não receber duas vezes.
 
-## Teste de ponta a ponta (a cada 30 minutos)
+## Teste de ponta a ponta (padrão: a cada 30 minutos)
 
 Feito pelo vigia (`TesteWhatsApp`), só no horário de funcionamento de cada loja e só com o WhatsApp da **plataforma**
 conectado:
@@ -140,6 +140,12 @@ conectado:
    "aparece conectado, mas parou de receber mensagens" (tela do WhatsApp e Visão geral). Só o teste chegando (ou a
    loja conectar de novo) tira esse alerta, porque a sessão continua dizendo que está conectada.
 4. Problema no WhatsApp da plataforma não conta como falha da loja.
+
+**Ligar, desligar e intervalo:** Painel → Integrações → WhatsApp → "Teste automático das lojas" (só o administrador
+da plataforma). Intervalo de 30 minutos, 1 hora ou 2 horas (vale a partir do próximo teste de cada loja). Desligado,
+as mensagens param no mesmo minuto e o alerta "parou de receber" aberto em alguma loja é fechado; reconexão
+automática, alertas de queda e boas-vindas continuam. Guardado em `configuracoes` (chave `whatsapp_teste_automatico`);
+sem registro, ligado a cada 30 minutos. Rota `POST /painel/integracoes/whatsapp/teste-automatico`; mudanças no log.
 
 Estado em `integracoes.dados.teste` da loja (`codigo`, `enviado_em`, `recebido_em`, `proximo_em`, `falhas`).
 
