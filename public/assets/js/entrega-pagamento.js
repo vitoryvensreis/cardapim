@@ -138,4 +138,19 @@
         : 'Não conseguimos pegar a localização agora. Tente de novo perto de uma janela ou use o endereço do Perfil.');
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
   });
+
+  // Forma de calculo da distancia: ao marcar a outra opcao, explica o que muda antes de salvar.
+  var calculoForm = document.querySelector('[data-calculo-form]');
+  if (calculoForm) {
+    var salvo = calculoForm.getAttribute('data-calculo-salvo');
+    var mostrarAvisoCalculo = function () {
+      var marcado = calculoForm.querySelector('input[name="calculo_distancia"]:checked');
+      var valor = marcado ? marcado.value : salvo;
+      calculoForm.querySelectorAll('[data-calculo-aviso]').forEach(function (aviso) {
+        aviso.hidden = valor === salvo || aviso.getAttribute('data-calculo-aviso') !== valor;
+      });
+    };
+    calculoForm.addEventListener('change', mostrarAvisoCalculo);
+    mostrarAvisoCalculo();
+  }
 })();

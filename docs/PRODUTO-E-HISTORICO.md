@@ -83,7 +83,7 @@
 ## Pedidos, entrega e pagamento
 
 - **Tabelas `pedidos` e `pedido_itens`**: todo pedido tem o restaurante (`id_restaurante`) e de quem e: o cliente (`id_cliente`) e/ou a pessoa da equipe que registrou (`id_user`). Linha do tempo em `pedido_eventos`.
-- **Aba "Entrega e pagamento"** do gerente: entrega e/ou retirada, tempo estimado, formas aceitas (Pix pelo app via Asaas do restaurante, Pix na entrega, cartao de debito, cartao de credito e dinheiro) e **areas de entrega por bairro ou por raio em km**, cada uma com taxa e pedido minimo, com "Testar um endereco". Logo abaixo do Painel do entregador, o card **Perfil garçom** libera ou bloqueia remover itens lançados e cancelar comanda pelo garçom.
+- **Aba "Entrega e pagamento"** do gerente: entrega e/ou retirada, tempo estimado, formas aceitas (Pix pelo app via Asaas do restaurante, Pix na entrega, cartao de debito, cartao de credito e dinheiro) e **areas de entrega por bairro ou por raio em km**, cada uma com taxa e pedido minimo (a distancia das faixas e medida pelo trajeto das ruas ou em linha reta, por escolha do restaurante; em linha reta as faixas aparecem como circulos no mapa), com "Testar um endereco". Logo abaixo do Painel do entregador, o card **Perfil garçom** libera ou bloqueia remover itens lançados e cancelar comanda pelo garçom.
 - **Finalizar o pedido** no cardapio: entrega ou retirada, endereco pelo CEP (confere na hora se o restaurante entrega e quanto custa), pagamento (troco, CPF para o Pix) e tela para acompanhar o pedido.
 - Geolocalizacao **sem custo**: BrasilAPI/ViaCEP para CEP e Nominatim (OpenStreetMap) para distancia, respeitando a politica de uso (1 consulta/s e cache).
 - A equipe recebe, prepara e despacha os pedidos no **modo caixa** (seção acima).

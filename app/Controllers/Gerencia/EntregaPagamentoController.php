@@ -8,9 +8,11 @@ use Cardapim\Core\Response;
 use Cardapim\Modules\Entrega\AreaEntrega;
 use Cardapim\Repositories\Gerencia\EntregaPagamentoRepository;
 use Cardapim\Repositories\Gerencia\TaxaPagamentoRepository;
+use Cardapim\Repositories\Plataforma\GoogleMapsRepository;
 use Cardapim\Services\Garcom\PermissoesGarcom;
 use Cardapim\Services\Gerencia\EntregaPagamentoService;
 use Cardapim\Services\Geo\Geocodificador;
+use Cardapim\Services\Geo\MapaBase;
 use Cardapim\Services\Pedidos\Endereco;
 use Cardapim\Services\Pedidos\VerificadorEntrega;
 
@@ -55,6 +57,15 @@ final class EntregaPagamentoController extends BaseGerencia
         }
         $resultado = (new PermissoesGarcom($this->db, $this->restaurante['id']))->salvar($_POST, $this->usuario);
         return $this->voltar($this->url('equipe') . '#perfil-garcom', $resultado->ok ? 'sucesso' : 'erro', $resultado->mensagem);
+    }
+
+    /** Forma de medir a distancia das faixas: pelo trajeto (padrao) ou em linha reta (circulos no mapa). */
+    public function calculo(string $slug): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        return $this->responder($this->servico()->salvarCalculoDistancia($_POST), $this->url('entrega-pagamento') . '#areas-raio');
     }
 
     public function criarArea(string $slug): Response
@@ -175,6 +186,16 @@ final class EntregaPagamentoController extends BaseGerencia
         $areas = $repo->areas($this->restaurante['id']);
         $local = $repo->local($this->restaurante['id']);
         $servico = $this->servico();
+        $calculoDisponivel = $repo->calculoDistanciaDisponivel();
+        $calculo = $repo->calculoDistancia($this->restaurante['id']);
+        // Mapa com os circulos: so no modo linha reta e com o ponto do restaurante definido.
+        $comMapa = $calculoDisponivel && $calculo === 'reta' && $local['latitude'] !== null;
+        $scripts = ['js/forms.js', 'vendor/qrcode-generator/qrcode.js', 'js/entrega-pagamento.js'];
+        $estilos = ['css/entrega-pagamento.css'];
+        if ($comMapa) {
+            $scripts = [...$scripts, 'vendor/leaflet/leaflet.js', 'vendor/protomaps-leaflet/protomaps-leaflet.js', 'js/mapa-base.js', 'js/faixas-mapa.js'];
+            $estilos = ['vendor/leaflet/leaflet.css', ...$estilos];
+        }
         return $this->tela('gerencia/entrega-pagamento', 'entrega-pagamento', 'Entrega e pagamento', [
             'config' => $config,
             'enviado' => $enviado,
@@ -188,10 +209,15 @@ final class EntregaPagamentoController extends BaseGerencia
             'perfilPix' => $this->perfilPix(),
             'taxasDisponivel' => ($taxasRepo = new TaxaPagamentoRepository($this->db))->disponivel(),
             'taxas' => $taxasRepo->regras($this->restaurante['id']),
+            'calculoDisponivel' => $calculoDisponivel,
+            'calculo' => $calculo,
+            'googleAtivo' => $calculoDisponivel && $calculo === 'trajeto' && $this->googleAtivo(),
+            'comMapa' => $comMapa,
+            'mapaArquivo' => $comMapa ? MapaBase::url() : null,
             'teste' => $teste,
             'erros' => $erros,
-            'pageScripts' => ['js/forms.js', 'vendor/qrcode-generator/qrcode.js', 'js/entrega-pagamento.js'],
-            'pageStyles' => ['css/entrega-pagamento.css'],
+            'pageScripts' => $scripts,
+            'pageStyles' => $estilos,
         ], $status);
     }
 
@@ -202,6 +228,17 @@ final class EntregaPagamentoController extends BaseGerencia
         $q->execute([$this->restaurante['id']]);
         $r = $q->fetch(\PDO::FETCH_ASSOC) ?: [];
         return ['nome' => (string) ($r['nome'] ?? ''), 'cidade' => (string) ($r['cidade'] ?? ''), 'telefone' => (string) ($r['telefone'] ?? '')];
+    }
+
+    /** O ADM Master ligou o calculo pelas ruas (Google) na plataforma? Falha ao ler = desligado (linha reta). */
+    private function googleAtivo(): bool
+    {
+        try {
+            $google = (new GoogleMapsRepository($this->db))->buscar();
+        } catch (\Throwable) {
+            return false;
+        }
+        return $google !== null && $google['ativo'];
     }
 
     private function servico(): EntregaPagamentoService
