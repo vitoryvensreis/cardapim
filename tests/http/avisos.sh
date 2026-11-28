@@ -224,11 +224,22 @@ esperar "aviso criado" "$(cut -d' ' -f1 <<<"$r")" "303"
 curl -s -b "$aj" "$base/painel/avisos" -o "$tmp/avisos.html"
 aviso="$(grep -o 'id="aviso-[0-9]*"' "$tmp/avisos.html" | head -1 | grep -o '[0-9]*')"
 contem "aviso novo nasce pausado" "$tmp/avisos.html" 'Pausado'
+# Imagem do aviso: o endereco sai SEM extensao no fim (o Nginx de producao responde 404 para .webp/.png).
+php -r '$i = imagecreatetruecolor(400, 400); imagefill($i, 0, 0, imagecolorallocate($i, 255, 88, 37)); imagepng($i, $argv[1]);' "$tmp/aviso.png"
+t="$(token "$aj" "$base/painel/avisos/$aviso")"
+esperar "aviso com imagem salvo" "$(curl -s -o /dev/null -c "$aj" -b "$aj" -w '%{http_code}' --form-string "_csrf=$t" --form-string 'titulo=Reconecte o WhatsApp CI' \
+  --form-string 'texto=Toque no botão e leia o QR Code.' --form-string botao_destino=whatsapp --form-string 'botao_texto=Reconectar agora' \
+  --form-string "inicio=${hoje}T00:00" --form-string "fim=${amanha}T23:59" --form-string vezes_por_dia=1 -F "imagem=@$tmp/aviso.png;type=image/png" "$base/painel/avisos/$aviso")" "303"
+curl -s -b "$aj" "$base/painel/avisos/$aviso" -o "$tmp/aviso-form.html"
+img="$(grep -o 'data-previa-imagem src="/midia/popups/[a-f0-9]\{32\}-[a-z]*"' "$tmp/aviso-form.html" | grep -o '/midia/popups/[^"]*' || true)"
+esperar "previa do aviso usa endereco sem extensao" "$([[ -n "$img" ]] && echo sim || echo nao)" "sim"
+esperar "imagem do aviso abre" "$(curl -s -o /dev/null -w '%{http_code}' "$base$img")" "200"
 curl -s -b "$gj" "$g/estoque" -o "$tmp/g1.html"
 nao_contem "aviso pausado nao aparece" "$tmp/g1.html" 'Reconecte o WhatsApp CI'
 esperar "ativar aviso" "$(enviar "$aj" "$base/painel/avisos/$aviso/ativo" "$base/painel/avisos" | cut -d' ' -f1)" "303"
 curl -s -b "$gj" "$g/estoque" -o "$tmp/g2.html"
 contem "gerente ve o aviso em qualquer tela" "$tmp/g2.html" 'Reconecte o WhatsApp CI'
+contem "pop-up do gerente mostra a imagem pelo endereco sem extensao" "$tmp/g2.html" "src=\"$img\""
 contem "botao leva para o WhatsApp da propria loja" "$tmp/g2.html" "href=\"/$slug/gerencia/integracoes/whatsapp\""
 curl -s -b "$gj" "$g/financeiro" -o "$tmp/g3.html"
 nao_contem "1 vez por dia: nao repete no mesmo dia" "$tmp/g3.html" 'Reconecte o WhatsApp CI'

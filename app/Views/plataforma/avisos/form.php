@@ -7,7 +7,7 @@ use Cardapim\Shared\Html\Campo;
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $v = static fn (string $c): string => is_scalar($valores[$c] ?? null) ? (string) $valores[$c] : '';
 $novo = $aviso === null;
-$imagemAtual = $aviso['imagem_path'] ?? null;
+$imagemAtual = isset($aviso['imagem_path']) && $aviso['imagem_path'] !== null ? \Cardapim\Shared\MidiaUrl::publica((string) $aviso['imagem_path']) : null;
 $destinos = ['' => 'Sem botão'] + array_map(static fn (array $d): string => $d[0], AvisosLojaService::DESTINOS) + [AvisosLojaService::EXTERNO => 'Outro endereço (link externo)'];
 $vezes = [];
 for ($i = 1; $i <= AvisosLojaService::VEZES_MAX; $i++) {
