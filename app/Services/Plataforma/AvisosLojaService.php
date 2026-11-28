@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cardapim\Services\Plataforma;
 
 use Cardapim\Modules\Restaurante\PopupUpload;
+use Cardapim\Shared\MidiaUrl;
 use Cardapim\Services\Auditoria;
 use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Services\Gerencia\Resultado;
@@ -244,7 +245,8 @@ final class AvisosLojaService
             'id' => (int) $a['id'],
             'titulo' => (string) $a['titulo'],
             'texto' => $a['texto'] !== null ? (string) $a['texto'] : null,
-            'imagem' => $a['imagem_path'] !== null ? (string) $a['imagem_path'] : null,
+            // Sem a extensao no fim (MidiaUrl): o Nginx responde 404 para .webp/.png antes de chegar ao PHP.
+            'imagem' => $a['imagem_path'] !== null ? MidiaUrl::publica((string) $a['imagem_path']) : null,
             'botao_texto' => $a['botao_texto'] !== null ? (string) $a['botao_texto'] : null,
             'botao_url' => self::link($a, $slug),
             'externo' => ($a['botao_destino'] ?? null) === self::EXTERNO,
