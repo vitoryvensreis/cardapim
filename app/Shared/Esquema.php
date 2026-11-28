@@ -57,6 +57,8 @@ final class Esquema
         'meio_a_meio' => ['produto_meio_sabores', 'id_sabor'],
         // Avisos da plataforma para as lojas (pop-up do gerente); exibicoes criada por ultimo.
         'avisos_loja' => ['avisos_loja_exibicoes', 'clicou_em'],
+        // Forma de medir a distancia das faixas por restaurante (trajeto ou linha reta).
+        'calculo_distancia' => ['restaurante_entrega_pagamento', 'calculo_distancia'],
         'fiscal_restaurante' => ['restaurante_fiscal', 'dados'],
         'fiscal_produtos' => ['fiscal_produtos', 'dados'],
         'fiscal_visibilidade' => ['fiscal_visibilidade', 'visivel'],

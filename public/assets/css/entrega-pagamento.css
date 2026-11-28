@@ -94,3 +94,44 @@
 .pix-teste-qr { width: 100%; max-width: 14rem; padding: .5rem; border-radius: var(--r-md); background: var(--c-white); }
 .pix-teste-qr svg { display: block; width: 100%; height: auto; }
 .pix-teste-resultado textarea { width: 100%; font: .75rem/1.35 ui-monospace, monospace; word-break: break-all; resize: none; }
+
+/* Forma de calculo da distancia (trajeto ou linha reta) */
+.calculo-form { margin: 0 0 1rem; padding: 1rem; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-white); }
+.calculo-legenda { margin-bottom: .6rem; color: var(--c-ink); font: 700 .95rem/1.25 var(--f-head); }
+.opcoes-calculo { display: grid; gap: .6rem; }
+.calculo-aviso { font-size: .88rem; }
+.calculo-aviso[hidden] { display: none !important; }
+.calculo-indisponivel { margin: 0 0 1rem; }
+
+/* Faixas em linha reta como circulos no mapa */
+.faixas-mapa-bloco { display: grid; gap: .5rem; margin-bottom: 1rem; }
+.faixas-mapa-bloco[hidden] { display: none; }
+.faixas-mapa { height: clamp(18rem, 55vh, 30rem); border: 1px solid var(--c-line); border-radius: var(--r-lg); overflow: hidden; background: #efe9e6; z-index: 0; }
+.faixas-mapa-dica { display: flex; align-items: flex-start; gap: .4rem; margin: 0; font-size: .88rem; }
+.faixas-mapa-dica .icon { flex: none; margin-top: .15rem; }
+.faixas-marcador { display: grid; place-items: center; border-radius: 50%; background: var(--c-wine); color: var(--c-white); box-shadow: 0 2px 6px rgba(36, 6, 13, .35); }
+.faixas-marcador .icon { width: 1.25rem; height: 1.25rem; }
+.faixas-marcador-teste { background: var(--c-orange); }
+.faixas-rotulo { width: auto !important; height: auto !important; background: none; border: 0; }
+.faixas-rotulo-texto {
+  display: inline-block; padding: .2rem .5rem; border-radius: 999px; background: var(--c-white); color: var(--c-wine);
+  font: 700 .78rem/1.2 var(--f-head); white-space: nowrap; box-shadow: 0 1px 4px rgba(36, 6, 13, .25); transform: translate(-50%, -125%);
+}
+.faixas-rotulo-texto.is-pausada { color: var(--c-muted); }
+.faixas-alca {
+  border: 3px solid var(--c-white); border-radius: 50%; background: var(--faixa-cor, var(--c-orange));
+  box-shadow: 0 1px 5px rgba(36, 6, 13, .45); cursor: ew-resize; touch-action: none;
+}
+.faixa-passos { display: flex; gap: .4rem; margin-top: .4rem; }
+.faixa-passos .btn { min-height: 2.75rem; }
+.faixa-nao-salva { grid-column: 1 / -1; margin: .25rem 0 0; color: var(--c-orange-700); font-size: .86rem; font-weight: 700; }
+.faixa-nao-salva[hidden] { display: none; }
+.lista-item.faixa-alterada { box-shadow: inset 3px 0 0 var(--c-orange); }
+
+@media (min-width: 40rem) {
+  .opcoes-calculo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .calculo-form { padding: 1.1rem 1.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .faixas-mapa .leaflet-zoom-anim .leaflet-zoom-animated { transition: none !important; }
+}

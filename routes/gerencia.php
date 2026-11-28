@@ -126,6 +126,7 @@ return static function (Router $router): void {
     $router->post($g . '/entrega-pagamento/pix-teste', [EntregaPagamentoController::class, 'testarPixChave']);
     $router->post($g . '/entrega-pagamento/entregador', [EntregaPagamentoController::class, 'entregador']);
     $router->post($g . '/entrega-pagamento/garcom', [EntregaPagamentoController::class, 'salvarGarcom']);
+    $router->post($g . '/entrega-pagamento/calculo', [EntregaPagamentoController::class, 'calculo']);
     $router->post($g . '/entrega-pagamento/areas', [EntregaPagamentoController::class, 'criarArea']);
     $router->post($g . '/entrega-pagamento/areas/{id}', [EntregaPagamentoController::class, 'atualizarArea']);
     $router->post($g . '/entrega-pagamento/areas/{id}/pausar', [EntregaPagamentoController::class, 'alternarArea']);

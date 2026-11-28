@@ -25,6 +25,42 @@ final class EntregaPagamentoRepository
         return Esquema::tem($this->db, 'pix_chave');
     }
 
+    /** Formas de medir a distancia das faixas de km. 'trajeto' e o padrao (comportamento anterior). */
+    public const CALCULOS = ['trajeto', 'reta'];
+
+    /** A escolha da forma de calculo ja existe no banco (antes da migration tudo funciona como 'trajeto'). */
+    public function calculoDistanciaDisponivel(): bool
+    {
+        return Esquema::tem($this->db, 'calculo_distancia');
+    }
+
+    /** 'trajeto' (pelas ruas quando o Google da plataforma esta ligado) ou 'reta'. */
+    public function calculoDistancia(int $idRestaurante): string
+    {
+        if (!$this->calculoDistanciaDisponivel()) {
+            return 'trajeto';
+        }
+        $q = $this->db->prepare('SELECT calculo_distancia FROM restaurante_entrega_pagamento WHERE id_restaurante = ?');
+        $q->execute([$idRestaurante]);
+        $v = $q->fetchColumn();
+        return $v === 'reta' ? 'reta' : 'trajeto';
+    }
+
+    public function salvarCalculoDistancia(int $idRestaurante, string $calculo): void
+    {
+        if (!in_array($calculo, self::CALCULOS, true)) {
+            throw new \InvalidArgumentException('Forma de cálculo inválida.');
+        }
+        $existe = $this->db->prepare('SELECT 1 FROM restaurante_entrega_pagamento WHERE id_restaurante = ?');
+        $existe->execute([$idRestaurante]);
+        if ($existe->fetchColumn() !== false) {
+            $this->db->prepare('UPDATE restaurante_entrega_pagamento SET calculo_distancia = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id_restaurante = ?')
+                ->execute([$calculo, $idRestaurante]);
+            return;
+        }
+        $this->db->prepare('INSERT INTO restaurante_entrega_pagamento (id_restaurante, calculo_distancia) VALUES (?, ?)')->execute([$idRestaurante, $calculo]);
+    }
+
     /** @return list<string> */
     private function campos(): array
     {

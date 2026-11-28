@@ -23,6 +23,10 @@ use Throwable;
  * Coordenadas do cliente (so quando ha faixa de km e o bairro nao esta na lista), nesta ordem:
  * endereco digitado no mapa (Nominatim) -> coordenadas do CEP -> localizacao do celular.
  * Se o celular e o endereco discordarem por mais de 1,5 km, vale o endereco digitado (e para la que vai a entrega).
+ *
+ * Forma de medir a distancia (restaurante_entrega_pagamento.calculo_distancia):
+ * - trajeto (padrao): rota pelas ruas (Google Routes) quando o Google da plataforma esta ligado; senao linha reta;
+ * - reta: sempre linha reta, sem chamada paga (as faixas aparecem como circulos no mapa da gerencia).
  */
 final class VerificadorEntrega
 {
@@ -53,9 +57,13 @@ final class VerificadorEntrega
         if ($escolha['area'] === null && AreaEntrega::precisaDeLocalizacao($areas)) {
             $local = $repo->local($idRestaurante);
             if ($local['latitude'] !== null) {
-                // A configuracao e GLOBAL e somente o adm_master pode altera-la.
+                // Pelo trajeto so quando o restaurante escolheu 'trajeto' (o padrao) E o adm_master ligou o Google
+                // da plataforma. Com 'reta', ou com o Google desligado, mede em linha reta (Haversine, sem chamada paga).
                 // Bairros continuam com prioridade e nao consomem chamadas pagas.
-                $google = (new GoogleMapsRepository($this->db))->buscar();
+                $google = null;
+                if ($repo->calculoDistancia($idRestaurante) === 'trajeto') {
+                    $google = (new GoogleMapsRepository($this->db))->buscar();
+                }
                 $googleAtivo = $google !== null && $google['ativo'];
                 if ($googleAtivo) {
                     $destino = trim(implode(', ', array_filter([

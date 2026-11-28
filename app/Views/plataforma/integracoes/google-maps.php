@@ -11,7 +11,7 @@ $url = $base . '/integracoes/google-maps';
         <div>
             <a class="voltar-link" href="<?= $e($base . '/integracoes') ?>"><?= Icon::svg('arrow-left', 'icon-sm') ?>Integrações</a>
             <h1>Google Maps — distâncias de entrega</h1>
-            <p>Uma chave da plataforma para todos os restaurantes. Quando ativado, a distância pelas ruas substitui o cálculo em linha reta das faixas de entrega.</p>
+            <p>Uma chave da plataforma para todos os restaurantes. Quando ativado, as faixas de entrega dos restaurantes que escolheram "Pelo trajeto das ruas" (o padrão) passam a ser medidas pelas ruas. Quem escolheu "Em linha reta" não usa o Google.</p>
         </div>
         <span class="etiqueta <?= $google['ativo'] ? 'etiqueta-ok' : 'etiqueta-neutra' ?>">
             <?= Icon::svg($google['ativo'] ? 'circle-check' : 'power', 'icon-sm') ?>
@@ -52,7 +52,7 @@ $url = $base . '/integracoes/google-maps';
                     </form>
                 <?php else: ?>
                     <form method="post" action="<?= $e($url . '/ativar') ?>"
-                          data-confirm="Ao ativar, todos os restaurantes que cobram por distância passarão a usar quilômetros pelas ruas. As taxas podem mudar. Continuar?"
+                          data-confirm="Ao ativar, os restaurantes que cobram por distância pelo trajeto (o padrão) passarão a usar quilômetros pelas ruas. As taxas podem mudar. Continuar?"
                           data-confirm-titulo="Ativar Google para toda a plataforma?" data-confirm-acao="Ativar Google">
                         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                         <button class="btn btn-primary" type="submit" <?= $google['testado_em'] === '' ? 'disabled' : '' ?>>
@@ -85,7 +85,7 @@ $url = $base . '/integracoes/google-maps';
         <section class="bloco">
             <div class="bloco-cabecalho"><h2><?= Icon::svg('unplug') ?>Remover integração</h2></div>
             <form method="post" action="<?= $e($url . '/remover') ?>"
-                  data-confirm="Apagar a chave desligará a Routes API para todos os restaurantes. O cálculo atual em linha reta será restaurado."
+                  data-confirm="Apagar a chave desligará a Routes API para todos os restaurantes. Todos passam a ser calculados em linha reta."
                   data-confirm-titulo="Remover chave Google?" data-confirm-acao="Remover" data-confirm-perigo="1">
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                 <button class="btn btn-outline btn-sm link-perigo" type="submit"><?= Icon::svg('unplug', 'icon-sm') ?>Apagar chave</button>

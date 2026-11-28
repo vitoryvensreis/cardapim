@@ -210,6 +210,21 @@ t="$(token "$ej" "$base/login/verificacao")"
 esperar "codigo do e-mail entra" "$(curl -s -o /dev/null -c "$ej" -b "$ej" -w '%{http_code} %{redirect_url}' --data-urlencode "_csrf=$t" --data-urlencode "codigo=$(ultimo_codigo)" "$base/login/verificacao")" "303 $g"
 esperar "desligar e-mail" "$(enviar "$gj" /minha-conta/dois-fatores/desativar senha="$senha" | cut -d' ' -f1)" "303"
 
+echo "Forma de calculo da distancia (trajeto ou linha reta)"
+esperar "entrega e pagamento abre" "$(pagina "$gj" "$g/entrega-pagamento")" "200"
+contem "escolha da forma de calculo" "$tmp/pagina.html" 'Como medir a distância até o cliente'
+contem "padrao pelo trajeto" "$tmp/pagina.html" 'value="trajeto" checked'
+esperar "salvar linha reta" "$(enviar "$gj" /entrega-pagamento/calculo calculo_distancia=reta | cut -d' ' -f1)" "303"
+esperar "linha reta salva" "$(pagina "$gj" "$g/entrega-pagamento")" "200"
+contem "linha reta marcada" "$tmp/pagina.html" 'value="reta" checked'
+esperar "valor invalido volta para a tela" "$(enviar "$gj" /entrega-pagamento/calculo calculo_distancia=helicoptero | cut -d' ' -f1)" "303"
+esperar "valor invalido avisa erro" "$(flash "$gj" "$g/entrega-pagamento")" "painel-flash-erro"
+pagina "$gj" "$g/entrega-pagamento" >/dev/null
+contem "valor invalido nao muda a escolha" "$tmp/pagina.html" 'value="reta" checked'
+esperar "voltar ao trajeto" "$(enviar "$gj" /entrega-pagamento/calculo calculo_distancia=trajeto | cut -d' ' -f1)" "303"
+pagina "$gj" "$g/entrega-pagamento" >/dev/null
+contem "trajeto marcado de novo" "$tmp/pagina.html" 'value="trajeto" checked'
+
 if [[ "$falhas" -gt 0 ]]; then
   echo "$falhas falha(s) no teste das abas da gerencia."
   exit 1

@@ -2,6 +2,7 @@
 /**
  * Aba Entrega e pagamento. Espera: $config, $enviado, $bairros, $faixas, $local, $precisaLocal, $asaasConectado, $taxasDisponivel, $taxas, $entregadorVeValores, $permissoesGarcom,
  * $pixChaveDisponivel, $pixChave (dados salvos do Pix pela chave), $perfilPix (nome, cidade e telefone do Perfil, para sugerir),
+ * $calculoDisponivel, $calculo ('trajeto'|'reta'), $googleAtivo, $comMapa (circulos no mapa), $mapaArquivo,
  * $teste (null ou resultado do "Testar um endereco"), $erros (por formulario), $restaurante, $base, $csrf.
  */
 use Cardapim\Core\Icon;
@@ -46,7 +47,7 @@ $formArea = static function (string $tipo, ?array $area, array $valores, array $
                     'erro' => $errosForm['cidade'] ?? null, 'attrs' => ['maxlength' => 100, 'data-validate' => 'required']]) ?>
             <?php else: ?>
                 <?= Campo::texto(['nome' => 'raio_km', 'id' => $prefixo . '-raio', 'rotulo' => 'Entrega até', 'valor' => $v('raio_km', $area !== null ? Numero::decimalCampo((string) $area['raio_km']) : ''), 'icone' => 'map-pin',
-                    'sufixo' => 'km', 'erro' => $errosForm['raio_km'] ?? null, 'dica' => 'Limite da faixa em quilômetros. O ADM Master define se o cálculo é em linha reta ou pelas ruas.', 'attrs' => ['inputmode' => 'decimal', 'maxlength' => 6, 'data-validate' => 'required', 'placeholder' => '3']]) ?>
+                    'sufixo' => 'km', 'erro' => $errosForm['raio_km'] ?? null, 'dica' => 'Até quantos km do restaurante vale esta taxa.', 'attrs' => ['inputmode' => 'decimal', 'maxlength' => 6, 'data-validate' => 'required', 'placeholder' => '3']]) ?>
             <?php endif; ?>
             <?= Campo::texto(['nome' => 'taxa', 'id' => $prefixo . '-taxa', 'rotulo' => 'Taxa de entrega', 'valor' => $v('taxa', $area !== null ? Numero::dinheiroCampo((string) $area['taxa']) : ''), 'icone' => 'banknote',
                 'opcional' => true, 'erro' => $errosForm['taxa'] ?? null, 'dica' => 'Vazio = entrega grátis.', 'attrs' => ['inputmode' => 'numeric', 'data-mask' => 'money', 'placeholder' => '0,00']]) ?>
@@ -69,7 +70,9 @@ $listaAreas = static function (array $lista, string $tipo) use ($e, $base, $csrf
             $pausada = (int) $a['ativo'] !== 1;
             $errosItem = $erros['area' . $a['id']] ?? [];
             $taxaCentavos = Numero::centavos((string) $a['taxa']); ?>
-            <li class="lista-item<?= $pausada ? ' lista-item-pausado' : '' ?>" id="area-<?= (int) $a['id'] ?>">
+            <li class="lista-item<?= $pausada ? ' lista-item-pausado' : '' ?>" id="area-<?= (int) $a['id'] ?>"<?php if ($tipo === 'raio'): ?>
+                data-faixa="<?= (int) $a['id'] ?>" data-raio="<?= $e((string) $a['raio_km']) ?>" data-pausada="<?= $pausada ? '1' : '0' ?>"
+                data-taxa-texto="<?= $e($taxaCentavos === 0 ? 'Grátis' : Numero::reais((string) $a['taxa'])) ?>"<?php endif; ?>>
                 <div class="lista-principal">
                     <span class="lista-icone" aria-hidden="true"><?= Icon::svg($tipo === 'bairro' ? 'map-pin' : 'locate-fixed') ?></span>
                     <span class="lista-titulo">
@@ -364,6 +367,43 @@ $listaAreas = static function (array $lista, string $tipo) use ($e, $base, $csrf
                 <p class="field-msg ficha-erro" data-local-erro role="alert" hidden></p>
                 <small class="texto-suave">Dica: abra esta tela no celular, dentro do restaurante, e toque em "Usar a localização deste aparelho". É o jeito mais preciso.</small>
             </div>
+            <?php if ($calculoDisponivel): ?>
+                <form method="post" action="<?= $e($base . '/entrega-pagamento/calculo') ?>" class="calculo-form" data-calculo-form data-calculo-salvo="<?= $e($calculo) ?>">
+                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                    <fieldset class="opcoes-modo opcoes-calculo">
+                        <legend class="calculo-legenda">Como medir a distância até o cliente</legend>
+                        <label class="opcao-modo">
+                            <input type="radio" name="calculo_distancia" value="trajeto"<?= $calculo === 'trajeto' ? ' checked' : '' ?>>
+                            <span><strong><?= Icon::svg('car', 'icon-sm') ?>Pelo trajeto das ruas</strong><small>Conta o caminho que o entregador faz de carro. É o mais justo.</small></span>
+                        </label>
+                        <label class="opcao-modo">
+                            <input type="radio" name="calculo_distancia" value="reta"<?= $calculo === 'reta' ? ' checked' : '' ?>>
+                            <span><strong><?= Icon::svg('locate-fixed', 'icon-sm') ?>Em linha reta</strong><small>Mede a distância direta a partir do restaurante. Você vê as faixas como círculos no mapa.</small></span>
+                        </label>
+                    </fieldset>
+                    <p class="opcao-aviso calculo-aviso" data-calculo-aviso="reta" role="status" hidden><?= Icon::svg('info', 'icon-sm') ?>Suas faixas continuam as mesmas. Em linha reta a distância costuma ser menor que pelas ruas: depois de salvar, confira os círculos e os valores.</p>
+                    <p class="opcao-aviso calculo-aviso" data-calculo-aviso="trajeto" role="status" hidden><?= Icon::svg('info', 'icon-sm') ?>Suas faixas continuam as mesmas. Pelas ruas a distância costuma ser maior que em linha reta: depois de salvar, confira os valores.</p>
+                    <div class="form-acoes form-acoes-esquerda">
+                        <button class="btn btn-primary btn-sm" type="submit" data-submit-label="Salvando..."><?= Icon::svg('save', 'icon-sm') ?>Salvar forma de cálculo</button>
+                    </div>
+                </form>
+                <?php if ($calculo === 'trajeto' && !$googleAtivo): ?>
+                    <div class="notice notice-info calculo-indisponivel"><?= Icon::svg('info') ?><div>O cálculo pelo trajeto está indisponível no momento. Enquanto isso, a distância é medida em linha reta.</div></div>
+                <?php endif; ?>
+            <?php endif; ?>
+            <?php if ($comMapa):
+                $pontoTeste = $teste['resultado'] ?? null; ?>
+                <div class="faixas-mapa-bloco" data-faixas-mapa-bloco hidden>
+                    <div class="faixas-mapa" data-faixas-mapa role="application" aria-label="Mapa com as faixas de entrega em volta do restaurante"
+                         data-lat="<?= $e((string) $local['latitude']) ?>" data-lon="<?= $e((string) $local['longitude']) ?>"<?php if (!empty($mapaArquivo)): ?> data-mapa-arquivo="<?= $e((string) $mapaArquivo) ?>"<?php endif; ?>
+                         <?php if (is_array($pontoTeste) && ($pontoTeste['latitude'] ?? null) !== null): ?>data-teste-lat="<?= $e((string) $pontoTeste['latitude']) ?>" data-teste-lon="<?= $e((string) $pontoTeste['longitude']) ?>"<?php endif; ?>></div>
+                    <p class="texto-suave faixas-mapa-dica"><?= Icon::svg('move', 'icon-sm') ?>Arraste a bolinha na borda de um círculo para mudar a distância, ou use "Editar" na lista. Depois toque em "Salvar alterações" da faixa.</p>
+                </div>
+                <template data-icone-loja><?= Icon::svg('store') ?></template>
+                <template data-icone-cliente><?= Icon::svg('map-pin') ?></template>
+            <?php elseif ($calculoDisponivel && $calculo === 'reta' && $local['latitude'] === null): ?>
+                <p class="texto-suave">Defina a localização do restaurante acima para ver as faixas como círculos no mapa.</p>
+            <?php endif; ?>
             <?php if ($faixas === []): ?>
                 <p class="texto-suave">Nenhuma faixa ainda. Exemplo: até 3 km por R$ 5,00 e até 6 km por R$ 8,00.</p>
             <?php else: ?>

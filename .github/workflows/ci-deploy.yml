@@ -139,6 +139,8 @@ jobs:
           php tests/unit/fiscal-emissao.php
           php tests/unit/fiscal-danfe.php
           node --check public/assets/js/caixa-fiscal.js
+          node --check public/assets/js/faixas-mapa.js
+          node --check public/assets/js/entrega-pagamento.js
           bash -n deploy/scripts/apply-fiscal-restaurante.sh
           bash -n deploy/scripts/apply-fiscal-produtos.sh
           bash -n deploy/scripts/apply-fiscal-liberacoes.sh
@@ -154,6 +156,7 @@ jobs:
           bash -n deploy/scripts/apply-avisos-loja.sh
           bash -n deploy/scripts/apply-popup-cardapio.sh
           bash -n deploy/scripts/apply-meio-a-meio.sh
+          bash -n deploy/scripts/apply-calculo-distancia.sh
           bash -n deploy/scripts/install-fiscal-fila-cron.sh
           php -l bin/fiscal-fila.php
 
@@ -228,6 +231,7 @@ jobs:
           php database/verify-avisos-loja.php --verify
           php database/verify-popup-cardapio.php --verify
           php database/verify-meio-a-meio.php --verify
+          php database/verify-calculo-distancia.php --verify
           php database/seed-demo-planos.php --apply
           php database/seed-demo-planos.php --apply
           php database/seed-demo-planos.php --verify

@@ -267,6 +267,33 @@ final class EntregaPagamentoService
             : 'Pronto: o entregador não vê mais os valores das taxas. Ele continua vendo quanto deve receber do cliente.');
     }
 
+    /** Como medir a distancia das faixas de km: pelo trajeto (padrao) ou em linha reta. @param array<string,mixed> $e */
+    public function salvarCalculoDistancia(array $e): Resultado
+    {
+        if (!$this->repo->calculoDistanciaDisponivel()) {
+            return Resultado::falha('Esta opção ainda não está disponível. Tente de novo mais tarde.');
+        }
+        $novo = $e['calculo_distancia'] ?? '';
+        if (!is_string($novo) || !in_array($novo, EntregaPagamentoRepository::CALCULOS, true)) {
+            return Resultado::falha('Escolha como a distância deve ser calculada.');
+        }
+        $antes = $this->repo->calculoDistancia($this->idRestaurante);
+        if ($novo === $antes) {
+            return Resultado::sucesso('Nada mudou: a distância já é calculada ' . self::nomeCalculo($novo) . '.');
+        }
+        $this->repo->salvarCalculoDistancia($this->idRestaurante, $novo);
+        Auditoria::registrar($this->autor, 'Forma de cálculo da distância alterada',
+            'Antes: ' . self::nomeCalculo($antes) . '. Agora: ' . self::nomeCalculo($novo) . '. As faixas de km não mudaram.');
+        return Resultado::sucesso($novo === 'reta'
+            ? 'Pronto: a distância agora é medida em linha reta. Suas faixas continuam as mesmas; confira os círculos no mapa.'
+            : 'Pronto: a distância agora é medida pelo trajeto das ruas. Suas faixas continuam as mesmas.');
+    }
+
+    public static function nomeCalculo(string $calculo): string
+    {
+        return $calculo === 'reta' ? 'em linha reta' : 'pelo trajeto das ruas';
+    }
+
     public function salvarArea(array $e, ?int $idArea = null): Resultado
     {
         $existente = $idArea !== null ? $this->repo->area($this->idRestaurante, $idArea) : null;

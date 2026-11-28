@@ -16,6 +16,9 @@ use Cardapim\Shared\Seguranca\Cripto;
 use Cardapim\Services\Pedidos\AvisosWhatsApp;
 use Cardapim\Services\Pedidos\HistoricoCliente;
 use Cardapim\Services\Pedidos\StatusPedido;
+use Cardapim\Repositories\Gerencia\EntregaPagamentoRepository;
+use Cardapim\Services\Geo\Geocodificador;
+use Cardapim\Shared\Esquema;
 
 $falhas = 0;
 $ok = static function (bool $condicao, string $descricao) use (&$falhas): void {
@@ -123,7 +126,8 @@ if (in_array('sqlite', PDO::getAvailableDrivers(), true)) {
     $dbEntrega->exec('CREATE TABLE restaurante_entrega_pagamento (
         id_restaurante INTEGER PRIMARY KEY, aceita_entrega INTEGER, aceita_retirada INTEGER,
         entrega_minutos_min INTEGER, entrega_minutos_max INTEGER, retirada_minutos INTEGER,
-        pag_pix_online INTEGER, pag_pix_entrega INTEGER, pag_debito INTEGER, pag_credito INTEGER, pag_dinheiro INTEGER
+        pag_pix_online INTEGER, pag_pix_entrega INTEGER, pag_debito INTEGER, pag_credito INTEGER, pag_dinheiro INTEGER,
+        atualizado_em TEXT
     )');
     $dbEntrega->exec('INSERT INTO restaurante_entrega_pagamento (id_restaurante, aceita_entrega, aceita_retirada) VALUES (1, 1, 1)');
     $dbEntrega->exec('CREATE TABLE restaurante_areas_entrega (
@@ -148,6 +152,55 @@ if (in_array('sqlite', PDO::getAvailableDrivers(), true)) {
     $rBairro = $verificador->verificar(1, $enderecoBairro);
     $ok($rBairro['entrega'] === true && $rBairro['motivo'] === 'bairro' && $rBairro['taxa'] === '7.00',
         'Google ativo: bairro tem prioridade mesmo com GPS distante');
+
+    // Forma de calculo por restaurante (migration 20261208100000). Antes da coluna existir: tudo como 'trajeto'.
+    $repoEntrega = new EntregaPagamentoRepository($dbEntrega);
+    Esquema::esquecer();
+    $ok(!$repoEntrega->calculoDistanciaDisponivel() && $repoEntrega->calculoDistancia(1) === 'trajeto',
+        'sem a coluna nova: calculo pelo trajeto (comportamento anterior)');
+    $dbEntrega->exec("ALTER TABLE restaurante_entrega_pagamento ADD COLUMN calculo_distancia TEXT NOT NULL DEFAULT 'trajeto'");
+    Esquema::esquecer();
+    $ok($repoEntrega->calculoDistanciaDisponivel() && $repoEntrega->calculoDistancia(1) === 'trajeto',
+        'com a coluna nova: restaurante existente continua no trajeto');
+    $ok($repoEntrega->calculoDistancia(999) === 'trajeto', 'restaurante sem configuracao salva: trajeto');
+    // Sem rede: o endereco digitado nao e achado no mapa, entao vale o GPS do cliente.
+    $geoSemRede = new class extends Geocodificador {
+        public function __construct() {}
+        public function coordenadas(string $logradouro, string $numero, string $bairro, string $cidade, string $estado, string $cep = ''): ?array { return null; }
+        public function cep(string $cep): ?array { return null; }
+    };
+    $verificadorSemRede = new VerificadorEntrega($dbEntrega, $geoSemRede);
+    $rTrajeto = $verificadorSemRede->verificar(1, $enderecoDistante);
+    $ok($rTrajeto['motivo'] === 'fora_raio' && $rTrajeto['distancia_km'] === null,
+        'trajeto + Google ativo: mesmo resultado de antes (filtro do GPS, sem expor distancia)');
+
+    $repoEntrega->salvarCalculoDistancia(1, 'reta');
+    $ok($repoEntrega->calculoDistancia(1) === 'reta', 'linha reta salva');
+    // Linha reta: a chave do Google e falsa; se ele fosse chamado, o resultado seria erro_rota.
+    $rRetaFora = $verificadorSemRede->verificar(1, $enderecoDistante);
+    $ok($rRetaFora['entrega'] === false && $rRetaFora['motivo'] === 'fora_raio' && $rRetaFora['distancia_km'] !== null && $rRetaFora['distancia_km'] > 5,
+        'linha reta: fora da faixa pela distancia direta, sem chamar o Google (' . var_export($rRetaFora['distancia_km'], true) . ' km)');
+    $enderecoPerto = $enderecoDistante;
+    $enderecoPerto['latitude'] = -3.75; // ~2,2 km em linha reta do restaurante (-3.73, -38.52)
+    $rRetaDentro = $verificadorSemRede->verificar(1, $enderecoPerto);
+    $ok($rRetaDentro['entrega'] === true && $rRetaDentro['motivo'] === 'raio' && $rRetaDentro['taxa'] === '12.00'
+        && $rRetaDentro['distancia_km'] !== null && $rRetaDentro['distancia_km'] < 3 && $rRetaDentro['localizacao'] === 'gps',
+        'linha reta: dentro do circulo de 5 km vale a taxa da faixa, sem chamar o Google');
+    $rRetaBairro = $verificadorSemRede->verificar(1, $enderecoBairro);
+    $ok($rRetaBairro['motivo'] === 'bairro' && $rRetaBairro['taxa'] === '7.00', 'linha reta: bairro cadastrado continua com prioridade');
+
+    $repoEntrega->salvarCalculoDistancia(2, 'reta'); // restaurante sem linha: cria a configuracao
+    $ok($repoEntrega->calculoDistancia(2) === 'reta' && $repoEntrega->calculoDistancia(1) === 'reta', 'salvar cria a linha so do restaurante certo');
+    $repoEntrega->salvarCalculoDistancia(1, 'trajeto');
+    $ok($repoEntrega->calculoDistancia(1) === 'trajeto' && $repoEntrega->calculoDistancia(2) === 'reta', 'voltar ao trajeto nao afeta outro restaurante');
+    $invalido = false;
+    try {
+        $repoEntrega->salvarCalculoDistancia(1, 'helicoptero');
+    } catch (InvalidArgumentException) {
+        $invalido = true;
+    }
+    $ok($invalido && $repoEntrega->calculoDistancia(1) === 'trajeto', 'forma de calculo invalida recusada');
+    Esquema::esquecer();
     Cripto::usarChave(null);
 }
 

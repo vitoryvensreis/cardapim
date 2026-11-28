@@ -131,7 +131,20 @@ Regra (a mesma no cardapio, no servidor e no "Testar um endereco" do gerente):
 2. Senao, vale a **menor** faixa de km que alcanca o endereco.
 3. Nenhuma = nao entrega (mensagem diz o motivo e oferece retirada, se houver).
 
-Distancia em linha reta (Haversine) entre o restaurante e o cliente.
+Como a distancia e medida (escolha de cada restaurante, `restaurante_entrega_pagamento.calculo_distancia`,
+migration `20261208100000_calculo_distancia.php`):
+
+| Escolha | Google da plataforma (ADM) | Distancia usada |
+| --- | --- | --- |
+| `trajeto` (padrao) | ligado | caminho pelas ruas (Google Routes) |
+| `trajeto` (padrao) | desligado | linha reta (Haversine), como sempre foi |
+| `reta` | ligado ou desligado | linha reta (Haversine), sem chamada paga |
+
+Todo restaurante comeca em `trajeto`, que e exatamente o comportamento anterior. Antes da migration o codigo
+trata tudo como `trajeto` (`Esquema::tem('calculo_distancia')`). Trocar a forma de calculo nao altera as faixas.
+No modo `reta`, a gerencia mostra as faixas como circulos no mapa (Leaflet, `public/assets/js/faixas-mapa.js`):
+arrastar a borda ou usar os botoes -0,5/+0,5 km muda o campo da faixa, que e salvo pelo formulario "Editar"
+de sempre (mesma rota e validacao). Sem JavaScript, a lista continua funcionando.
 
 | Dado | Fonte gratuita |
 | --- | --- |
@@ -154,6 +167,7 @@ Painel do gerente (`/{slug}/gerencia/entrega-pagamento`, gerente do restaurante 
 | --- | --- | --- |
 | GET/POST | `/entrega-pagamento` | Ver / salvar modos, tempos e formas de pagamento |
 | GET | `/entrega-pagamento/testar?cep=&numero=&bairro=&cidade=` | Testar se entrega num endereco |
+| POST | `/entrega-pagamento/calculo` | Forma de medir a distancia das faixas: `calculo_distancia=trajeto` ou `reta` |
 | POST | `/entrega-pagamento/areas`, `/areas/{id}`, `/areas/{id}/pausar`, `/areas/{id}/excluir` | Areas de entrega |
 | POST | `/entrega-pagamento/localizacao`, `/localizacao/remover` | Local do restaurante |
 | POST | `/entrega-pagamento/entregador` | Painel do entregador: mostrar ou esconder os valores das taxas (`entregador_ve_valores=1` mostra) |
