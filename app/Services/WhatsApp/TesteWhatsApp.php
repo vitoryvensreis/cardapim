@@ -20,7 +20,7 @@ use Throwable;
 
 /**
  * Teste de ponta a ponta do WhatsApp das lojas (rodado pelo vigia, a cada minuto):
- * no horario de funcionamento, a cada 30 minutos o WhatsApp da PLATAFORMA manda uma mensagem curta com um codigo
+ * no horario de funcionamento, a cada intervalo (30 min, 1 h ou 2 h; liga/desliga em TesteAutomaticoConfig) o WhatsApp da PLATAFORMA manda uma mensagem curta com um codigo
  * para o WhatsApp da loja. Se em 2 minutos a mensagem nao chegar ao sistema pelo webhook da loja, a loja esta
  * "conectada mas sem receber" (caso de 27/11): reinicia a sessao e testa de novo em 3 minutos. Na 2a falha seguida,
  * alerta a loja. A mensagem de teste nunca dispara boas-vindas.
@@ -28,6 +28,7 @@ use Throwable;
  */
 final class TesteWhatsApp
 {
+    /** Intervalo padrao (segundos); o usado vem de TesteAutomaticoConfig. */
     public const INTERVALO = 1800;
     public const PRAZO = 120;
     public const NOVA_TENTATIVA = 180;
@@ -38,11 +39,27 @@ final class TesteWhatsApp
     /** @var Closure(array<string,mixed>):ProvedorWhatsApp */
     private readonly Closure $provedor;
 
-    /** @param (Closure(array<string,mixed>):ProvedorWhatsApp)|null $provedor servidor da integracao (testes) */
-    public function __construct(private readonly PDO $db, ?Closure $provedor = null)
+    /** @var int|false|null segundos entre testes; null = desligado; false = ainda nao lido */
+    private int|false|null $intervalo = false;
+
+    /**
+     * @param (Closure(array<string,mixed>):ProvedorWhatsApp)|null $provedor servidor da integracao (testes)
+     * @param int|false|null $intervalo segundos (testes); false = ler de TesteAutomaticoConfig; null = desligado
+     */
+    public function __construct(private readonly PDO $db, ?Closure $provedor = null, int|false|null $intervalo = false)
     {
+        $this->intervalo = $intervalo;
         $this->integracoes = new IntegracaoRepository($db);
         $this->provedor = $provedor ?? static fn (array $dados): ProvedorWhatsApp => WhatsAppProvedores::daIntegracao($dados);
+    }
+
+    /** Segundos entre testes, lidos uma vez por rodada; null = teste desligado no painel. */
+    private function intervalo(): ?int
+    {
+        if ($this->intervalo === false) {
+            $this->intervalo = (new TesteAutomaticoConfig($this->db))->segundos();
+        }
+        return $this->intervalo;
     }
 
     public static function texto(string $codigo): string
@@ -89,7 +106,7 @@ final class TesteWhatsApp
         }
         $agora = time();
         $campos = ['dados' => [...$atual['dados'], 'teste' => [
-            ...$teste, 'recebido_em' => $agora, 'proximo_em' => $agora + self::INTERVALO, 'falhas' => 0,
+            ...$teste, 'recebido_em' => $agora, 'proximo_em' => $agora + ($this->intervalo() ?? self::INTERVALO), 'falhas' => 0,
         ]]];
         $recuperou = $atual['status'] === 'erro' && $atual['ultimo_erro'] === VigiaWhatsApp::ALERTA_NAO_RECEBE;
         if ($recuperou) {
@@ -104,11 +121,16 @@ final class TesteWhatsApp
     }
 
     /**
-     * Uma rodada para uma loja. null = nao se aplica (loja fechada, sem WAHA, sem numero, plataforma desconectada).
+     * Uma rodada para uma loja. null = nao se aplica (teste desligado, loja fechada, sem WAHA, sem numero,
+     * plataforma desconectada).
      * @return 'enviado'|'falhou'|'alerta'|'esperar'|null
      */
     public function rodar(int $idRestaurante, ?DateTimeImmutable $agora = null): ?string
     {
+        $intervalo = $this->intervalo();
+        if ($intervalo === null) {
+            return null;
+        }
         $agora ??= new DateTimeImmutable('now');
         $atual = $this->integracoes->buscar($idRestaurante, 'whatsapp');
         $token = (string) ($this->integracoes->credenciais($idRestaurante, 'whatsapp')['token'] ?? '');
@@ -173,7 +195,7 @@ final class TesteWhatsApp
         }
         $this->integracoes->salvar($idRestaurante, 'whatsapp', ['dados' => [...$atual['dados'], 'teste' => [
             'codigo' => $codigo, 'enviado_em' => $agora->getTimestamp(), 'recebido_em' => null,
-            'proximo_em' => $agora->getTimestamp() + self::INTERVALO, 'falhas' => (int) ($teste['falhas'] ?? 0),
+            'proximo_em' => $agora->getTimestamp() + $intervalo, 'falhas' => (int) ($teste['falhas'] ?? 0),
         ]]]);
         return 'enviado';
     }

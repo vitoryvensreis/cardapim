@@ -15,6 +15,7 @@ use Cardapim\Services\Pedidos\SaudacaoWhatsApp;
 use Cardapim\Services\WhatsApp\EventoWaha as E;
 use Cardapim\Services\WhatsApp\VigiaWhatsApp as V;
 use Cardapim\Services\WhatsApp\TesteWhatsApp as T;
+use Cardapim\Services\WhatsApp\TesteAutomaticoConfig as C;
 use Cardapim\Shared\Http\ClienteHttp;
 use Cardapim\Shared\Http\RespostaHttp;
 
@@ -143,6 +144,13 @@ $ok(T::decidir(['falhas' => 1, 'proximo_em' => $agora + 10], $agora) === 'espera
 $ok(T::codigoNaMensagem(T::texto('A1B2C3')) === 'A1B2C3', 'codigo reconhecido na mensagem de teste');
 $ok(T::codigoNaMensagem('Oi, quero pedir uma pizza') === null && T::codigoNaMensagem(null) === null, 'mensagem de cliente nao e teste');
 $ok(!str_contains(T::texto('A1B2C3'), 'http'), 'mensagem de teste sem link');
+
+/* ---------- Liga/desliga e intervalo do teste (painel da plataforma) ---------- */
+$ok(C::normalizar([]) === ['ativo' => true, 'intervalo' => 30], 'sem configuracao: ligado, a cada 30 minutos');
+$ok(C::normalizar(['ativo' => false, 'intervalo' => 60]) === ['ativo' => false, 'intervalo' => 60], 'desligado guarda o intervalo escolhido');
+$ok(C::normalizar(['intervalo' => 120])['intervalo'] === 120 && C::normalizar(['intervalo' => 45])['intervalo'] === 30, 'so aceita 30, 60 ou 120 minutos');
+$pdo = new PDO('sqlite::memory:');
+$ok((new T($pdo, null, null))->rodar(6) === null, 'teste desligado: nenhuma mensagem sai');
 $ok($api(new RespostaHttp(200, '{"status":"FAILED"}'))->estado('x_sessao', $token)['status'] === 'CLOSED', 'FAILED = desconectado');
 $ok($api(new RespostaHttp(200, '{"status":"STOPPED"}'))->estado('x_sessao', $token)['status'] === 'CLOSED', 'STOPPED = desconectado');
 $ok($api(new RespostaHttp(404, '{}'))->estado('x_sessao', $token)['status'] === 'CLOSED', 'sessao apagada = desconectado');
