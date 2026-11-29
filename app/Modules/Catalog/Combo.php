@@ -6,6 +6,7 @@ namespace Cardapim\Modules\Catalog;
 
 use Cardapim\Modules\Inventory\DisponibilidadeProdutos;
 use Cardapim\Modules\Inventory\Quantidade;
+use Cardapim\Modules\Inventory\ControleInsumo;
 use Cardapim\Shared\Esquema;
 use Cardapim\Shared\Numero;
 use PDO;
@@ -233,7 +234,7 @@ final class Combo
                     }
                     $unidades[] = [null, (string) $o['nome'], 0, $extra];
                     foreach ($o['ficha'] ?? [] as $f) {
-                        $insumos[(int) $f['id_insumo']] = ($insumos[(int) $f['id_insumo']] ?? 0) + Quantidade::paraMilesimos((string) $f['quantidade']);
+                        $insumos[(int) $f['id_insumo']] = ($insumos[(int) $f['id_insumo']] ?? 0) + ControleInsumo::consumoPotencial($f);
                     }
                 }
             }
