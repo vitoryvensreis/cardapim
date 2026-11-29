@@ -51,11 +51,13 @@ SQL)->fetchAll(PDO::FETCH_KEY_PAIR);
         throw new RuntimeException('Chaves estrangeiras compostas por restaurante ausentes.');
     }
 
-    $checks = (int) $db->query(<<<'SQL'
-SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS
-WHERE CONSTRAINT_SCHEMA = DATABASE()
-  AND CONSTRAINT_NAME IN ('chk_insumos_estoque_atual', 'chk_produto_insumos_quantidade', 'chk_produtos_preco')
-SQL)->fetchColumn();
+    $checkFicha = \Cardapim\Shared\Esquema::tem($db, 'insumo_sem_controle')
+        ? 'chk_produto_insumos_controle_qtd' : 'chk_produto_insumos_quantidade';
+    $qChecks = $db->prepare("SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA = DATABASE()
+        AND CONSTRAINT_NAME IN ('chk_insumos_estoque_atual', ?, 'chk_produtos_preco')");
+    $qChecks->execute([$checkFicha]);
+    $checks = (int) $qChecks->fetchColumn();
     if ($checks !== 3) {
         throw new RuntimeException('CHECKs de estoque, quantidade e preco ausentes.');
     }
