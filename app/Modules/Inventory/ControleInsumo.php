@@ -20,6 +20,13 @@ final class ControleInsumo
             && Esquema::tem($db, 'insumo_sem_controle');
     }
 
+    /** Quantidade potencial da linha; o flag geral sera revalidado sob trava na baixa. */
+    public static function consumoPotencial(array $linha): int
+    {
+        return (int) ($linha['linha_controla_estoque'] ?? 1) === 1
+            ? Quantidade::paraMilesimos((string) $linha['quantidade']) : 0;
+    }
+
     /** Compatibilidade: flags ausentes em dados antigos equivalem a controle ligado. */
     public static function contabiliza(array $linha): bool
     {
