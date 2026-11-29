@@ -157,6 +157,7 @@ jobs:
           bash -n deploy/scripts/apply-popup-cardapio.sh
           bash -n deploy/scripts/apply-meio-a-meio.sh
           bash -n deploy/scripts/apply-calculo-distancia.sh
+          bash -n deploy/scripts/apply-insumo-sem-controle.sh
           bash -n deploy/scripts/install-fiscal-fila-cron.sh
           php -l bin/fiscal-fila.php
 
@@ -232,6 +233,7 @@ jobs:
           php database/verify-popup-cardapio.php --verify
           php database/verify-meio-a-meio.php --verify
           php database/verify-calculo-distancia.php --verify
+          php database/verify-insumo-sem-controle.php --verify
           php database/seed-demo-planos.php --apply
           php database/seed-demo-planos.php --apply
           php database/seed-demo-planos.php --verify
