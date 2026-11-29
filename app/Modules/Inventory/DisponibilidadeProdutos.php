@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cardapim\Modules\Inventory;
 
+use Cardapim\Shared\Esquema;
 use PDO;
 
 /**
@@ -69,6 +70,9 @@ final class DisponibilidadeProdutos
                         $restante = 0;
                         continue;
                     }
+                    if (!ControleInsumo::contabiliza($item)) {
+                        continue;
+                    }
                     // Quanto do produto (em milesimos da unidade de venda) este insumo ainda permite vender.
                     $estoque = max(0, Quantidade::paraMilesimos((string) $item['estoque_atual']));
                     $porUnidade = Quantidade::paraMilesimos((string) $item['quantidade']);
@@ -129,8 +133,11 @@ final class DisponibilidadeProdutos
         if ($idsProdutos === []) {
             return [];
         }
+        $flags = Esquema::tem($this->db, 'insumo_sem_controle')
+            ? 'i.controla_estoque AS insumo_controla_estoque, pi.controla_estoque AS linha_controla_estoque'
+            : '1 AS insumo_controla_estoque, 1 AS linha_controla_estoque';
         $query = $this->db->prepare(
-            'SELECT pi.id_produto, pi.quantidade, i.nome, i.estoque_atual, i.ativo AS insumo_ativo
+            'SELECT pi.id_produto, pi.quantidade, i.nome, i.estoque_atual, i.ativo AS insumo_ativo, ' . $flags . '
              FROM produto_insumos pi
              JOIN insumos i ON i.id = pi.id_insumo AND i.id_restaurante = pi.id_restaurante
              WHERE pi.id_restaurante = ? AND pi.id_produto IN (' . implode(',', array_fill(0, count($idsProdutos), '?')) . ')
