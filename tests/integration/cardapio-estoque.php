@@ -193,6 +193,41 @@ try {
     }
     $recusa(fn () => $db->prepare('UPDATE insumos SET estoque_atual = estoque_atual - 5 WHERE id = ?')->execute([$queijo]), 'saldo negativo por UPDATE direto');
 
+    // Sem controle: ficha ainda participa da disponibilidade e da trava, mas nao baixa quantidade.
+    if (\Cardapim\Shared\Esquema::tem($db, 'insumo_sem_controle')) {
+        $ins->execute([$a, 'Tempero livre', 'kg', '0', '0', null, 1]);
+        $tempero = $id();
+        $db->prepare('UPDATE insumos SET controla_estoque = 0 WHERE id = ? AND id_restaurante = ?')->execute([$tempero, $a]);
+        $linha = $db->prepare('INSERT INTO produto_insumos (id_restaurante, id_produto, id_insumo, quantidade, controla_estoque) VALUES (?, ?, ?, ?, ?)');
+        $linha->execute([$a, $semFicha, $tempero, '0.010', 1]);
+        $d = $disp->verificar($a, [$semFicha])[$semFicha];
+        if (!$d['disponivel'] || $d['porcoes'] !== null || $baixa->baixar($a, [$semFicha => 1]) !== [] || $saldo($tempero) !== '0.000') {
+            $fail('Insumo sem controle nao deve limitar ou baixar.');
+        }
+        $db->prepare('UPDATE insumos SET ativo = 0 WHERE id = ? AND id_restaurante = ?')->execute([$tempero, $a]);
+        if ($disp->verificar($a, [$semFicha])[$semFicha]['disponivel']) {
+            $fail('Insumo sem controle pausado deve bloquear.');
+        }
+        try {
+            $baixa->baixar($a, [$semFicha => 1]);
+            $fail('Venda de insumo sem controle pausado aceita.');
+        } catch (EstoqueInsuficiente) {
+        }
+        $db->prepare('UPDATE insumos SET ativo = 1, controla_estoque = 1 WHERE id = ? AND id_restaurante = ?')->execute([$tempero, $a]);
+        $db->prepare('UPDATE produto_insumos SET controla_estoque = 0, quantidade = NULL WHERE id_produto = ? AND id_insumo = ? AND id_restaurante = ?')->execute([$semFicha, $tempero, $a]);
+        $d = $disp->verificar($a, [$semFicha])[$semFicha];
+        if (!$d['disponivel'] || $d['porcoes'] !== null || $baixa->baixar($a, [$semFicha => 1]) !== []) {
+            $fail('Linha sem baixa e sem quantidade deve permitir venda.');
+        }
+        $recusa(fn () => $db->prepare('UPDATE produto_insumos SET controla_estoque = 1 WHERE id_produto = ? AND id_insumo = ? AND id_restaurante = ?')->execute([$semFicha, $tempero, $a]), 'linha controlada com quantidade nula');
+        $db->prepare('UPDATE insumos SET ativo = 0 WHERE id = ? AND id_restaurante = ?')->execute([$tempero, $a]);
+        try {
+            $baixa->baixarMilesimos($a, [$semFicha => 1000], [$tempero => 0]);
+            $fail('Dependencia sem baixa pausada foi ignorada.');
+        } catch (EstoqueInsuficiente) {
+        }
+    }
+
     $db->rollBack();
 } catch (Throwable $exception) {
     if ($db->inTransaction()) {
