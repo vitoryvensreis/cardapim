@@ -5,7 +5,7 @@ on:
     branches: [layout/exportar-telas]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: cardapim-exportar-telas
@@ -454,9 +454,17 @@ jobs:
           php dev/exportar-telas.php http://127.0.0.1:18080 restaurante-modelo-cardapim /tmp/cardapim-layout
           cd /tmp && zip -qr cardapim-layout.zip cardapim-layout && ls -la /tmp/cardapim-layout.zip
 
-      - name: Guardar o pacote
-        uses: actions/upload-artifact@v4
-        with:
-          name: cardapim-layout
-          path: /tmp/cardapim-layout.zip
-          retention-days: 7
+      - name: Guardar o pacote no branch layout/pacote
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd /tmp/cardapim-layout
+          git init -q
+          git checkout -q -b layout/pacote
+          git config user.name "Cardapim exportacao"
+          git config user.email "exportacao@cardapim.invalid"
+          git add -A
+          git commit -q -m "Pacote de telas para layout"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" layout/pacote
