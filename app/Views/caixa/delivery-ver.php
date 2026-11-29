@@ -173,10 +173,11 @@ if (!empty($notaFiscal)) {
                           data-confirm="O pedido é cancelado no iFood e o cliente é avisado pelo iFood. O estoque volta quando o iFood confirmar." data-confirm-titulo="Cancelar o pedido #<?= \Cardapim\Services\Pedidos\NumeroDoDia::de($p) ?> no iFood?" data-confirm-acao="Pedir cancelamento" data-confirm-perigo="1">
                         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                         <label class="campo-caixa"><span>Motivo (o iFood pede um da lista)</span>
-                            <select name="motivo_ifood" required>
+                            <select name="motivo_ifood" required data-motivos-ifood="<?= $e($url . '/motivos-ifood') ?>">
                                 <option value="">Escolha o motivo</option>
                                 <?php foreach (IfoodAcoes::MOTIVOS as $codigo => $rotulo): ?><option value="<?= $e((string) $codigo) ?>"><?= $e($rotulo) ?></option><?php endforeach; ?>
                             </select></label>
+                        <p class="texto-suave" data-motivos-ifood-status aria-live="polite"></p>
                         <label class="campo-caixa"><span>Detalhe (opcional)</span><input name="motivo" maxlength="140" placeholder="Ex.: acabou o refrigerante de 2 litros"></label>
                         <button class="btn btn-ghost btn-sm area-remover" type="submit"><?= Icon::svg('circle-x', 'icon-sm') ?>Pedir cancelamento ao iFood</button>
                     </form>

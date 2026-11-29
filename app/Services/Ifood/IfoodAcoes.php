@@ -117,8 +117,9 @@ final class IfoodAcoes
             $dados = json_decode((string) ($a['dados'] ?? ''), true);
             $corpo = null;
             if ($a['acao'] === 'cancelar') {
-                $codigo = is_array($dados) && isset(self::MOTIVOS[(string) ($dados['codigo'] ?? '')]) ? (string) $dados['codigo'] : '509';
-                $corpo = ['reason' => mb_substr((string) ($dados['motivo'] ?? self::MOTIVOS[$codigo]), 0, 250), 'cancellationCode' => $codigo];
+                // Codigo escolhido da lista que o iFood mandou para o pedido (ou da lista padrao), ja conferido no caixa.
+                $codigo = is_array($dados) && preg_match('/\A[A-Za-z0-9_-]{1,20}\z/', (string) ($dados['codigo'] ?? '')) === 1 ? (string) $dados['codigo'] : '509';
+                $corpo = ['reason' => mb_substr((string) ($dados['motivo'] ?? self::MOTIVOS[$codigo] ?? self::MOTIVOS['509']), 0, 250), 'cancellationCode' => $codigo];
             }
             try {
                 $token ??= $conta->token();

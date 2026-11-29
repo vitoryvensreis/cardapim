@@ -73,6 +73,8 @@ return static function (Router $router): void {
     $router->get($c . '/delivery', [DeliveryController::class, 'lista']);
     $router->get($c . '/delivery/fila', [DeliveryController::class, 'fila']);
     $router->get($c . '/delivery/{id}', [DeliveryController::class, 'ver']);
+    // Motivos de cancelamento que o iFood aceita para o pedido (consultados ao abrir "Cancelar pedido")
+    $router->get($c . '/delivery/{id}/motivos-ifood', [DeliveryController::class, 'motivosIfood']);
     $router->post($c . '/delivery/{id}/{acao}', [DeliveryController::class, 'acao']);
 
     // Nota fiscal da venda (so tem efeito com o modulo fiscal ligado)

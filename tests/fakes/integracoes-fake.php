@@ -587,6 +587,13 @@ if (preg_match('~\A/ifood/(events|order|catalog)/~', $caminho)) {
         $pedido = $ifoodPedidos()[$m[1]] ?? null;
         $pedido === null ? $responder(404, ['error' => 'not found']) : $responder(200, $pedido);
     }
+    if (preg_match('~\A/ifood/order/v1\.0/orders/([A-Za-z0-9-]+)/cancellationReasons\z~', $caminho, $m) && $metodo === 'GET') {
+        if (!isset($ifoodPedidos()[$m[1]])) {
+            $responder(404, ['error' => 'not found']);
+        }
+        $ifoodLog('motivos ' . $m[1]);
+        $responder(200, [['cancelCodeId' => '503', 'description' => 'ITEM INDISPONIVEL'], ['cancelCodeId' => '821', 'description' => 'PEDIDO FORA DA AREA DE ENTREGA']]);
+    }
     if (preg_match('~\A/ifood/order/v1\.0/orders/([A-Za-z0-9-]+)/(confirm|startPreparation|readyToPickup|dispatch|requestCancellation)\z~', $caminho, $m) && $metodo === 'POST') {
         if (!isset($ifoodPedidos()[$m[1]])) {
             $responder(404, ['error' => 'not found']);
