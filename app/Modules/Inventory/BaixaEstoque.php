@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cardapim\Modules\Inventory;
 
+use Cardapim\Shared\Esquema;
 use InvalidArgumentException;
 use PDO;
 use Throwable;
@@ -43,13 +44,17 @@ final class BaixaEstoque
      * Venda por peso: quantidade em milesimos (2 un = 2000; 0,846 kg = 846). A ficha tecnica vale para
      * 1 unidade de venda (1 un, 1 kg ou 1 L): o consumo e proporcional, arredondado ao milesimo.
      * @param array<int,int> $itens id_produto => milesimos vendidos
-     * @param array<int,int> $extras id_insumo => milesimos a mais (ficha tecnica dos complementos escolhidos)
+     * @param array<int,int> $extras id_insumo => milesimos potenciais; zero identifica dependencia sem baixa.
+     * O mapa de necessidade inclui todas as dependencias; somente valores positivos efetivos sao baixados.
      * @return array<int,string> consumo por insumo
      * @throws EstoqueInsuficiente|InvalidArgumentException
      */
     public function baixarMilesimos(int $idRestaurante, array $itens, array $extras = []): array
     {
         $itens = $this->validarItens($itens);
+        if ($itens === [] && $extras === []) {
+            throw new InvalidArgumentException('Pedido sem itens.');
+        }
         foreach ($extras as $idInsumo => $milesimos) {
             if (!is_int($idInsumo) || $idInsumo < 1 || !is_int($milesimos) || $milesimos < 0 || $milesimos > 999_999_999_999) {
                 throw new InvalidArgumentException('Complementos do pedido invalidos.');
@@ -58,9 +63,7 @@ final class BaixaEstoque
         return $this->emTransacao(function () use ($idRestaurante, $itens, $extras): array {
             $necessidade = $this->necessidade($idRestaurante, $itens);
             foreach ($extras as $idInsumo => $milesimos) {
-                if ($milesimos > 0) {
-                    $necessidade[$idInsumo] = ($necessidade[$idInsumo] ?? 0) + $milesimos;
-                }
+                $necessidade[$idInsumo] = ($necessidade[$idInsumo] ?? 0) + $milesimos;
             }
             ksort($necessidade); // mesma ordem de travamento em todas as vendas: evita deadlock
             if ($necessidade === []) {
@@ -71,6 +74,10 @@ final class BaixaEstoque
             $faltas = [];
             foreach ($necessidade as $idInsumo => $milesimos) {
                 $insumo = $insumos[$idInsumo] ?? null;
+                // Controle geral e lido sob a mesma trava da pausa e da baixa.
+                if ($insumo !== null && (int) ($insumo['controla_estoque'] ?? 1) !== 1) {
+                    $milesimos = $necessidade[$idInsumo] = 0;
+                }
                 $saldo = $insumo !== null ? Quantidade::paraMilesimos((string) $insumo['estoque_atual']) : 0;
                 if ($insumo === null || (int) $insumo['ativo'] !== 1 || $saldo < $milesimos) {
                     $unidade = UnidadeMedida::tryFrom((string) ($insumo['unidade'] ?? 'un')) ?? UnidadeMedida::Unidade;
@@ -93,6 +100,9 @@ final class BaixaEstoque
             );
             $consumo = [];
             foreach ($necessidade as $idInsumo => $milesimos) {
+                if ($milesimos === 0) {
+                    continue; // dependencia validada, sem movimento de estoque
+                }
                 $decimal = Quantidade::paraDecimal($milesimos);
                 $update->execute([$decimal, $idInsumo, $idRestaurante, $decimal]);
                 if ($update->rowCount() !== 1) {
@@ -143,9 +153,6 @@ final class BaixaEstoque
             }
             $validos[$idProduto] = $quantidade;
         }
-        if ($validos === []) {
-            throw new InvalidArgumentException('Pedido sem itens.');
-        }
         return $validos;
     }
 
@@ -156,6 +163,9 @@ final class BaixaEstoque
      */
     private function necessidade(int $idRestaurante, array $itens): array
     {
+        if ($itens === []) {
+            return [];
+        }
         $ids = array_keys($itens);
         $marcadores = implode(',', array_fill(0, count($ids), '?'));
         $produtos = $this->db->prepare(
@@ -179,20 +189,21 @@ final class BaixaEstoque
             return [];
         }
         $marcadores = implode(',', array_fill(0, count($controlados), '?'));
+        $flag = Esquema::tem($this->db, 'insumo_sem_controle') ? 'controla_estoque' : '1';
         $ficha = $this->db->prepare(
-            "SELECT id_produto, id_insumo, quantidade FROM produto_insumos
+            "SELECT id_produto, id_insumo, quantidade, $flag AS linha_controla_estoque FROM produto_insumos
              WHERE id_restaurante = ? AND id_produto IN ($marcadores)"
         );
         $ficha->execute([$idRestaurante, ...$controlados]);
         $necessidade = [];
         foreach ($ficha->fetchAll(PDO::FETCH_ASSOC) as $linha) {
             $idInsumo = (int) $linha['id_insumo'];
-            $porUnidade = Quantidade::paraMilesimos((string) $linha['quantidade']);
+            $porUnidade = (int) $linha['linha_controla_estoque'] === 1
+                ? Quantidade::paraMilesimos((string) $linha['quantidade']) : 0;
             // milesimos do insumo por unidade de venda x milesimos vendidos / 1000 (meio milesimo para cima).
             $necessidade[$idInsumo] = ($necessidade[$idInsumo] ?? 0) + intdiv($porUnidade * $itens[(int) $linha['id_produto']] + 500, 1000);
         }
-        // Consumo que arredondou para zero (ex.: 1 g de tempero por kg x 0,2 kg) nao baixa nada.
-        $necessidade = array_filter($necessidade, static fn (int $m): bool => $m > 0);
+        // Zeros permanecem como dependencias: precisam passar pela validacao de pausa.
         ksort($necessidade); // mesma ordem de travamento em todas as vendas: evita deadlock
         return $necessidade;
     }
@@ -203,8 +214,9 @@ final class BaixaEstoque
         $marcadores = implode(',', array_fill(0, count($ids), '?'));
         // FOR UPDATE no MySQL; o SQLite (testes locais) ja trava o banco inteiro na transacao.
         $trava = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $flag = Esquema::tem($this->db, 'insumo_sem_controle') ? 'controla_estoque' : '1';
         $query = $this->db->prepare(
-            "SELECT id, nome, unidade, estoque_atual, ativo FROM insumos
+            "SELECT id, nome, unidade, estoque_atual, ativo, $flag AS controla_estoque FROM insumos
              WHERE id_restaurante = ? AND id IN ($marcadores) ORDER BY id" . $trava
         );
         $query->execute([$idRestaurante, ...$ids]);
