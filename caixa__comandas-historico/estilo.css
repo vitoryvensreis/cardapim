@@ -1,0 +1,15 @@
+/*
+ * Tela: caixa/comandas-historico (app/Views/caixa/comandas-historico.php)
+ * Endereco de origem: /restaurante-modelo-cardapim/caixa/comandas (perfil: caixa)
+ *
+ * Coloque aqui o CSS SO desta tela. Ele carrega por ultimo e vence o comum.
+ * Visual compartilhado (cores, botoes, cards, menus, popups) fica em ../_comum/css/:
+ *   - ../_comum/css/core.css
+ *   - ../_comum/css/consentimento.css
+ *   - ../_comum/css/pages.css
+ *   - ../_comum/css/app.css
+ *   - ../_comum/css/painel.css
+ *   - ../_comum/css/caixa.css
+ *   - ../_comum/css/comandas-mesa.css
+ *   - ../_comum/css/alerta-pedido.css
+ */

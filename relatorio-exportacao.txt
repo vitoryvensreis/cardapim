@@ -1,0 +1,27 @@
+Perfil publico: 43 enderecos visitados
+Perfil plataforma: 309 enderecos visitados
+Perfil gerente: 301 enderecos visitados
+Perfil caixa: 192 enderecos visitados
+Perfil garcom: 119 enderecos visitados
+Perfil entregador: 115 enderecos visitados
+Telas exportadas: 102
+Telas sem exportar: 19
+area/em-construcao
+area/minha-conta
+auth/recuperar-nova
+auth/verificacao
+entregador/pix
+errors/500
+garcom/conta
+garcom/pix
+garcom/pix-chave
+gerencia/fiscal/nota
+gerencia/fiscal/produtos/composicao
+gerencia/fiscal/produtos/importar-previa
+gerencia/fiscal/produtos/importar-vincular
+gerencia/fiscal/produtos/indisponivel
+gerencia/fiscal/produtos/previa
+gerencia/fiscal/produtos/produto-form
+gerencia/integracoes/ifood-loja
+minha-conta/codigos
+pwa/offline

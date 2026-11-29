@@ -1,0 +1,32 @@
+CARDAPIM - TELAS PARA LAYOUT
+============================
+
+Comece por INICIO.html: lista todas as telas, separadas por area.
+
+ORGANIZACAO
+- Cada pasta e uma tela do sistema. O nome da pasta e o arquivo de origem:
+  caixa__delivery = app/Views/caixa/delivery.php
+- Dentro de cada pasta:
+  index.html  -> a tela, com dados ficticios. Pode mudar a estrutura a vontade.
+  estilo.css  -> CSS SO desta tela (carrega por ultimo e vence o comum).
+- _comum/ -> o que e compartilhado entre as telas:
+  _comum/css/  visual geral (cores, botoes, cards, menus, popups, formularios)
+  _comum/js/   comportamento (popups, confirmacoes, abas, menus)
+  _comum/img, _comum/icons, _comum/midia (logos e fotos ficticias)
+  Mudou um botao em _comum/css/core.css, muda em todas as telas.
+
+COMO ABRIR
+- Da para abrir o index.html direto no navegador.
+- Para ficar 100% igual (alguns icones criados pelo JS), abra a pasta no VS Code
+  e use a extensao "Live Server".
+
+O QUE FUNCIONA E O QUE NAO
+- Popups, confirmacoes, abas, menus e campos funcionam como no sistema.
+- Botoes que salvam ou buscam dados no servidor nao fazem nada aqui (e so layout).
+- Links entre telas funcionam quando a tela de destino esta no pacote.
+
+PARA DEVOLVER
+- Zipe a pasta inteira (com _comum) e mande de volta.
+- Nao renomeie as pastas. Pode criar CSS novos em _comum/css se precisar,
+  mas avise quais telas usam.
+- Se mudar textos, me diga se e para mudar no sistema tambem.

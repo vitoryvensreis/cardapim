@@ -1,0 +1,10 @@
+/*
+ * Tela: auth/register (app/Views/auth/register.php)
+ * Endereco de origem: /cadastro?plano_id=6 (perfil: publico)
+ *
+ * Coloque aqui o CSS SO desta tela. Ele carrega por ultimo e vence o comum.
+ * Visual compartilhado (cores, botoes, cards, menus, popups) fica em ../_comum/css/:
+ *   - ../_comum/css/core.css
+ *   - ../_comum/css/consentimento.css
+ *   - ../_comum/css/pages.css
+ */

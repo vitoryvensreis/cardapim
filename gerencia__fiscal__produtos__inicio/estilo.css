@@ -1,0 +1,15 @@
+/*
+ * Tela: gerencia/fiscal/produtos/inicio (app/Views/gerencia/fiscal/produtos/inicio.php)
+ * Endereco de origem: /restaurante-modelo-cardapim/gerencia/fiscal/produtos (perfil: plataforma)
+ *
+ * Coloque aqui o CSS SO desta tela. Ele carrega por ultimo e vence o comum.
+ * Visual compartilhado (cores, botoes, cards, menus, popups) fica em ../_comum/css/:
+ *   - ../_comum/css/core.css
+ *   - ../_comum/css/consentimento.css
+ *   - ../_comum/css/pages.css
+ *   - ../_comum/css/app.css
+ *   - ../_comum/css/painel.css
+ *   - ../_comum/css/gerencia-fiscal.css
+ *   - ../_comum/css/fiscal-produtos.css
+ *   - ../_comum/css/alerta-pedido.css
+ */

@@ -1,0 +1,120 @@
+/* Gerencia > Integracoes > Impressoras: lista dos Agents e pontos de impressao */
+.impressoras-lista, .impressao-ponto-lista { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.impressoras-lista li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: .75rem .9rem; border: 1px solid var(--c-line); border-radius: var(--r-md);
+}
+.impressoras-nome strong { display: block; color: var(--c-ink); font: 700 1rem/1.3 var(--f-head); }
+.impressoras-nome small { color: var(--c-muted); font-size: .85rem; }
+
+.impressao-ponto { min-width: 0; }
+.impressao-ponto legend { display: flex; align-items: center; gap: .5rem; float: left; width: 100%; margin-bottom: .35rem; color: var(--c-ink); font: 700 1.05rem/1.3 var(--f-head); }
+.impressao-ponto legend .icon { color: var(--c-orange); }
+.impressao-ponto-ajuda { clear: both; margin: 0 0 .75rem; color: var(--c-muted); font-size: .9rem; }
+.impressao-ponto-lista li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: .55rem .8rem; border: 1px solid var(--c-line); border-radius: var(--r-md);
+}
+.impressao-ponto-lista li:has(input:checked) { border-color: var(--c-wine-400); background: var(--c-blush); }
+.impressao-ponto-usar small { margin-left: .35rem; color: var(--c-muted); font-size: .82rem; font-weight: 400; }
+.impressao-momentos { display: grid; gap: .35rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.impressao-momentos li { display: flex; align-items: center; gap: .5rem; color: var(--c-ink); font-size: .92rem; }
+.impressao-momentos .icon { color: var(--c-wine); }
+.impressao-ponto-titulo { margin: 0 0 .5rem; color: var(--c-ink); font-weight: 700; }
+.impressao-ponto-titulo small { color: var(--c-muted); font-size: .85rem; font-weight: 400; }
+.impressao-link { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; margin-top: .5rem; color: var(--c-wine); font-weight: 700; }
+.impressao-link:focus-visible { outline: 3px solid var(--c-orange); outline-offset: 2px; }
+.impressao-ponto-usar, .impressao-ponto-padrao { display: inline-flex; align-items: center; gap: .55rem; min-height: 2.75rem; cursor: pointer; }
+.impressao-ponto-usar span { color: var(--c-ink); font-weight: 700; }
+.impressao-ponto-padrao span { color: var(--c-muted); font-size: .88rem; }
+.impressao-ponto-usar input, .impressao-ponto-padrao input { width: 1.2rem; height: 1.2rem; accent-color: var(--c-wine); }
+.impressao-ponto-lista li:not(:has(input[type="checkbox"]:checked)) .impressao-ponto-padrao { visibility: hidden; }
+.impressao-ponto-vazio { display: none; margin: .6rem 0 0; color: var(--c-muted); font-size: .85rem; }
+.impressao-ponto:not(:has(input[type="checkbox"]:checked)) .impressao-ponto-vazio { display: block; }
+
+/* Estoque > Categorias: impressora de producao por categoria (apelidos do Agent) */
+.categoria-impressoras { display: grid; gap: .65rem; margin: 0; padding: 0; list-style: none; }
+.categoria-impressoras form {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .75rem;
+  padding: .8rem .95rem; border: 1px solid var(--c-line); border-radius: var(--r-md);
+}
+.categoria-impressoras fieldset { flex: 1 1 18rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.categoria-impressoras legend { margin-bottom: .45rem; color: var(--c-ink); }
+.categoria-impressoras legend small { color: var(--c-muted); font-size: .82rem; }
+.categoria-impressoras-opcoes { display: flex; flex-wrap: wrap; gap: .4rem; }
+.categoria-impressoras .chip-opcao { position: relative; display: inline-flex; }
+.categoria-impressoras .chip-opcao input { position: absolute; opacity: 0; pointer-events: none; }
+.categoria-impressoras .chip-opcao span {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .9rem; border: 1.5px solid var(--c-line);
+  border-radius: var(--r-pill, 999px); background: var(--c-white); color: var(--c-ink); font-size: .9rem; cursor: pointer;
+}
+.categoria-impressoras .chip-opcao input:checked + span { border-color: var(--c-wine); background: var(--c-wine); color: var(--c-white); font-weight: 700; }
+.categoria-impressoras .chip-opcao input:focus-visible + span { outline: 3px solid var(--c-orange); outline-offset: 2px; }
+
+/* Papel de cada impressora (informado pelo Agent 0.9.0+) */
+.impressoras-papel { display: flex; align-items: center; gap: .3rem; margin-top: .15rem; }
+.impressoras-papel .icon { width: .95rem; height: .95rem; flex: none; }
+
+/* ---------- Aparência do cupom: formulário + prévia em tempo real ---------- */
+.cupom-aparencia-grade { display: grid; gap: 1.25rem; }
+@media (min-width: 60rem) {
+  .cupom-aparencia-grade { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: start; }
+}
+.cupom-aparencia-form { display: grid; gap: 1rem; }
+.cupom-aparencia-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
+.cupom-aparencia-status small { color: var(--c-muted); font-size: .85rem; }
+.cupom-aparencia-chips { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0; padding: 0; border: 0; }
+.cupom-aparencia-chips legend { width: 100%; margin-bottom: .35rem; padding: 0; color: var(--c-ink); font-weight: 700; }
+.cupom-aparencia-chips legend small { display: block; color: var(--c-muted); font-size: .82rem; font-weight: 400; }
+.cupom-aparencia-chips .chip-opcao { position: relative; display: inline-flex; }
+.cupom-aparencia-chips .chip-opcao input { position: absolute; opacity: 0; pointer-events: none; }
+.cupom-aparencia-chips .chip-opcao span {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .95rem;
+  border: 1.5px solid var(--c-line); border-radius: var(--r-pill); background: var(--c-white);
+  color: var(--c-ink); font-size: .9rem; cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
+}
+.cupom-aparencia-chips .chip-opcao input:checked + span { border-color: var(--c-wine); background: var(--c-wine); color: var(--c-white); font-weight: 700; }
+.cupom-aparencia-chips .chip-opcao input:focus-visible + span { outline: 3px solid var(--c-orange); outline-offset: 2px; }
+.cupom-aparencia-pesos { display: grid; gap: .85rem; }
+@media (min-width: 40rem) { .cupom-aparencia-pesos { grid-template-columns: 1fr 1fr; } }
+.cupom-aparencia-pesos small { color: var(--c-muted); font-weight: 400; }
+.cupom-aparencia-aviso {
+  display: flex; align-items: flex-start; gap: .45rem; margin: 0; padding: .65rem .8rem;
+  border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-cream); color: var(--c-ink); font-size: .88rem;
+}
+.cupom-aparencia-aviso .icon { flex: none; margin-top: .1rem; color: var(--c-orange); }
+.cupom-aparencia-acoes { display: flex; flex-wrap: wrap; gap: .6rem; }
+
+.cupom-aparencia-previa { display: grid; gap: .6rem; margin: 0; }
+.cupom-aparencia-papel { display: flex; gap: .4rem; justify-content: center; }
+.chip-mini {
+  min-height: 2.5rem; padding: 0 .9rem; border: 1.5px solid var(--c-line); border-radius: var(--r-pill);
+  background: var(--c-white); color: var(--c-ink); font: inherit; font-size: .85rem; cursor: pointer;
+}
+.chip-mini.is-ativo { border-color: var(--c-wine); background: var(--c-wine); color: var(--c-white); font-weight: 700; }
+.chip-mini:focus-visible { outline: 3px solid var(--c-orange); outline-offset: 2px; }
+.cupom-aparencia-quadro {
+  position: relative; display: grid; place-items: center; min-height: 18rem; padding: .75rem;
+  border-radius: var(--r-xl); background: var(--c-blush);
+}
+.cupom-aparencia-quadro .cupom-imagem { transition: opacity .15s ease; }
+.cupom-aparencia.is-carregando .cupom-imagem { opacity: .55; }
+.cupom-aparencia-carregando {
+  position: absolute; top: .55rem; right: .55rem; display: flex; align-items: center; gap: .4rem; margin: 0;
+  padding: .3rem .6rem; border-radius: var(--r-pill); background: var(--c-white); box-shadow: var(--sh-sm);
+  color: var(--c-muted); font-size: .82rem;
+}
+.cupom-aparencia-quadro .cupom-imagem[hidden] { display: none; }
+.cupom-aparencia-carregando[hidden] { display: none; }
+.cupom-aparencia-previa figcaption { color: var(--c-muted); font-size: .85rem; text-align: center; }
+.cupom-aparencia-previa figcaption.is-erro { color: var(--c-danger); }
+@media (prefers-reduced-motion: no-preference) {
+  .cupom-aparencia-carregando .icon { animation: cupom-girar 1s linear infinite; }
+}
+@keyframes cupom-girar { to { transform: rotate(360deg); } }
+
+/* O que aparece no cupom (total do delivery, nome de quem atendeu) e margem lateral por impressora */
+.impressao-opcoes { display: grid; gap: .6rem; clear: both; }
+.impressao-laterais li { gap: .75rem; }
+.impressao-laterais label { color: var(--c-ink); cursor: pointer; }
+.impressao-laterais select { min-width: 9.5rem; min-height: 2.75rem; }

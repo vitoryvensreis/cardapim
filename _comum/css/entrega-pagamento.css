@@ -1,0 +1,137 @@
+/* Aba Entrega e pagamento (painel do gerente). Usa os tokens de core.css e os componentes de painel.css. */
+.opcao-modo strong { display: flex; align-items: center; gap: .4rem; }
+.opcao-modo strong .icon { color: var(--c-wine); }
+.opcao-aviso { display: flex !important; align-items: center; gap: .35rem; margin-top: .45rem !important; color: var(--c-orange-700) !important; font-weight: 400; }
+.opcao-aviso a { color: var(--c-wine); text-decoration: underline; }
+.opcoes-recebe, .formas-grade, .opcoes-garcom { display: grid; gap: .6rem; }
+.tempos-grade { margin-top: .5rem; }
+.tempo-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.tempos-grade [data-tempo][hidden] { display: none; }
+.rotulo-grupo { margin: 1.1rem 0 .55rem; color: var(--c-muted); font: 700 .74rem/1.2 var(--f-head); letter-spacing: .06em; text-transform: uppercase; }
+
+.area-grupo { padding-top: 1.1rem; margin-top: 1.1rem; border-top: 1px dashed var(--c-line); }
+.area-grupo:first-of-type { margin-top: .5rem; }
+.area-grupo-titulo { display: flex; align-items: center; gap: .45rem; margin: 0 0 .75rem; color: var(--c-ink); font: 700 1rem/1.2 var(--f-head); }
+.area-grupo-titulo .icon { color: var(--c-wine); }
+.lista-areas { margin-bottom: .85rem; }
+.lista-item-pausado .lista-titulo strong, .lista-item-pausado .lista-dado { opacity: .6; }
+.area-editar { grid-column: 1 / -1; }
+.area-editar > summary {
+  display: inline-flex; align-items: center; gap: .35rem; min-height: 2.6rem; color: var(--c-wine); font: 700 .86rem/1 var(--f-head);
+  cursor: pointer; list-style: none;
+}
+.area-editar > summary::-webkit-details-marker, .area-nova > summary::-webkit-details-marker { display: none; }
+.area-editar[open] > summary { margin-bottom: .5rem; }
+.area-nova > summary { list-style: none; cursor: pointer; }
+.area-nova[open] > summary { margin-bottom: .85rem; }
+.area-form { padding: 1rem; border: 1px solid var(--c-line); border-radius: var(--r-md); background: #fdfafb; }
+.area-form .form-grade { margin-bottom: .25rem; }
+.form-acoes-esquerda { justify-content: flex-start; position: static; margin: .5rem 0 0; padding: 0; border: 0; box-shadow: none; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+.local-estado { display: grid; gap: .6rem; margin-bottom: 1rem; padding: 1rem; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-white); }
+.local-estado > p { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin: 0; }
+.local-estado .notice { margin: 0; }
+.local-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.local-acoes form { margin: 0; }
+
+.teste-form { margin-bottom: 1rem; }
+.teste-resultado p { margin: .2rem 0 .4rem; }
+.garcom-permissao-dica { display: flex; align-items: flex-start; gap: .4rem; margin: .75rem 0 0; }
+.garcom-permissao-dica .icon { flex: none; margin-top: .15rem; }
+
+.teste-detalhes { margin: 0; padding-left: 1.1rem; color: var(--c-muted); font-size: .88rem; }
+
+@media (min-width: 40rem) {
+  .opcoes-recebe, .formas-grade, .opcoes-garcom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .local-estado { padding: 1.1rem 1.25rem; }
+}
+@media (min-width: 64rem) {
+  .lista-areas { --colunas: minmax(0, 2fr) 8rem 9rem 7rem; }
+  .lista-areas .area-editar { padding-top: .25rem; }
+}
+
+.equipe-perfis-aviso { display: flex; align-items: center; gap: .5rem; margin: 1rem 0; }
+
+/* Taxa por forma de pagamento (opcional) */
+.taxas-forma { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px dashed var(--c-line); }
+.taxas-forma > summary {
+  display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; color: var(--c-wine); font: 700 .92rem/1.2 var(--f-head);
+  cursor: pointer; list-style: none;
+}
+.taxas-forma > summary::-webkit-details-marker { display: none; }
+.taxas-forma > summary .field-optional { color: var(--c-muted); font-weight: 400; }
+.taxas-ajuda { margin: .25rem 0 .85rem; color: var(--c-muted); font-size: .88rem; }
+.taxas-lista { display: grid; gap: .6rem; }
+.taxa-linha {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; align-items: center;
+  padding: .75rem .85rem; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-white);
+}
+.taxa-linha[hidden] { display: none; }
+.taxa-linha.is-invalid { border-color: var(--c-orange-700); }
+.taxa-nome { display: flex; align-items: center; gap: .4rem; color: var(--c-ink); font-weight: 700; }
+.taxa-nome .icon { color: var(--c-wine); }
+.taxa-linha select, .taxa-valor input {
+  width: 100%; min-height: 2.75rem; padding: .5rem .7rem; border: 1px solid var(--c-line); border-radius: var(--r-md);
+  background: var(--c-white); color: var(--c-ink); font: inherit;
+}
+.taxa-valor { display: flex; align-items: center; gap: .4rem; }
+.taxa-valor[hidden] { display: none; }
+.taxa-prefixo { min-width: 1.6rem; color: var(--c-muted); font-weight: 700; text-align: center; }
+.taxa-erro { grid-column: 1 / -1; margin: 0; color: var(--c-orange-700); }
+@media (min-width: 40rem) {
+  .taxa-linha { grid-template-columns: minmax(0, 1fr) 12rem 9rem; }
+}
+
+/* Pix pela chave: campos aparecem ao marcar a opcao; "Ver como fica" mostra um QR de R$ 1,00. */
+.opcoes-modo .pix-um-por-vez { margin: 0 !important; }
+.pix-chave-campos { padding: 1rem; border: 1px solid var(--c-line); border-radius: var(--r-md); background: #fdfafb; }
+.pix-chave-campos[hidden], .pix-teste-resultado[hidden] { display: none; }
+.pix-chave-aviso { display: flex; align-items: flex-start; gap: .5rem; margin: 0 0 .9rem; }
+.pix-chave-aviso .icon { flex: none; margin-top: .1rem; }
+.pix-teste { display: grid; gap: .5rem; margin-top: .5rem; justify-items: start; }
+.pix-teste .texto-suave { margin: 0; }
+.pix-teste-resultado { display: grid; gap: .5rem; width: 100%; max-width: 20rem; }
+.pix-teste-qr { width: 100%; max-width: 14rem; padding: .5rem; border-radius: var(--r-md); background: var(--c-white); }
+.pix-teste-qr svg { display: block; width: 100%; height: auto; }
+.pix-teste-resultado textarea { width: 100%; font: .75rem/1.35 ui-monospace, monospace; word-break: break-all; resize: none; }
+
+/* Forma de calculo da distancia (trajeto ou linha reta) */
+.calculo-form { margin: 0 0 1rem; padding: 1rem; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-white); }
+.calculo-legenda { margin-bottom: .6rem; color: var(--c-ink); font: 700 .95rem/1.25 var(--f-head); }
+.opcoes-calculo { display: grid; gap: .6rem; }
+.calculo-aviso { font-size: .88rem; }
+.calculo-aviso[hidden] { display: none !important; }
+.calculo-indisponivel { margin: 0 0 1rem; }
+
+/* Faixas em linha reta como circulos no mapa */
+.faixas-mapa-bloco { display: grid; gap: .5rem; margin-bottom: 1rem; }
+.faixas-mapa-bloco[hidden] { display: none; }
+.faixas-mapa { height: clamp(18rem, 55vh, 30rem); border: 1px solid var(--c-line); border-radius: var(--r-lg); overflow: hidden; background: #efe9e6; z-index: 0; }
+.faixas-mapa-dica { display: flex; align-items: flex-start; gap: .4rem; margin: 0; font-size: .88rem; }
+.faixas-mapa-dica .icon { flex: none; margin-top: .15rem; }
+.faixas-marcador { display: grid; place-items: center; border-radius: 50%; background: var(--c-wine); color: var(--c-white); box-shadow: 0 2px 6px rgba(36, 6, 13, .35); }
+.faixas-marcador .icon { width: 1.25rem; height: 1.25rem; }
+.faixas-marcador-teste { background: var(--c-orange); }
+.faixas-rotulo { width: auto !important; height: auto !important; background: none; border: 0; }
+.faixas-rotulo-texto {
+  display: inline-block; padding: .2rem .5rem; border-radius: 999px; background: var(--c-white); color: var(--c-wine);
+  font: 700 .78rem/1.2 var(--f-head); white-space: nowrap; box-shadow: 0 1px 4px rgba(36, 6, 13, .25); transform: translate(-50%, -125%);
+}
+.faixas-rotulo-texto.is-pausada { color: var(--c-muted); }
+.faixas-alca {
+  border: 3px solid var(--c-white); border-radius: 50%; background: var(--faixa-cor, var(--c-orange));
+  box-shadow: 0 1px 5px rgba(36, 6, 13, .45); cursor: ew-resize; touch-action: none;
+}
+.faixa-passos { display: flex; gap: .4rem; margin-top: .4rem; }
+.faixa-passos .btn { min-height: 2.75rem; }
+.faixa-nao-salva { grid-column: 1 / -1; margin: .25rem 0 0; color: var(--c-orange-700); font-size: .86rem; font-weight: 700; }
+.faixa-nao-salva[hidden] { display: none; }
+.lista-item.faixa-alterada { box-shadow: inset 3px 0 0 var(--c-orange); }
+
+@media (min-width: 40rem) {
+  .opcoes-calculo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .calculo-form { padding: 1.1rem 1.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .faixas-mapa .leaflet-zoom-anim .leaflet-zoom-animated { transition: none !important; }
+}

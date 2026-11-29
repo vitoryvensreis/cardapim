@@ -1,0 +1,14 @@
+/*
+ * Tela: gerencia/financeiro/contas (app/Views/gerencia/financeiro/contas.php)
+ * Endereco de origem: /restaurante-modelo-cardapim/gerencia/financeiro/contas (perfil: plataforma)
+ *
+ * Coloque aqui o CSS SO desta tela. Ele carrega por ultimo e vence o comum.
+ * Visual compartilhado (cores, botoes, cards, menus, popups) fica em ../_comum/css/:
+ *   - ../_comum/css/core.css
+ *   - ../_comum/css/consentimento.css
+ *   - ../_comum/css/pages.css
+ *   - ../_comum/css/app.css
+ *   - ../_comum/css/painel.css
+ *   - ../_comum/css/financeiro.css
+ *   - ../_comum/css/alerta-pedido.css
+ */
