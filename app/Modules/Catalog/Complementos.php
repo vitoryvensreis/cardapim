@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cardapim\Modules\Catalog;
 
 use Cardapim\Modules\Inventory\Quantidade;
+use Cardapim\Modules\Inventory\ControleInsumo;
 use Cardapim\Repositories\Estoque\ComplementoRepository;
 use Cardapim\Shared\Esquema;
 use Cardapim\Shared\Numero;
@@ -53,10 +54,11 @@ final class Complementos
         $estoque = [];
         if ($idsInsumos !== []) {
             $ids = array_keys($idsInsumos);
-            $q = $db->prepare('SELECT id, estoque_atual, ativo FROM insumos WHERE id_restaurante = ? AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+            $flag = Esquema::tem($db, 'insumo_sem_controle') ? 'controla_estoque' : '1';
+            $q = $db->prepare('SELECT id, estoque_atual, ativo, ' . $flag . ' AS controla_estoque FROM insumos WHERE id_restaurante = ? AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
             $q->execute([$idRestaurante, ...$ids]);
             foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $i) {
-                $estoque[(int) $i['id']] = (int) $i['ativo'] === 1 ? max(0, Quantidade::paraMilesimos((string) $i['estoque_atual'])) : -1;
+                $estoque[(int) $i['id']] = $i;
             }
         }
         foreach ($grupos as &$lista) {
@@ -65,8 +67,11 @@ final class Complementos
                     $o['centavos'] = Numero::centavos($o['preco']);
                     $ok = $o['disponivel'];
                     foreach ($o['ficha'] as $f) {
-                        $tem = $estoque[$f['id_insumo']] ?? -1;
-                        $ok = $ok && $tem >= Quantidade::paraMilesimos($f['quantidade']);
+                        $i = $estoque[$f['id_insumo']] ?? null;
+                        $ok = $ok && $i !== null && (int) $i['ativo'] === 1;
+                        if ($i !== null && (int) $i['controla_estoque'] === 1) {
+                            $ok = $ok && max(0, Quantidade::paraMilesimos((string) $i['estoque_atual'])) >= ControleInsumo::consumoPotencial($f);
+                        }
                     }
                     $o['vendavel'] = $ok;
                 }
@@ -213,7 +218,7 @@ final class Complementos
                 $itens[] = ['id' => (int) $o['id'], 'grupo' => (string) $g['nome'], 'nome' => (string) $o['nome'], 'centavos' => $c, 'quantidade' => $qtd];
                 $nomes[] = ($qtd > 1 ? $qtd . 'x ' : '') . $o['nome'];
                 foreach ($o['ficha'] ?? [] as $f) {
-                    $insumos[$f['id_insumo']] = ($insumos[$f['id_insumo']] ?? 0) + Quantidade::paraMilesimos($f['quantidade']) * $qtd;
+                    $insumos[$f['id_insumo']] = ($insumos[$f['id_insumo']] ?? 0) + ControleInsumo::consumoPotencial($f) * $qtd;
                 }
             }
             if ($nomes !== []) {
