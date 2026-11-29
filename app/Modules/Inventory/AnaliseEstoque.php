@@ -14,6 +14,7 @@ final class AnaliseEstoque
     public const BAIXO = 'baixo';
     public const OK = 'ok';
     public const INATIVO = 'inativo';
+    public const SEM_CONTROLE = 'sem_controle';
 
     /** Produto com ate tantas porcoes possiveis entra em "acabando". */
     public const PORCOES_ALERTA = 10;
@@ -29,6 +30,7 @@ final class AnaliseEstoque
         $minimo = Quantidade::paraMilesimos((string) $insumo['estoque_minimo']);
         $situacao = match (true) {
             (int) $insumo['ativo'] !== 1 => self::INATIVO,
+            (int) ($insumo['controla_estoque'] ?? 1) !== 1 => self::SEM_CONTROLE,
             $atual <= 0 => self::FALTA,
             $minimo > 0 && $atual <= $minimo => self::BAIXO,
             default => self::OK,
@@ -70,7 +72,7 @@ final class AnaliseEstoque
             } elseif ($c['situacao'] === self::BAIXO) {
                 $baixos[] = $item;
             }
-            if ($c['situacao'] !== self::INATIVO) {
+            if ($c['situacao'] !== self::INATIVO && $c['situacao'] !== self::SEM_CONTROLE) {
                 if ($insumo['custo_unitario'] === null || $insumo['custo_unitario'] === '') {
                     $semCusto++;
                 } else {
