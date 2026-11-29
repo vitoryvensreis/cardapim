@@ -1,0 +1,462 @@
+name: Exportar telas para layout (nao publica nada)
+
+on:
+  push:
+    branches: [layout/exportar-telas]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cardapim-exportar-telas
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Exportar telas
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: cardapim_ci_root_only
+          MYSQL_DATABASE: cardapim_ci
+          MYSQL_USER: cardapim_ci
+          MYSQL_PASSWORD: cardapim_ci_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: cardapim_ci
+      DB_USERNAME: cardapim_ci
+      DB_PASSWORD: cardapim_ci_only
+      CARDAPIM_TEST_WHATSAPP: '85900000000'
+      WAHA_WEBHOOK_TOKEN: 'token-ci-waha-saudacao-exclusivo-2026-28'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          extensions: pdo_mysql, pdo_sqlite, pcntl, gd, dom
+          coverage: none
+
+      - name: Sintaxe PHP
+        shell: bash
+        run: |
+          set -euo pipefail
+          find app bin bootstrap config database deploy dev public routes tests -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
+          bash -n deploy/scripts/activate-release.sh
+          bash -n deploy/scripts/install-expirar-pix-cron.sh
+
+      - name: Validar Composer
+        run: composer validate --no-check-publish
+
+      - name: Validar JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in public/assets/js/*.js; do node --check "$file"; done
+          # Comportamento sem navegador: confirmacao ("Tem certeza?") + trava contra clique duplo.
+          node tests/js/confirmar-trava.js
+          node tests/js/rastreamento.js
+          node tests/js/gerencia-fiscal.js
+          node tests/js/relatorios.js
+
+      - name: Testes unitarios sem banco
+        shell: bash
+        run: |
+          set -euo pipefail
+          php tests/unit/documento.php
+          php tests/unit/catalogo.php
+          php tests/unit/estoque.php
+          php tests/unit/navegador.php
+          php tests/unit/dominio.php
+          php tests/unit/marca.php
+          php tests/unit/tags.php
+          php tests/unit/assinaturas.php
+          php tests/unit/financeiro.php
+          php tests/unit/relatorios.php
+          php tests/unit/gerencia.php
+          bash -n deploy/scripts/apply-fechamento-temporario.sh
+          php tests/unit/integracoes.php
+          php tests/unit/pix-expiracao.php
+          php tests/unit/tempo-real.php
+          php tests/unit/cliente.php
+          php tests/unit/entrega.php
+          php tests/unit/caixa.php
+          php tests/unit/entrega-balcao.php
+          php tests/unit/ifood.php
+          php tests/unit/smtp.php
+          php tests/unit/recuperar-senha.php
+          php tests/unit/peso.php
+          php tests/unit/desktop-balanca.php
+          php tests/unit/cozinha.php
+          php tests/unit/saudacao.php
+          php tests/unit/complementos.php
+          php tests/unit/importar-cardapio.php
+          php tests/unit/whatsapp-sessoes.php
+          php tests/unit/whatsapp-waha.php
+          php tests/unit/avisos-loja.php
+          php tests/unit/sms.php
+          php tests/unit/impressao.php
+          php tests/unit/combos.php
+          php tests/unit/agrupador-itens-comanda.php
+          php tests/unit/cupom-imagem.php
+          php tests/unit/aparencia-cupom.php
+          php tests/unit/opcoes-cupom.php
+          php tests/unit/taxa-pagamento.php
+          php tests/unit/pix-copia-e-cola.php
+          php tests/unit/trocar-forma.php
+          php tests/unit/popup-cardapio.php
+          php tests/unit/meio-a-meio.php
+          php tests/unit/fiscal-restaurante.php
+          php tests/unit/fiscal-next-contrato.php
+          php tests/unit/fiscal-cadastro.php
+          php tests/unit/fiscal-produtos.php
+          php tests/unit/fiscal-importacao.php
+          php tests/unit/fiscal-emissao.php
+          php tests/unit/fiscal-danfe.php
+          node --check public/assets/js/caixa-fiscal.js
+          node --check public/assets/js/faixas-mapa.js
+          node --check public/assets/js/entrega-pagamento.js
+          bash -n deploy/scripts/apply-fiscal-restaurante.sh
+          bash -n deploy/scripts/apply-fiscal-produtos.sh
+          bash -n deploy/scripts/apply-fiscal-liberacoes.sh
+          bash -n deploy/scripts/apply-fiscal-catalogos.sh
+          bash -n deploy/scripts/apply-fiscal-documentos.sh
+          bash -n deploy/scripts/apply-fiscal-danfe-producao.sh
+          bash -n deploy/scripts/apply-impressao-opcoes-cupom.sh
+          bash -n deploy/scripts/apply-impressao-contato-delivery.sh
+          bash -n deploy/scripts/apply-taxas-pagamento.sh
+          bash -n deploy/scripts/apply-taxas-contas.sh
+          bash -n deploy/scripts/apply-pix-chave.sh
+          bash -n deploy/scripts/apply-numero-do-dia.sh
+          bash -n deploy/scripts/apply-avisos-loja.sh
+          bash -n deploy/scripts/apply-popup-cardapio.sh
+          bash -n deploy/scripts/apply-meio-a-meio.sh
+          bash -n deploy/scripts/apply-calculo-distancia.sh
+          bash -n deploy/scripts/install-fiscal-fila-cron.sh
+          php -l bin/fiscal-fila.php
+
+      - name: Interface sem emojis e sem estilos inline
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -rnP '[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]' app/Views; then
+            echo "::error::Emojis nao sao permitidos nas interfaces."; exit 1
+          fi
+          if grep -rnE 'style="|onclick=' app/Views public/index.php; then
+            echo "::error::Use CSS e JS externos."; exit 1
+          fi
+
+      - name: Aplicar e testar schema MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          php database/migrate.php --status | tee /tmp/cardapim-migrations-before.txt
+          grep -q 'PENDENTE .*create_planos.php' /tmp/cardapim-migrations-before.txt
+          grep -q 'PENDENTE .*create_restaurantes.php' /tmp/cardapim-migrations-before.txt
+          php database/migrate.php --apply
+          php database/migrate.php --status | tee /tmp/cardapim-migrations-after.txt
+          grep -q 'Nenhuma migration pendente' /tmp/cardapim-migrations-after.txt
+          php database/verify-gerencia-abas.php --verify
+          php database/verify-integracoes.php --verify
+          php database/verify-tempo-real.php --verify
+          php database/verify-clientes.php --verify
+          php database/verify-pedidos.php --verify
+          php database/verify-caixa.php --verify
+          php database/verify-entregas.php --verify
+          php database/verify-avisos.php --verify
+          php database/verify-saudacoes.php --verify
+          php database/verify-garcom.php --verify
+          php database/verify-cobranca.php --verify
+          php database/verify-assinaturas.php --verify
+          php database/verify-financeiro.php --verify
+          php database/verify-ifood.php --verify
+          php database/verify-suporte.php --verify
+          php database/verify-comandas.php --verify
+          php database/verify-cupons.php --verify
+          php database/verify-peso.php --verify
+          php database/verify-desktop-balanca.php --verify
+          php database/verify-complementos.php --verify
+          php database/verify-estoque-produto.php --verify
+          php database/verify-entregador-valores.php --verify
+          php database/verify-impressoes.php --verify
+          php database/verify-impressoras.php --verify
+          php database/verify-impressao-produto.php --verify
+          php database/verify-impressao-lancamento.php --verify
+          php database/verify-combos.php --verify
+          php database/verify-combo-grupos.php --verify
+          php database/verify-produto-opcoes.php --verify
+          php database/verify-garcom-fechar.php --verify
+          php database/verify-complemento-quantidade.php --verify
+          php database/verify-fechamento-temporario.php --verify
+          php database/verify-garcom-permissoes.php --verify
+          php database/verify-impressora-papel.php --verify
+          php database/verify-aparencia-cupom.php --verify
+          php database/verify-fiscal-restaurante.php --verify
+          php database/verify-fiscal-produtos.php --verify
+          php database/verify-fiscal-liberacoes.php --verify
+          php database/verify-fiscal-catalogos.php --verify
+          php database/verify-fiscal-documentos.php --verify
+          php database/verify-fiscal-danfe-producao.php --verify
+          php database/verify-opcoes-cupom.php --verify
+          php database/verify-contato-delivery.php --verify
+          php database/verify-taxas-pagamento.php --verify
+          php database/verify-taxas-contas.php --verify
+          php database/verify-pix-chave.php --verify
+          php database/verify-numero-do-dia.php --verify
+          php database/verify-avisos-loja.php --verify
+          php database/verify-popup-cardapio.php --verify
+          php database/verify-meio-a-meio.php --verify
+          php database/verify-calculo-distancia.php --verify
+          php database/seed-demo-planos.php --apply
+          php database/seed-demo-planos.php --apply
+          php database/seed-demo-planos.php --verify
+          php database/verify-visibilidade-log-user.php --verify
+          php database/seed-configuracoes-restaurante.php --apply
+          php database/seed-configuracoes-restaurante.php --apply
+          php database/seed-configuracoes-restaurante.php --verify
+          php tests/integration/configuracoes.php
+          php tests/integration/aplicativos-parceiros.php
+          php tests/integration/schema.php
+          php tests/integration/planos-publicos.php
+          php database/verify-user-schema.php --verify
+          php tests/integration/user.php
+          php database/verify-cnpj-restaurantes.php --verify
+          php tests/integration/restaurantes.php
+          php database/verify-cardapio-estoque.php --verify
+          php tests/integration/cardapio-estoque.php
+          php tests/integration/complementos.php
+          php database/verify-endereco-restaurantes.php --verify
+          php tests/integration/endereco-restaurantes.php
+          php database/verify-sessoes-lembradas.php --verify
+          php database/seed-test-users.php --apply
+          php database/seed-test-users.php --apply
+          php database/seed-test-users.php --verify
+          php database/seed-restaurante-modelo.php --apply
+          php database/seed-restaurante-modelo.php --apply
+          php database/seed-restaurante-modelo.php --verify
+          php database/seed-cardapio-exemplo.php --apply
+          php database/seed-cardapio-exemplo.php --apply | tee /tmp/cardapim-cardapio-2.txt
+          grep -q 'Criados agora: 0 categorias, 0 insumos, 0 produtos, 0 linhas' /tmp/cardapim-cardapio-2.txt
+          php database/seed-cardapio-exemplo.php --verify
+          php tests/integration/gerencia.php
+          php tests/integration/relatorios.php
+          php tests/integration/fiscal-restaurante.php
+          php tests/integration/fiscal-produtos.php
+          php tests/integration/fiscal-emissao.php
+          php bin/fiscal-fila.php
+          php tests/integration/peso.php
+          php tests/integration/estoque-produto.php
+          php -r '$d=new PDO("mysql:host=127.0.0.1;port=3306;dbname=cardapim_ci;charset=utf8mb4", "cardapim_ci", "cardapim_ci_only"); $n=$d->query("SELECT COUNT(*) FROM planos WHERE nome LIKE \"Demonstração %\"")->fetchColumn(); exit((int)$n===3 ? 0 : 1);'
+
+      - name: Smoke test HTTP local
+        shell: bash
+        run: |
+          set -uo pipefail
+          # Servidor FALSO de iFood, Asaas e WAHA (somente testes; nada sai para a internet).
+          php -S 127.0.0.1:18099 tests/fakes/integracoes-fake.php >/tmp/cardapim-fake.log 2>&1 &
+          fake_pid=$!
+          MAIL_DRIVER=log APP_URL=https://cardapim.test \
+            ASAAS_URL_SANDBOX=http://127.0.0.1:18099/asaas/v3 ASAAS_URL_PRODUCAO=http://127.0.0.1:18099/asaas/v3 \
+            WAHA_URL=http://127.0.0.1:18099/waha WAHA_API_KEY=chave-waha-ci \
+            IFOOD_BASE_URL=http://127.0.0.1:18099/ifood IFOOD_CLIENT_ID=ifood-ci IFOOD_CLIENT_SECRET=ifood-segredo-ci \
+            GEO_BRASILAPI_URL=http://127.0.0.1:18099/brasilapi GEO_VIACEP_URL=http://127.0.0.1:18099/viacep/ws GEO_NOMINATIM_URL=http://127.0.0.1:18099/nominatim \
+            WS_ATIVO=1 WS_URL=ws://127.0.0.1:18095/ws REDIS_HOST=127.0.0.1 REDIS_PORT=6379 \
+            EXPORTAR_TELAS=1 php -S 127.0.0.1:18080 -t public dev/router.php >/tmp/cardapim-php.log 2>&1 &
+          server_pid=$!
+          # Servidor de tempo real (WebSocket) com Redis; mais abaixo roda de novo SEM Redis (modo reserva).
+          APP_URL=https://cardapim.test WS_PORTA=18095 REDIS_HOST=127.0.0.1 REDIS_PORT=6379 php bin/tempo-real.php >/tmp/cardapim-ws.log 2>&1 &
+          ws_pid=$!
+          trap 'kill "$server_pid" "$fake_pid" "$ws_pid" 2>/dev/null || true; cat /tmp/cardapim-ws.log || true; echo "--- erros do servidor PHP ---"; grep -i "error\|warning\|exception" /tmp/cardapim-php.log | grep -v "padrao usad" | tail -n 40 || true' EXIT
+          sleep 2
+          for path in / /login /cadastro /assets/css/core.css /assets/css/site.css /assets/css/pages.css /assets/js/core.js /assets/js/site.js /assets/js/forms.js /assets/icons/lucide.svg /assets/img/icone.svg; do
+            curl --fail --silent --show-error "http://127.0.0.1:18080$path" >/dev/null
+          done
+          code="$(curl --silent --show-error -o /tmp/cardapim-status.json -w '%{http_code}' -H 'Accept: application/json' http://127.0.0.1:18080/status)"
+          test "$code" = "200"
+          # Publico: so o campo "status" (healthcheck do deploy). Pagina e detalhes sao do adm master (tests/http/painel-adm.sh).
+          php -r '$d=json_decode(file_get_contents("/tmp/cardapim-status.json"), true, 512, JSON_THROW_ON_ERROR); exit(($d["status"] === "operacional" && !isset($d["servicos"])) ? 0 : 1);'
+          test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/status)" = "404"
+          page="$(curl --fail --silent --show-error http://127.0.0.1:18080/)"
+          [[ "$page" == *'/assets/img/logo-colorida.svg'* ]]
+          [[ "$page" == *'Seu restaurante cresce'* ]]
+          [[ "$page" == *'id="planos"'* ]]
+          [[ "$page" == *'Demonstração Mensal'* ]]
+          [[ "$page" == *'Demonstração Semestral'* ]]
+          [[ "$page" == *'Demonstração Anual'* ]]
+          printf '%s' "$page" | grep -Eq 'href="/cadastro\?plano_id=[1-9][0-9]*"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/rota-inexistente)" = "404"
+          # Views reais (o cadastro de verdade e testado em tests/http/planos-cadastro.sh).
+          login="$(curl --fail --silent --show-error http://127.0.0.1:18080/login)"
+          [[ "$login" == *'Entre na sua conta.'* ]]
+          [[ "$login" == *'autocomplete="current-password"'* ]]
+          [[ "$login" == *'name="_csrf"'* ]]
+          [[ "$login" == *'action="/login"'* ]]
+          [[ "$login" == *'/assets/css/pages.css'* ]]
+          plan_id="$(php -r 'require "bootstrap/app.php"; $p=\Cardapim\Core\Database::connect()->query("SELECT id FROM planos WHERE ativo=1 AND visibilidade=1 ORDER BY id LIMIT 1")->fetchColumn(); echo (int)$p;')"
+          test "$plan_id" -gt 0
+          register="$(curl --fail --silent --show-error "http://127.0.0.1:18080/cadastro?plano_id=$plan_id")"
+          [[ "$register" == *'Crie sua conta.'* ]]
+          [[ "$register" == *"name=\"plano_id\" value=\"$plan_id\" checked"* ]]
+          [[ "$register" == *'action="/cadastro"'* ]]
+          [[ "$register" == *'name="_csrf"'* ]]
+          [[ "$register" == *'name="nome_restaurante"'* ]]
+          [[ "$register" == *'name="usuario"'* ]]
+          [[ "$register" == *'type="checkbox"'* ]]
+          [[ "$register" == *'Criar conta e continuar'* ]]
+          [[ "$register" == *'name="cpf"'* ]]
+          [[ "$register" == *'data-mask="cpf"'* ]]
+          [[ "$register" == *'data-mask="phone"'* ]]
+          [[ "$register" == *'/assets/js/forms.js'* ]]
+          [[ "$page" == *'/assets/icons/lucide.svg?v='*'#chef-hat"'* ]]
+          [[ "$page" == *'class="site-footer"'* ]]
+          [[ "$page" == *'href="/catalogo"'* ]]
+          [[ "$register" == *'data-unique="usuario"'* ]]
+          [[ "$register" == *'data-unique="email"'* ]]
+          [[ "$register" == *'data-unique="cnpj"'* ]]
+          catalog="$(curl --fail --silent --show-error http://127.0.0.1:18080/catalogo)"
+          [[ "$catalog" == *'Restaurante Modelo Cardapim'* ]]
+          [[ "$catalog" == *'data-catalog-list'* ]]
+          [[ "$catalog" == *'/assets/js/catalogo.js'* ]]
+          [[ "$catalog" == *'href="/restaurante-modelo-cardapim"'* ]]
+          restaurant="$(curl --fail --silent --show-error http://127.0.0.1:18080/restaurante-modelo-cardapim)"
+          [[ "$restaurant" == *'id="cd-nome"'* ]]
+          [[ "$restaurant" == *'/assets/js/cardapio.js'* ]]
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/slug-que-nao-existe)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18080/catalogo?cursor=lixo')" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/restaurantes)" = "301"
+          curl --fail --silent --show-error http://127.0.0.1:18080/api/v1/restaurantes > /tmp/cardapim-catalogo.json
+          php -r '$d=json_decode(file_get_contents("/tmp/cardapim-catalogo.json"), true, 512, JSON_THROW_ON_ERROR); exit(is_array($d["itens"]) && in_array("restaurante-modelo-cardapim", array_column($d["itens"], "slug"), true) && !isset($d["itens"][0]["cnpj"]) ? 0 : 1);'
+          curl --fail --silent --show-error 'http://127.0.0.1:18080/api/v1/cadastro/disponibilidade?campo=usuario&valor=teste_gerente' | grep -q '"disponivel":false'
+          curl --fail --silent --show-error 'http://127.0.0.1:18080/api/v1/cadastro/disponibilidade?campo=email&valor=novo.cadastro%40example.test' | grep -q '"disponivel":true'
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18080/api/v1/cadastro/disponibilidade?campo=senha&valor=x')" = "422"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18080/catalogo)" = "405"
+          invalid="$(curl --fail --silent --show-error 'http://127.0.0.1:18080/cadastro?plano_id=nao-existe')"
+          [[ "$invalid" == *'não está mais disponível'* ]]
+          escaped="$(curl --fail --silent --show-error -G --data-urlencode 'plano_id=<script>alert(1)</script>' http://127.0.0.1:18080/cadastro)"
+          [[ "$escaped" != *'<script>alert(1)</script>'* ]]
+          for path in /privacidade /termos-de-uso /cookies /exclusao-de-dados /tratamento-de-dados; do
+            html="$(curl --fail --silent --show-error "http://127.0.0.1:18080$path")"
+            [[ "$html" != *'CENTRAL DE INFORMAÇÕES LEGAIS'* ]]
+            [[ "$html" != *'Documento em revisão'* ]]
+            [[ "$html" == *'Em poucas palavras'* ]]
+            [[ "$html" == *'/assets/css/pages.css'* ]]
+          done
+          [[ "$page" == *'href="/privacidade"'* ]]
+          [[ "$page" == *'href="/termos-de-uso"'* ]]
+          [[ "$page" == *'href="/cookies"'* ]]
+          [[ "$page" == *'href="/exclusao-de-dados"'* ]]
+          [[ "$page" == *'href="/tratamento-de-dados"'* ]]
+          code404="$(curl --silent --show-error -o /tmp/cardapim-404.html -w '%{http_code}' http://127.0.0.1:18080/rota-inexistente)"
+          test "$code404" = "404"
+          grep -q 'Esse caminho não existe' /tmp/cardapim-404.html
+          grep -q '/assets/css/pages.css' /tmp/cardapim-404.html
+          test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18080/login)" = "419"
+          test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/sair)" = "404"
+          # Cada suite HTTP simula varios clientes no mesmo IP local. Isola apenas o
+          # contador de pedidos desse IP no runner descartavel, sem mudar o limite
+          # da aplicacao nem os contadores de login. Dentro da suite o limite continua ativo.
+          suite_http() {
+            php -r 'require "bootstrap/app.php"; \Cardapim\Core\RateLimiter::padrao(15, 3600)->limpar("pedido-ip|127.0.0.1");'
+            bash "$@"
+          }
+          php tests/http/criar-contas-ci.php
+          suite_http tests/http/auth.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          php tests/http/verificar-logs-ci.php
+          suite_http tests/http/gerencia.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          php tests/http/verificar-gerencia-ci.php
+          suite_http tests/http/integracoes.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/plataforma.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/cardapio.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/pedidos.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/caixa.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/entregas.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/pwa.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/avisos.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          # Vigia do WhatsApp: roda sem erro contra o WAHA falso (sessoes, teste de ponta a ponta e fila das boas-vindas).
+          WAHA_URL=http://127.0.0.1:18099/waha WAHA_API_KEY=chave-waha-ci APP_URL=https://cardapim.test php bin/whatsapp-vigia.php
+          suite_http tests/http/garcom.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/equipe-no-painel.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/planos-cadastro.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/financeiro.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/visao-geral.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/cozinha.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/adm-gestao.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/alerta-pedido.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/suporte.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/recuperar-senha.sh http://127.0.0.1:18080
+          suite_http tests/http/painel-adm.sh http://127.0.0.1:18080
+          suite_http tests/http/legal-cookies.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/cupons.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/seo.sh http://127.0.0.1:18080
+          suite_http tests/http/peso.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/desktop-balanca.sh http://127.0.0.1:18080
+          suite_http tests/http/desktop-pedidos.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/impressao.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/fiscal-restaurante.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/fiscal-produtos.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/impressoras.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/impressao-produto.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/popup-cardapio.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          suite_http tests/http/combos.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/meio-a-meio.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/complementos.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/importar-cardapio.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          php tests/http/verificar-alerta-ci.php
+          IFOOD_BASE_URL=http://127.0.0.1:18099/ifood IFOOD_CLIENT_ID=ifood-ci IFOOD_CLIENT_SECRET=ifood-segredo-ci APP_URL=https://cardapim.test \
+            suite_http tests/http/ifood.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          php tests/http/verificar-ifood-ci.php
+          curl --fail --silent --show-error http://127.0.0.1:18080/assets/js/planos.js >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:18080/assets/js/plataforma-gestao.js >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:18080/assets/css/alerta-pedido.css >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:18080/assets/js/marca.js >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:18080/assets/js/integracoes.js >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:18080/assets/js/garcom.js >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:18080/assets/css/garcom.css >/dev/null
+          suite_http tests/http/tempo-real.sh http://127.0.0.1:18080 restaurante-modelo-cardapim ws://127.0.0.1:18095/ws https://cardapim.test
+          grep -q 'Redis conectado' /tmp/cardapim-ws.log
+          kill -TERM "$ws_pid"; wait "$ws_pid" || true
+          grep -q 'Tempo real encerrado' /tmp/cardapim-ws.log
+          APP_URL=https://cardapim.test WS_PORTA=18095 REDIS_PORT= php bin/tempo-real.php >>/tmp/cardapim-ws.log 2>&1 &
+          ws_pid=$!
+          sleep 2
+          suite_http tests/http/tempo-real.sh http://127.0.0.1:18080 restaurante-modelo-cardapim ws://127.0.0.1:18095/ws https://cardapim.test
+          curl --fail --silent --show-error http://127.0.0.1:18080/assets/js/tempo-real.js >/dev/null
+          for path in /assets/js/estoque.js /assets/js/equipe.js /assets/js/perfil.js /assets/js/minha-conta.js /assets/js/confirmar.js /assets/vendor/qrcode-generator/qrcode.js /assets/vendor/leaflet/leaflet.js /assets/vendor/leaflet/leaflet.css /assets/vendor/protomaps-leaflet/protomaps-leaflet.js /assets/js/mapa-base.js; do
+            curl --fail --silent --show-error "http://127.0.0.1:18080$path" >/dev/null
+          done
+          login_page="$(curl --fail --silent --show-error http://127.0.0.1:18080/login)"
+          [[ "$login_page" == *'name="lembrar"'* ]]
+          # Cadastro real: POST sem token CSRF e recusado (419).
+          test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18080/cadastro)" = "419"
+          echo "=== Exportando telas ==="
+          php dev/exportar-telas.php http://127.0.0.1:18080 restaurante-modelo-cardapim /tmp/cardapim-layout
+          cd /tmp && zip -qr cardapim-layout.zip cardapim-layout && ls -la /tmp/cardapim-layout.zip
+
+      - name: Guardar o pacote
+        uses: actions/upload-artifact@v4
+        with:
+          name: cardapim-layout
+          path: /tmp/cardapim-layout.zip
+          retention-days: 7
