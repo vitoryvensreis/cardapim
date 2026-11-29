@@ -61,13 +61,25 @@ final class DeliveryController extends BaseCaixa
             // "Trocar forma de pagamento": so com o pagamento pendente e fora do iFood. No caixa o Pix so registra.
             'troca' => TrocarFormaPagamento::motivoBloqueio($d['pedido']) === null
                 ? (new TrocarFormaPagamento($this->db, $this->restaurante['id'], $this->usuario))->opcoes($d['pedido']) : null,
-            'pageScripts' => ['js/trocar-forma.js', 'js/confirmar-pix.js'],
+            'pageScripts' => ['js/trocar-forma.js', 'js/confirmar-pix.js', 'js/ifood-motivos.js'],
             'pageStyles' => ['css/trocar-forma.css'],
             'ifood' => $d['pedido']['origem'] === 'ifood' ? [
                 'dados' => DadosPedidoIfood::ler($d['pedido']['ifood_dados'] ?? null),
                 'conectado' => (new IfoodConta($this->db, $this->restaurante['id']))->conectada(),
             ] : null,
         ]);
+    }
+
+    /** GET: motivos de cancelamento que o iFood aceita para este pedido (aberto em "Cancelar pedido"). JSON. */
+    public function motivosIfood(string $slug, string $id): Response
+    {
+        if ($r = $this->entrar($slug)) {
+            return $r;
+        }
+        $pedido = self::id($id);
+        $res = $pedido !== null ? $this->servico()->motivosCancelamentoIfood($pedido)
+            : ['ok' => false, 'origem' => 'padrao', 'motivos' => [], 'aviso' => 'Pedido não encontrado.'];
+        return Guard::semCache(Response::json($res, $res['ok'] ? 200 : 404));
     }
 
     public function acao(string $slug, string $id, string $acao): Response

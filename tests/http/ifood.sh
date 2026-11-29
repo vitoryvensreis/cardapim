@@ -22,6 +22,7 @@ ok() { printf '  ok  %s\n' "$1"; }
 falha() { printf '  FALHOU %s\n' "$1"; falhas=$((falhas + 1)); }
 esperar() { if [[ "$2" == "$3" ]]; then ok "$1"; else falha "$1 (obtido: $2, esperado: $3)"; fi; }
 contem() { if grep -q -- "$3" "$2"; then ok "$1"; else falha "$1 (texto ausente: $3)"; fi; }
+contem_texto() { if [[ "$2" == *"$3"* ]]; then ok "$1"; else falha "$1 (veio: $2)"; fi; }
 nao_contem() { if grep -q -- "$3" "$2"; then falha "$1 (texto presente: $3)"; else ok "$1"; fi; }
 token() { curl -s -c "$1" -b "$1" -o "$tmp/token.html" "$2"; grep -o -m1 'name="_csrf" value="[a-f0-9]*"' "$tmp/token.html" | sed 's/.*value="//; s/"$//' || true; }
 login() {
@@ -446,6 +447,12 @@ contem "numero vazio vira S/N" "$tmp/pagina.html" 'Av Brasil, S/N'
 contem "loja escolhe quem leva" "$tmp/pagina.html" 'Quem vai levar?'
 esperar "cancelar sem motivo recusado" "$(enviar "$cx" "$c/delivery/$id2" "$c/delivery/$id2/cancelar" motivo_ifood= | cut -d' ' -f1)" "303"
 esperar "pede o motivo do iFood" "$(aviso "$cx" "$c/delivery/$id2")" "Escolha o motivo do cancelamento (o iFood pede um da lista)."
+contem "busca os motivos no iFood ao abrir" "$tmp/pagina.html" 'data-motivos-ifood='
+motivos="$(curl -s -b "$cx" "$c/delivery/$id2/motivos-ifood")"
+contem_texto "motivos vindos do iFood" "$motivos" '"origem":"ifood"'
+contem_texto "motivo desconhecido com o texto do iFood" "$motivos" '{"codigo":"821","texto":"Pedido fora da area de entrega"}'
+contem_texto "motivo conhecido com o texto daqui" "$motivos" '{"codigo":"503","texto":"Item do pedido acabou"}'
+no_registro "iFood consultado sobre os motivos" "motivos ped-ci-2"
 enviar "$cx" "$c/delivery/$id2" "$c/delivery/$id2/cancelar" motivo_ifood=503 motivo='Acabou o prato' >/dev/null
 esperar "cancelamento pedido ao iFood" "$(aviso "$cx" "$c/delivery/$id2")" "Pedimos ao iFood para cancelar o pedido #$(php -r 'if (preg_match("~<h1>Pedido #(\d+)~", file_get_contents($argv[1]), $m)) echo $m[1];' "$tmp/aviso.html"). Ele é cancelado aqui (e o estoque volta) quando o iFood confirmar, em poucos segundos."
 pagina "$cx" "$c/delivery/$id2" >/dev/null

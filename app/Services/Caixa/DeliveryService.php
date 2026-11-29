@@ -563,15 +563,18 @@ final class DeliveryService
      */
     private function pedirCancelamentoIfood(array $p, string $codigo, string $detalhe): Resultado
     {
-        if (!isset(IfoodAcoes::MOTIVOS[$codigo])) {
+        $dados = DadosPedidoIfood::ler($p['ifood_dados'] ?? null);
+        // Vale um motivo da lista que o iFood mandou para este pedido (consultada ao abrir "Cancelar pedido")
+        // ou, se a consulta falhou, da lista padrao.
+        $motivos = self::motivosGuardados($dados) + IfoodAcoes::MOTIVOS;
+        if (!isset($motivos[$codigo])) {
             return Resultado::falha('Escolha o motivo do cancelamento (o iFood pede um da lista).', ['motivo_ifood' => 'Escolha o motivo.']);
         }
-        $dados = DadosPedidoIfood::ler($p['ifood_dados'] ?? null);
         if (($dados['cancelamento'] ?? null) === 'solicitado') {
             return Resultado::falha('O cancelamento já foi pedido ao iFood. Aguarde a resposta.');
         }
         $detalhe = trim((string) preg_replace('/\s+/u', ' ', $detalhe));
-        $motivo = IfoodAcoes::MOTIVOS[$codigo] . ($detalhe !== '' ? ': ' . mb_substr($detalhe, 0, 140) : '');
+        $motivo = $motivos[$codigo] . ($detalhe !== '' ? ': ' . mb_substr($detalhe, 0, 140) : '');
         $this->db->beginTransaction();
         try {
             IfoodAcoes::enfileirar($this->db, $this->idRestaurante, (int) $p['id'], 'cancelar', ['codigo' => $codigo, 'motivo' => $motivo]);
@@ -588,6 +591,65 @@ final class DeliveryService
         IfoodAcoes::agendarEnvio($this->idRestaurante);
         Auditoria::registrar($this->autor, 'Cancelamento pedido ao iFood', sprintf('Pedido #%d (%s). Motivo: %s.', \Cardapim\Services\Pedidos\NumeroDoDia::de($p), Numero::reais((string) $p['total']), $motivo));
         return Resultado::sucesso('Pedimos ao iFood para cancelar o pedido #' . \Cardapim\Services\Pedidos\NumeroDoDia::de($p) . '. Ele é cancelado aqui (e o estoque volta) quando o iFood confirmar, em poucos segundos.');
+    }
+
+    /**
+     * "Cancelar pedido" de um pedido do iFood: consulta no iFood os motivos aceitos para ESTE pedido
+     * (GET /orders/{id}/cancellationReasons, exigido na homologacao) e guarda no pedido para conferir no envio.
+     * Se o iFood nao responder ou nao mandar motivos, devolve a lista padrao com um aviso.
+     * @return array{ok:bool, origem:string, motivos:list<array{codigo:string,texto:string}>, aviso:?string}
+     */
+    public function motivosCancelamentoIfood(int $id): array
+    {
+        $padrao = static fn (?string $aviso): array => ['ok' => true, 'origem' => 'padrao', 'aviso' => $aviso,
+            'motivos' => self::listaMotivos(IfoodAcoes::MOTIVOS)];
+        $p = $this->pedido($id);
+        if ($p instanceof Resultado) {
+            return ['ok' => false, 'origem' => 'padrao', 'motivos' => [], 'aviso' => 'Pedido não encontrado.'];
+        }
+        if (!$this->ifoodAtivo($p)) {
+            return $padrao(null);
+        }
+        try {
+            $conta = new IfoodConta($this->db, $this->idRestaurante);
+            $motivos = $conta->api()->motivosCancelamento($conta->token(), (string) $p['ifood_id']);
+        } catch (\Cardapim\Modules\Integracoes\IntegracaoErro) {
+            return $padrao('O iFood não respondeu com os motivos agora. Mostramos a lista padrão do iFood.');
+        }
+        if ($motivos === []) {
+            return $padrao('O iFood não enviou motivos para este pedido. Mostramos a lista padrão do iFood.');
+        }
+        DadosPedidoIfood::alterar($this->db, $this->idRestaurante, (int) $p['id'], static function (array $d) use ($motivos): array {
+            $d['motivos_cancelamento'] = $motivos;
+            return $d;
+        }, false);
+        return ['ok' => true, 'origem' => 'ifood', 'aviso' => null, 'motivos' => self::listaMotivos($motivos)];
+    }
+
+    /** @param array<string,mixed> $dados ifood_dados lido @return array<string,string> */
+    private static function motivosGuardados(array $dados): array
+    {
+        $m = $dados['motivos_cancelamento'] ?? null;
+        if (!is_array($m)) {
+            return [];
+        }
+        $saida = [];
+        foreach ($m as $codigo => $texto) {
+            if (is_string($texto) && preg_match('/\A[A-Za-z0-9_-]{1,20}\z/', (string) $codigo) === 1) {
+                $saida[(string) $codigo] = mb_substr($texto, 0, 120);
+            }
+        }
+        return $saida;
+    }
+
+    /** @param array<string,string> $motivos @return list<array{codigo:string,texto:string}> */
+    private static function listaMotivos(array $motivos): array
+    {
+        $lista = [];
+        foreach ($motivos as $codigo => $texto) {
+            $lista[] = ['codigo' => (string) $codigo, 'texto' => $texto];
+        }
+        return $lista;
     }
 
     /** @return array<string,mixed>|Resultado */

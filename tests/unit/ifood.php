@@ -181,6 +181,16 @@ $ok(IfoodLojaService::pausasAtivas([['id' => 'u', 'descricao' => '', 'inicio' =>
 
 $ok(preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', IfoodApi::uuid()) === 1, 'uuid v4');
 
+// Motivos de cancelamento vindos do iFood (GET /orders/{id}/cancellationReasons)
+$mot = IfoodApi::normalizarMotivos([
+    ['cancelCodeId' => '503', 'description' => 'ITEM INDISPONIVEL'],
+    ['cancelCodeId' => '821', 'description' => 'PEDIDO FORA DA AREA'],
+    ['cancelCodeId' => 'x y', 'description' => 'codigo invalido'],
+    'lixo',
+]);
+$ok($mot === ['503' => 'Item do pedido acabou', '821' => 'Pedido fora da area'], 'motivos do iFood: conhecido com texto daqui, desconhecido sem caixa alta, invalido fora');
+$ok(IfoodApi::normalizarMotivos([]) === [], 'motivos do iFood: lista vazia');
+
 if ($falhas > 0) {
     fwrite(STDERR, "$falhas falha(s) no iFood.\n");
     exit(1);

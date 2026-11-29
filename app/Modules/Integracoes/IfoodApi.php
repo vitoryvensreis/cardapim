@@ -151,6 +151,49 @@ class IfoodApi
         $this->exigirOk($r, 'atualizar o pedido');
     }
 
+    /**
+     * Motivos de cancelamento que o iFood aceita para ESTE pedido (GET /orders/{id}/cancellationReasons).
+     * 204 = o iFood nao oferece motivo agora (lista vazia). @return array<string,string> codigo => texto
+     */
+    public function motivosCancelamento(string $token, string $idPedido): array
+    {
+        $r = $this->requisicao('GET', '/order/v1.0/orders/' . self::id($idPedido) . '/cancellationReasons', $token);
+        if ($r->status === 204) {
+            return [];
+        }
+        return self::normalizarMotivos($this->exigirOk($r, 'buscar os motivos de cancelamento'));
+    }
+
+    /**
+     * Lista do iFood ([{cancelCodeId, description}]) => codigo => texto. Codigo conhecido usa o texto daqui
+     * (mais claro para o caixa); desconhecido usa o texto do iFood, sem caixa alta.
+     * @param array<mixed> $lista
+     * @return array<string,string>
+     */
+    public static function normalizarMotivos(array $lista): array
+    {
+        $saida = [];
+        foreach ($lista as $m) {
+            if (!is_array($m)) {
+                continue;
+            }
+            $codigo = trim((string) ($m['cancelCodeId'] ?? $m['code'] ?? ''));
+            if (preg_match('/\A[A-Za-z0-9_-]{1,20}\z/', $codigo) !== 1) {
+                continue;
+            }
+            $texto = trim((string) preg_replace('/\s+/u', ' ', (string) ($m['description'] ?? '')));
+            if (isset(\Cardapim\Services\Ifood\IfoodAcoes::MOTIVOS[$codigo])) {
+                $texto = \Cardapim\Services\Ifood\IfoodAcoes::MOTIVOS[$codigo];
+            } elseif ($texto !== '') {
+                $texto = mb_strtoupper(mb_substr($texto, 0, 1)) . mb_strtolower(mb_substr($texto, 1));
+            } else {
+                $texto = 'Motivo ' . $codigo;
+            }
+            $saida[$codigo] = mb_substr($texto, 0, 120);
+        }
+        return $saida;
+    }
+
     /** Posicao e previsao do entregador do iFood (null enquanto o iFood nao tem). @return array<string,mixed>|null */
     public function rastreio(string $token, string $idPedido): ?array
     {

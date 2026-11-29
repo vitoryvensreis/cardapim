@@ -196,6 +196,14 @@ continuam atualizando. Para voltar antes: **Remover pausa** na lista ou **Abrir 
 
 `POST /{slug}/caixa/delivery/{id}/cancelar` aceita `motivo_ifood` (código do iFood) para pedidos do iFood.
 
+**Motivos de cancelamento consultados no iFood** (exigência da homologação Order: "o aplicativo consulta os motivos
+de cancelamento"): ao abrir **Cancelar pedido** num pedido do iFood, o caixa chama
+`GET /{slug}/caixa/delivery/{id}/motivos-ifood` (`public/assets/js/ifood-motivos.js`), que consulta
+`GET /order/v1.0/orders/{id}/cancellationReasons` e troca as opções da lista. Os motivos recebidos ficam em
+`ifood_dados.motivos_cancelamento` e o envio do cancelamento só aceita um código dessa lista ou da lista padrão
+(`IfoodAcoes::MOTIVOS`). Código conhecido aparece com o texto daqui; desconhecido, com o texto do iFood. Se o iFood
+não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e a tela avisa.
+
 ## Como funciona por dentro
 
 - **Rotina `bin/ifood.php`** (cron a cada minuto, duas rodadas por execução = consulta a cada 30 s, como o iFood exige
