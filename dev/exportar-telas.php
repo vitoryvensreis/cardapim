@@ -127,6 +127,22 @@ foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $idPedido) {
     $perfis['publico'][1][] = '/' . $slug . '/pedido/' . $idPedido;
 }
 $perfis['plataforma'][1][] = '/painel/integracoes/aplicativos/ifood';
+try {
+    // Fiscal de produtos: exige o fiscal da loja habilitado com o CNPJ atual.
+    $db->prepare("UPDATE restaurante_fiscal f JOIN restaurantes r ON r.id = f.id_restaurante SET f.habilitado = 1, f.cnpj = REGEXP_REPLACE(COALESCE(r.cnpj, ''), '[^0-9]', '') WHERE f.id_restaurante = ?")->execute([$idRest]);
+} catch (Throwable $e) {
+    $relatorio[] = 'Fiscal de produtos: ' . $e->getMessage();
+}
+try {
+    foreach ($db->query('SELECT id, id_restaurante FROM suporte_chamados ORDER BY id DESC LIMIT 3')->fetchAll(PDO::FETCH_ASSOC) as $ch) {
+        $perfis['plataforma'][1][] = '/painel/suporte/' . $ch['id'];
+        if ((int) $ch['id_restaurante'] === $idRest) {
+            $perfis['gerente'][1][] = '/' . $slug . '/gerencia/suporte/' . $ch['id'];
+        }
+    }
+} catch (Throwable $e) {
+    $relatorio[] = 'Suporte: ' . $e->getMessage();
+}
 // Abre comandas (mesa e balcao) pelo proprio sistema, para as telas de comanda e conta aparecerem.
 $abrirComandas = static function (string $jar, string $area) use ($http, $base, $slug): void {
     $p = $http('GET', $base . '/' . $slug . '/' . $area, $jar);
