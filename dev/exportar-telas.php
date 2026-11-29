@@ -112,11 +112,48 @@ $relatorio = [];
 $tmpJar = sys_get_temp_dir() . '/exportar-telas';
 @mkdir($tmpJar, 0700, true);
 
+// Situacoes que deixam mais telas visiveis (banco de CI descartavel).
+$idRest = (int) $db->query("SELECT id FROM restaurantes WHERE slug = " . $db->quote($slug))->fetchColumn();
+try {
+    $db->exec('INSERT INTO fiscal_visibilidade (id, visivel) VALUES (1, 1) ON DUPLICATE KEY UPDATE visivel = 1');
+    $autor = (int) $db->query("SELECT id FROM `user` WHERE usuario = 'ci_master'")->fetchColumn();
+    $db->prepare('INSERT INTO fiscal_liberacoes (id_restaurante, permitido, autor) VALUES (?, 1, ?) ON DUPLICATE KEY UPDATE permitido = 1')->execute([$idRest, $autor]);
+} catch (Throwable $e) {
+    $relatorio[] = 'Fiscal nao liberado: ' . $e->getMessage();
+}
+$q = $db->prepare('SELECT id FROM pedidos WHERE id_restaurante = ? ORDER BY id DESC LIMIT 4');
+$q->execute([$idRest]);
+foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $idPedido) {
+    $perfis['publico'][1][] = '/' . $slug . '/pedido/' . $idPedido;
+}
+$perfis['plataforma'][1][] = '/painel/integracoes/aplicativos/ifood';
+// Abre comandas (mesa e balcao) pelo proprio sistema, para as telas de comanda e conta aparecerem.
+$abrirComandas = static function (string $jar, string $area) use ($http, $base, $slug): void {
+    $p = $http('GET', $base . '/' . $slug . '/' . $area, $jar);
+    if ($area === 'caixa/mesas') {
+        $p2 = $http('GET', $base . '/' . $slug . '/caixa', $jar);
+        if (preg_match('~action="(/' . preg_quote($slug, '~') . '/caixa/abrir)".*?name="_csrf" value="([^"]+)"~s', $p2['corpo'], $m)) {
+            $http('POST', $base . $m[1], $jar, ['_csrf' => $m[2], 'fundo' => '100,00', 'valor_inicial' => '100,00']);
+        }
+        $p = $http('GET', $base . '/' . $slug . '/' . $area, $jar);
+    }
+    if (preg_match_all('~action="(/[^"]+/mesas/\d+/(?:abrir|comandas))".*?name="_csrf" value="([^"]+)"~s', $p['corpo'], $mm, PREG_SET_ORDER)) {
+        foreach (array_slice($mm, 0, 2) as $m) {
+            $http('POST', $base . html_entity_decode($m[1]), $jar, ['_csrf' => $m[2], 'pessoas' => '2', 'nome' => 'Mesa exemplo']);
+        }
+    }
+};
+
 foreach ($perfis as $perfil => [$usuario, $inicio]) {
     $jar = $tmpJar . '/' . $perfil . '.txt';
     if ($usuario !== null && !$login($usuario, $jar)) {
         $relatorio[] = "Perfil $perfil: login FALHOU ($usuario)";
         continue;
+    }
+    if ($perfil === 'caixa') {
+        $abrirComandas($jar, 'caixa/mesas');
+    } elseif ($perfil === 'garcom') {
+        $abrirComandas($jar, 'garcom');
     }
     $fila = $inicio;
     if ($usuario !== null) {
@@ -309,5 +346,39 @@ if ($faltam !== []) {
 $ind .= '</main></body></html>';
 file_put_contents($saida . '/INICIO.html', $ind);
 file_put_contents($saida . '/inicio.css', "body.inicio-telas{max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif}body.inicio-telas li{margin:6px 0}body.inicio-telas small{color:#777;margin-left:8px}\n");
+file_put_contents($saida . '/LEIA-ME.txt', <<<'TXT'
+CARDAPIM - TELAS PARA LAYOUT
+============================
+
+Comece por INICIO.html: lista todas as telas, separadas por area.
+
+ORGANIZACAO
+- Cada pasta e uma tela do sistema. O nome da pasta e o arquivo de origem:
+  caixa__delivery = app/Views/caixa/delivery.php
+- Dentro de cada pasta:
+  index.html  -> a tela, com dados ficticios. Pode mudar a estrutura a vontade.
+  estilo.css  -> CSS SO desta tela (carrega por ultimo e vence o comum).
+- _comum/ -> o que e compartilhado entre as telas:
+  _comum/css/  visual geral (cores, botoes, cards, menus, popups, formularios)
+  _comum/js/   comportamento (popups, confirmacoes, abas, menus)
+  _comum/img, _comum/icons, _comum/midia (logos e fotos ficticias)
+  Mudou um botao em _comum/css/core.css, muda em todas as telas.
+
+COMO ABRIR
+- Da para abrir o index.html direto no navegador.
+- Para ficar 100% igual (alguns icones criados pelo JS), abra a pasta no VS Code
+  e use a extensao "Live Server".
+
+O QUE FUNCIONA E O QUE NAO
+- Popups, confirmacoes, abas, menus e campos funcionam como no sistema.
+- Botoes que salvam ou buscam dados no servidor nao fazem nada aqui (e so layout).
+- Links entre telas funcionam quando a tela de destino esta no pacote.
+
+PARA DEVOLVER
+- Zipe a pasta inteira (com _comum) e mande de volta.
+- Nao renomeie as pastas. Pode criar CSS novos em _comum/css se precisar,
+  mas avise quais telas usam.
+- Se mudar textos, me diga se e para mudar no sistema tambem.
+TXT);
 file_put_contents($saida . '/relatorio-exportacao.txt', implode("\n", $relatorio) . "\nTelas exportadas: " . count($paginas) . "\nTelas sem exportar: " . count($faltam) . "\n" . implode("\n", $faltam) . "\n");
 echo implode("\n", $relatorio), "\nTelas exportadas: ", count($paginas), " | sem exportar: ", count($faltam), "\n";
