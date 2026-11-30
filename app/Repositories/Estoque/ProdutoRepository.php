@@ -135,9 +135,17 @@ final class ProdutoRepository
     public function salvarFicha(int $idRestaurante, int $idProduto, array $itens): void
     {
         $this->db->prepare('DELETE FROM produto_insumos WHERE id_produto = ? AND id_restaurante = ?')->execute([$idProduto, $idRestaurante]);
-        $insert = $this->db->prepare('INSERT INTO produto_insumos (id_restaurante, id_produto, id_insumo, quantidade) VALUES (?, ?, ?, ?)');
-        foreach ($itens as $idInsumo => $quantidade) {
-            $insert->execute([$idRestaurante, $idProduto, $idInsumo, $quantidade]);
+        $novo = Esquema::tem($this->db, 'insumo_sem_controle');
+        $insert = $this->db->prepare('INSERT INTO produto_insumos (id_restaurante, id_produto, id_insumo, quantidade'
+            . ($novo ? ', controla_estoque) VALUES (?, ?, ?, ?, ?)' : ') VALUES (?, ?, ?, ?)'));
+        foreach ($itens as $idInsumo => $linha) {
+            $quantidade = is_array($linha) ? $linha['quantidade'] : $linha;
+            $controla = is_array($linha) ? (int) ($linha['linha_controla_estoque'] ?? 1) : 1;
+            $params = [$idRestaurante, $idProduto, $idInsumo, $quantidade];
+            if ($novo) {
+                $params[] = $controla;
+            }
+            $insert->execute($params);
         }
     }
 
