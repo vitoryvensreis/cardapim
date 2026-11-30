@@ -62,8 +62,10 @@ final class DisponibilidadeProdutos
             $restante = null;
             $faltando = [];
             $motivo = null;
+            $temControle = false;
             if ((int) $p['controla_estoque'] === 1) {
                 foreach ($fichas[$id] ?? [] as $item) {
+                    $temControle = $temControle || ControleInsumo::contabiliza($item);
                     if ((int) $item['insumo_ativo'] !== 1) {
                         $motivo ??= self::MOTIVO_INSUMO_INATIVO;
                         $faltando[] = (string) $item['nome'];
@@ -86,6 +88,9 @@ final class DisponibilidadeProdutos
                     }
                     $restante = $restante === null ? $cabe : min($restante, $cabe);
                 }
+            }
+            if (!$temControle) {
+                $restante = null; // pausa nao cria um limite quantitativo para uma ficha livre
             }
             $porcoes = $restante === null ? null : intdiv($restante, 1000);
             if ((int) $p['disponivel'] !== 1) {
