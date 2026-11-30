@@ -74,7 +74,7 @@ $filtros = ['todos' => 'Todos', 'a-venda' => 'À venda', 'indisponiveis' => 'For
                             <?php if ($d['disponivel']): ?>
                                 <span class="etiqueta etiqueta-ok"><?= Icon::svg('check') ?>À venda</span>
                             <?php else: ?>
-                                <span class="etiqueta <?= $pausado ? 'etiqueta-neutra' : 'etiqueta-alerta' ?>" title="<?= $e(AnaliseEstoque::motivoTexto($d)) ?>"><?= Icon::svg($pausado ? 'power' : 'ban') ?><?= $pausado ? 'Pausado' : 'Sem estoque' ?></span>
+                                <span class="etiqueta <?= $pausado ? 'etiqueta-neutra' : 'etiqueta-alerta' ?>" title="<?= $e(AnaliseEstoque::motivoTexto($d)) ?>"><?= Icon::svg($pausado ? 'power' : 'ban') ?><?= $pausado || $d['motivo'] === \Cardapim\Modules\Inventory\DisponibilidadeProdutos::MOTIVO_INSUMO_INATIVO ? 'Pausado' : 'Sem estoque' ?></span>
                             <?php endif; ?>
                         </span>
                         <span class="lista-dado" data-rotulo="Estoque">
@@ -82,7 +82,9 @@ $filtros = ['todos' => 'Todos', 'a-venda' => 'À venda', 'indisponiveis' => 'For
                                 <span class="texto-suave">Não controla</span>
                             <?php elseif (!$d['disponivel'] && !$pausado): ?>
                                 <span class="texto-alerta"><?= $e(AnaliseEstoque::motivoTexto($d)) ?></span>
-                            <?php elseif (!empty($p['id_insumo_proprio'])): ?>
+                            <?php elseif ($d['porcoes'] === null): ?>
+                                 <span class="texto-suave">Sem limite</span>
+                             <?php elseif (!empty($p['id_insumo_proprio'])): ?>
                                 Restam <?= $e(\Cardapim\Modules\Inventory\QuantidadeVenda::quanto((int) ($d['restante'] ?? (int) $d['porcoes'] * 1000), (string) ($d['unidade'] ?? 'un'))) ?>
                             <?php else: ?>
                                 Dá para vender <?= $e(\Cardapim\Modules\Inventory\QuantidadeVenda::quanto((int) ($d['restante'] ?? (int) $d['porcoes'] * 1000), (string) ($d['unidade'] ?? 'un'))) ?>

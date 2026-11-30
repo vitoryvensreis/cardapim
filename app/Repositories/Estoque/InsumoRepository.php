@@ -16,6 +16,11 @@ final class InsumoRepository
     {
     }
 
+    private function campos(): string
+    {
+        return self::CAMPOS . (Esquema::tem($this->db, 'insumo_sem_controle') ? ', i.controla_estoque' : ', 1 AS controla_estoque');
+    }
+
     /** Insumos proprios de produto (estoque contado no produto) nao aparecem na lista nem nas fichas. */
     private function semProprios(string $alias = 'i'): string
     {
@@ -30,12 +35,12 @@ final class InsumoRepository
     {
         $proprio = Esquema::tem($this->db, 'estoque_produto');
         $query = $this->db->prepare(
-            'SELECT ' . self::CAMPOS . ', ' . ($proprio ? 'i.id_produto_proprio' : 'NULL AS id_produto_proprio') . ', COUNT(p.id) AS usos
+            'SELECT ' . $this->campos() . ', ' . ($proprio ? 'i.id_produto_proprio' : 'NULL AS id_produto_proprio') . ', COUNT(p.id) AS usos
              FROM insumos i
              LEFT JOIN produto_insumos pi ON pi.id_insumo = i.id AND pi.id_restaurante = i.id_restaurante
              LEFT JOIN produtos p ON p.id = pi.id_produto AND p.id_restaurante = pi.id_restaurante AND p.ativo = 1
              WHERE i.id_restaurante = ? AND i.excluido_em IS NULL' . ($comProprios ? '' : $this->semProprios()) . '
-             GROUP BY ' . self::CAMPOS . ($proprio ? ', i.id_produto_proprio' : '') . '
+             GROUP BY ' . self::CAMPOS . (Esquema::tem($this->db, 'insumo_sem_controle') ? ', i.controla_estoque' : '') . ($proprio ? ', i.id_produto_proprio' : '') . '
              ORDER BY i.nome'
         );
         $query->execute([$idRestaurante]);
@@ -43,9 +48,10 @@ final class InsumoRepository
     }
 
     /** @return array<string,mixed>|null */
-    public function buscar(int $idRestaurante, int $id): ?array
+    public function buscar(int $idRestaurante, int $id, bool $travar = false): ?array
     {
-        $query = $this->db->prepare('SELECT ' . self::CAMPOS . ' FROM insumos i WHERE i.id = ? AND i.id_restaurante = ? AND i.excluido_em IS NULL');
+        $trava = $travar && $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $query = $this->db->prepare('SELECT ' . $this->campos() . ' FROM insumos i WHERE i.id = ? AND i.id_restaurante = ? AND i.excluido_em IS NULL' . $trava);
         $query->execute([$id, $idRestaurante]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         return $row === false ? null : $row;
@@ -54,12 +60,12 @@ final class InsumoRepository
     /** @return array<int,array{id:int,nome:string,unidade:string,ativo:bool,custo:?string}> insumos para ficha tecnica, por id */
     public function mapaParaFicha(int $idRestaurante): array
     {
-        $query = $this->db->prepare('SELECT id, nome, unidade, ativo, custo_unitario FROM insumos i WHERE id_restaurante = ? AND excluido_em IS NULL'
+        $query = $this->db->prepare('SELECT id, nome, unidade, ativo, custo_unitario, ' . (Esquema::tem($this->db, 'insumo_sem_controle') ? 'controla_estoque' : '1 AS controla_estoque') . ' FROM insumos i WHERE id_restaurante = ? AND excluido_em IS NULL'
             . $this->semProprios() . ' ORDER BY nome');
         $query->execute([$idRestaurante]);
         $mapa = [];
         foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $mapa[(int) $row['id']] = ['id' => (int) $row['id'], 'nome' => (string) $row['nome'], 'unidade' => (string) $row['unidade'], 'ativo' => (int) $row['ativo'] === 1, 'custo' => $row['custo_unitario'] === null ? null : (string) $row['custo_unitario']];
+            $mapa[(int) $row['id']] = ['id' => (int) $row['id'], 'nome' => (string) $row['nome'], 'unidade' => (string) $row['unidade'], 'ativo' => (int) $row['ativo'] === 1, 'controla' => (int) $row['controla_estoque'] === 1, 'custo' => $row['custo_unitario'] === null ? null : (string) $row['custo_unitario']];
         }
         return $mapa;
     }
@@ -101,9 +107,13 @@ final class InsumoRepository
     /** @param array{nome:string,unidade:string,estoque_atual:string,estoque_minimo:string,custo_unitario:?string,ativo:int} $d */
     public function criar(int $idRestaurante, array $d): int
     {
-        $this->db->prepare(
-            'INSERT INTO insumos (id_restaurante, nome, unidade, estoque_atual, estoque_minimo, custo_unitario, ativo) VALUES (?, ?, ?, ?, ?, ?, ?)'
-        )->execute([$idRestaurante, $d['nome'], $d['unidade'], $d['estoque_atual'], $d['estoque_minimo'], $d['custo_unitario'], $d['ativo']]);
+        $novo = Esquema::tem($this->db, 'insumo_sem_controle');
+        $params = [$idRestaurante, $d['nome'], $d['unidade'], $d['estoque_atual'], $d['estoque_minimo'], $d['custo_unitario'], $d['ativo']];
+        if ($novo) {
+            $params[] = $d['controla_estoque'] ?? 1;
+        }
+        $this->db->prepare('INSERT INTO insumos (id_restaurante, nome, unidade, estoque_atual, estoque_minimo, custo_unitario, ativo'
+            . ($novo ? ', controla_estoque) VALUES (?, ?, ?, ?, ?, ?, ?, ?)' : ') VALUES (?, ?, ?, ?, ?, ?, ?)'))->execute($params);
         $id = $this->db->prepare('SELECT id FROM insumos WHERE id_restaurante = ? AND excluido_em IS NULL AND nome = ?');
         $id->execute([$idRestaurante, $d['nome']]);
         return (int) $id->fetchColumn();
@@ -112,10 +122,26 @@ final class InsumoRepository
     /** @param array{nome:string,unidade:string,estoque_atual:string,estoque_minimo:string,custo_unitario:?string,ativo:int} $d */
     public function atualizar(int $idRestaurante, int $id, array $d): void
     {
-        $this->db->prepare(
-            'UPDATE insumos SET nome = ?, unidade = ?, estoque_atual = ?, estoque_minimo = ?, custo_unitario = ?, ativo = ?
-             WHERE id = ? AND id_restaurante = ? AND excluido_em IS NULL'
-        )->execute([$d['nome'], $d['unidade'], $d['estoque_atual'], $d['estoque_minimo'], $d['custo_unitario'], $d['ativo'], $id, $idRestaurante]);
+        $params = [$d['nome'], $d['unidade'], $d['estoque_atual'], $d['estoque_minimo'], $d['custo_unitario']];
+        $set = 'nome = ?, unidade = ?, estoque_atual = ?, estoque_minimo = ?, custo_unitario = ?';
+        if (array_key_exists('ativo', $d)) {
+            $set .= ', ativo = ?';
+            $params[] = $d['ativo'];
+        }
+        if (Esquema::tem($this->db, 'insumo_sem_controle') && array_key_exists('controla_estoque', $d)) {
+            $set .= ', controla_estoque = ?';
+            $params[] = $d['controla_estoque'];
+        }
+        $this->db->prepare('UPDATE insumos SET ' . $set . ' WHERE id = ? AND id_restaurante = ? AND excluido_em IS NULL')
+            ->execute([...$params, $id, $idRestaurante]);
+    }
+
+    /** Estado desejado explicito, sem alternancia cega. Retorna se houve mudanca. */
+    public function definirAtivo(int $idRestaurante, int $id, int $ativo): bool
+    {
+        $q = $this->db->prepare('UPDATE insumos i SET ativo = ? WHERE id = ? AND id_restaurante = ? AND excluido_em IS NULL AND ativo <> ?' . $this->semProprios());
+        $q->execute([$ativo, $id, $idRestaurante, $ativo]);
+        return $q->rowCount() === 1;
     }
 
     public function definirEstoque(int $idRestaurante, int $id, string $novoEstoque): void

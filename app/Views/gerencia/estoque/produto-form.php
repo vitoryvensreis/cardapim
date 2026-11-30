@@ -28,18 +28,20 @@ $porcoesValores = array_pad(array_slice($porcoesValores, 0, ProdutoService::MAX_
 $nomeUnidade = ['un' => '1 unidade', 'kg' => '1 kg vendido', 'l' => '1 litro vendido'][$unidadeVenda];
 $fichaInsumos = is_array($valores['ficha_insumo'] ?? null) ? $valores['ficha_insumo'] : [];
 $fichaQtds = is_array($valores['ficha_quantidade'] ?? null) ? $valores['ficha_quantidade'] : [];
+$fichaFlags = is_array($valores['ficha_controla'] ?? null) ? $valores['ficha_controla'] : [];
+$controleLiberado = !empty($controleInsumoLiberado);
 if ($fichaInsumos === []) {
     $fichaInsumos = [''];
     $fichaQtds = [''];
 }
 
 /** Uma linha da ficha (tambem usada como modelo para o botao "Adicionar insumo"). */
-$linhaFicha = static function (string $idInsumo, string $qtd) use ($insumos, $e): string {
+$linhaFicha = static function (string $idInsumo, string $qtd, string $flag = '1') use ($insumos, $e, $controleLiberado): string {
     $sigla = isset($insumos[(int) $idInsumo]) ? UnidadeMedida::from($insumos[(int) $idInsumo]['unidade'])->sigla() : '';
     $opcoes = '<option value="">Escolha o insumo</option>';
     foreach ($insumos as $i) {
         $u = UnidadeMedida::from($i['unidade']);
-        $opcoes .= '<option value="' . $i['id'] . '" data-unidade="' . $e($u->sigla()) . '" data-custo="' . $e((string) ($i['custo'] ?? '')) . '"'
+        $opcoes .= '<option value="' . $i['id'] . '" data-unidade="' . $e($u->sigla()) . '" data-custo="' . $e((string) ($i['custo'] ?? '')) . '" data-controla="' . (($i['controla'] ?? true) ? '1' : '0') . '"'
             . ((string) $i['id'] === $idInsumo ? ' selected' : '') . '>' . $e($i['nome'] . ($i['ativo'] ? '' : ' (desativado)')) . '</option>';
     }
     return '<div class="ficha-linha" data-ficha-linha>'
@@ -47,6 +49,10 @@ $linhaFicha = static function (string $idInsumo, string $qtd) use ($insumos, $e)
         . '<label class="ficha-qtd"><span class="sr-only">Quantidade por produto</span><input name="ficha_quantidade[]" value="' . $e($qtd) . '" inputmode="decimal" autocomplete="off" placeholder="Qtd." data-mask="quantity" data-ficha-qtd>'
         . '<span data-ficha-unidade>' . $e($sigla) . '</span></label>'
         . '<button class="btn-icone is-perigo" type="button" data-ficha-remover aria-label="Remover este insumo da ficha">' . Icon::svg('x', 'icon-sm') . '</button>'
+        . ($controleLiberado ? '<label class="ficha-controle" data-controle-linha><span>Baixa do estoque</span><select name="ficha_controla[]" data-ficha-controle>'
+            . '<option value="1"' . ($flag !== '0' ? ' selected' : '') . '>Baixar</option>'
+            . '<option value="0"' . ($flag === '0' ? ' selected' : '') . '>Não baixar do estoque</option></select></label>'
+            . '<small class="ficha-controle" data-ficha-livre hidden>Este insumo não controla quantidade.</small>' : '')
         . '</div>';
 };
 ?>
@@ -444,7 +450,7 @@ $linhaFicha = static function (string $idInsumo, string $qtd) use ($insumos, $e)
                     <?php if (isset($erros['ficha'])): ?><p class="field-msg ficha-erro" role="alert"><?= $e($erros['ficha']) ?></p><?php endif; ?>
                     <div class="ficha" data-ficha>
                         <?php foreach ($fichaInsumos as $i => $idInsumo): ?>
-                            <?= $linhaFicha((string) $idInsumo, (string) ($fichaQtds[$i] ?? '')) ?>
+                            <?= $linhaFicha((string) $idInsumo, (string) ($fichaQtds[$i] ?? ''), (string) ($fichaFlags[$i] ?? '1')) ?>
                         <?php endforeach; ?>
                     </div>
                     <template data-ficha-modelo><?= $linhaFicha('', '') ?></template>

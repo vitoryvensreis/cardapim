@@ -506,6 +506,14 @@ class IfoodApi
         $this->exigirOk($r, 'atualizar o estoque do item');
     }
 
+    /** Remove o limite de estoque (Catalog v2.0: POST /inventory/batchDelete). */
+    public function removerEstoqueProduto(string $token, string $idLoja, string $idProduto): void
+    {
+        $r = $this->requisicao('POST', '/catalog/v2.0/merchants/' . self::id($idLoja) . '/inventory/batchDelete', $token,
+            ['productIds' => [$idProduto]]);
+        $this->exigirOk($r, 'remover o limite de estoque do item');
+    }
+
     /**
      * @param array<mixed>|null $corpo JSON
      * @param array<string,string> $extras cabecalhos extras

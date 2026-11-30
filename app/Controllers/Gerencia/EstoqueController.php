@@ -6,6 +6,7 @@ namespace Cardapim\Controllers\Gerencia;
 
 use Cardapim\Core\Response;
 use Cardapim\Modules\Inventory\AnaliseEstoque;
+use Cardapim\Modules\Inventory\ControleInsumo;
 use Cardapim\Modules\Inventory\DisponibilidadeProdutos;
 use Cardapim\Repositories\Estoque\CategoriaRepository;
 use Cardapim\Repositories\Estoque\ComplementoRepository;
@@ -26,7 +27,7 @@ use Cardapim\Shared\Numero;
 final class EstoqueController extends BaseGerencia
 {
     private const FILTROS_PRODUTO = ['todos', 'a-venda', 'indisponiveis'];
-    private const FILTROS_INSUMO = ['todos', 'atencao', 'ok'];
+    private const FILTROS_INSUMO = ['todos', 'atencao', 'ok', 'pausados'];
 
     /* ---------- Resumo ---------- */
 
@@ -109,7 +110,8 @@ final class EstoqueController extends BaseGerencia
             'controle' => (int) $produto['controla_estoque'] !== 1 ? 'livre' : ($proprio !== null ? 'proprio' : 'estoque'),
             'disponivel' => (int) $produto['disponivel'] === 1 ? '1' : '',
             'ficha_insumo' => array_map(static fn (array $i): string => (string) $i['id_insumo'], $ficha),
-            'ficha_quantidade' => array_map(static fn (array $i): string => Numero::decimalCampo($i['quantidade']), $ficha),
+            'ficha_quantidade' => array_map(static fn (array $i): string => $i['quantidade'] === null ? '' : Numero::decimalCampo($i['quantidade']), $ficha),
+            'ficha_controla' => array_map(static fn (array $i): string => (string) ($i['linha_controla_estoque'] ?? 1), $ficha),
             'unidade_venda' => (string) ($produto['unidade_venda'] ?? 'un'),
             'venda_minima' => $produto['venda_minima'] !== null ? \Cardapim\Modules\Inventory\QuantidadeVenda::campo(\Cardapim\Modules\Inventory\QuantidadeVenda::doBanco($produto['venda_minima'])) : '',
             'porcoes' => array_map(static fn (string $p): string => \Cardapim\Modules\Inventory\QuantidadeVenda::campo(\Cardapim\Modules\Inventory\QuantidadeVenda::doBanco($p)),
@@ -169,12 +171,17 @@ final class EstoqueController extends BaseGerencia
         if ($filtro !== 'todos') {
             $insumos = array_values(array_filter($insumos, static fn (array $i): bool => in_array(
                 $i['analise']['situacao'],
-                $filtro === 'atencao' ? [AnaliseEstoque::FALTA, AnaliseEstoque::BAIXO] : [AnaliseEstoque::OK],
+                match ($filtro) {
+                    'atencao' => [AnaliseEstoque::FALTA, AnaliseEstoque::BAIXO],
+                    'pausados' => [AnaliseEstoque::INATIVO],
+                    default => [AnaliseEstoque::OK, AnaliseEstoque::SEM_CONTROLE],
+                },
                 true,
             )));
         }
         return $this->tela('gerencia/estoque/insumos', 'estoque', 'Insumos', [
             'insumos' => $insumos,
+            'controleInsumoLiberado' => ControleInsumo::liberado($this->db),
             'filtro' => $filtro,
             'contagem' => $this->contagem(null, $total),
             'abaAtual' => 'insumos',
@@ -211,6 +218,7 @@ final class EstoqueController extends BaseGerencia
             'estoque_minimo' => Numero::decimalCampo((string) $insumo['estoque_minimo']),
             'custo_unitario' => $insumo['custo_unitario'] === null ? '' : Numero::decimalCampo((string) $insumo['custo_unitario']),
             'ativo' => (int) $insumo['ativo'] === 1 ? '1' : '',
+            'controla_estoque' => (string) ($insumo['controla_estoque'] ?? 1),
         ], []);
     }
 
@@ -222,6 +230,23 @@ final class EstoqueController extends BaseGerencia
     public function atualizarInsumo(string $slug, string $idTexto): Response
     {
         return $this->salvarInsumo($slug, $idTexto);
+    }
+
+    public function definirPausaInsumo(string $slug, string $idTexto): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        $id = self::id($idTexto);
+        $voltar = $this->url('estoque/insumos');
+        if ($id === null) {
+            return $this->naoEncontrado('Insumo', $voltar);
+        }
+        $pausado = $this->post('pausado');
+        $resultado = in_array($pausado, ['0', '1'], true)
+            ? (new InsumoService($this->db, $this->usuario, $this->restaurante['id']))->definirPausa($id, $pausado === '1')
+            : Resultado::falha('Escolha uma ação válida.');
+        return $this->responder($resultado, $voltar);
     }
 
     public function reporInsumo(string $slug, string $idTexto): Response
@@ -468,6 +493,7 @@ final class EstoqueController extends BaseGerencia
             'erros' => $erros,
             'insumos' => (new InsumoRepository($this->db))->mapaParaFicha($this->restaurante['id']),
             'quantidadeLiberada' => Esquema::tem($this->db, 'complemento_qtd'),
+            'controleInsumoLiberado' => ControleInsumo::liberado($this->db),
             'pageStyles' => ['css/complementos.css'],
             'pageScripts' => ['js/forms.js', 'js/estoque.js'],
         ], $status);
@@ -486,7 +512,8 @@ final class EstoqueController extends BaseGerencia
                 'id' => (string) $o['id'], 'nome' => $o['nome'], 'preco' => Numero::dinheiroCampo($o['preco']), 'codigo' => (string) ($o['codigo'] ?? ''),
                 'descricao' => (string) ($o['descricao'] ?? ''), 'disponivel' => $o['disponivel'] ? '1' : '',
                 'insumo' => isset($o['ficha'][0]) ? (string) $o['ficha'][0]['id_insumo'] : '',
-                'quantidade' => isset($o['ficha'][0]) ? Numero::decimalCampo($o['ficha'][0]['quantidade']) : '',
+                'quantidade' => isset($o['ficha'][0]['quantidade']) ? Numero::decimalCampo($o['ficha'][0]['quantidade']) : '',
+                'controla_estoque' => (string) ($o['ficha'][0]['linha_controla_estoque'] ?? 1),
             ], $grupo['opcoes']),
         ];
     }
@@ -578,6 +605,7 @@ final class EstoqueController extends BaseGerencia
             'gruposComplemento' => Esquema::tem($this->db, 'complementos') ? (new ComplementoRepository($this->db))->grupos($idRest) : null,
             'impressorasProducao' => $this->impressorasProducao(),
             'opcoesProduto' => Esquema::tem($this->db, 'produto_opcoes'),
+            'controleInsumoLiberado' => ControleInsumo::liberado($this->db),
             'comboDados' => \Cardapim\Modules\Catalog\Combo::ativo($this->db) ? [
                 'produtos' => (new \Cardapim\Repositories\Estoque\ComboRepository($this->db))->produtosParaCombo($idRest, $produto !== null ? (int) $produto['id'] : null),
                 'opcoes' => (new \Cardapim\Repositories\Estoque\ComboRepository($this->db))->opcoes($idRest),
@@ -755,6 +783,7 @@ final class EstoqueController extends BaseGerencia
             'valores' => $valores,
             'erros' => $erros,
             'usos' => $usos,
+            'controleInsumoLiberado' => ControleInsumo::liberado($this->db),
             'pageScripts' => ['js/forms.js', 'js/estoque.js'],
         ], $status);
     }

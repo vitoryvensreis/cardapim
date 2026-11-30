@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cardapim\Modules\Inventory;
 
+use Cardapim\Shared\Esquema;
 use PDO;
 
 /**
@@ -61,12 +62,19 @@ final class DisponibilidadeProdutos
             $restante = null;
             $faltando = [];
             $motivo = null;
+            $temControle = false;
+            $pausaInsumo = false;
             if ((int) $p['controla_estoque'] === 1) {
                 foreach ($fichas[$id] ?? [] as $item) {
+                    $temControle = $temControle || ControleInsumo::contabiliza($item);
                     if ((int) $item['insumo_ativo'] !== 1) {
+                        $pausaInsumo = $pausaInsumo || $item['insumo_excluido_em'] === null;
                         $motivo ??= self::MOTIVO_INSUMO_INATIVO;
                         $faltando[] = (string) $item['nome'];
                         $restante = 0;
+                        continue;
+                    }
+                    if (!ControleInsumo::contabiliza($item)) {
                         continue;
                     }
                     // Quanto do produto (em milesimos da unidade de venda) este insumo ainda permite vender.
@@ -83,6 +91,9 @@ final class DisponibilidadeProdutos
                     $restante = $restante === null ? $cabe : min($restante, $cabe);
                 }
             }
+            if (!$temControle) {
+                $restante = null; // pausa nao cria um limite quantitativo para uma ficha livre
+            }
             $porcoes = $restante === null ? null : intdiv($restante, 1000);
             if ((int) $p['disponivel'] !== 1) {
                 $motivo = self::MOTIVO_PAUSADO;
@@ -97,9 +108,12 @@ final class DisponibilidadeProdutos
                 'restante' => $restante,
                 'unidade' => $unidade,
                 'faltando' => $faltando,
+                'pausa_insumo' => $pausaInsumo,
             ];
         }
+        $pausasFicha = array_map(static fn (array $d): bool => $d['pausa_insumo'], $resultado);
         foreach (\Cardapim\Modules\Catalog\Complementos::carregar($this->db, $idRestaurante, array_keys($resultado)) as $idProduto => $grupos) {
+            $resultado[$idProduto]['pausa_insumo'] = $resultado[$idProduto]['pausa_insumo'] || \Cardapim\Modules\Catalog\Complementos::bloqueioPorPausa($grupos);
             if (($resultado[$idProduto]['disponivel'] ?? false) && \Cardapim\Modules\Catalog\Complementos::bloqueia($grupos)) {
                 $resultado[$idProduto]['disponivel'] = false;
                 $resultado[$idProduto]['motivo'] = self::MOTIVO_SEM_COMPLEMENTO;
@@ -109,6 +123,8 @@ final class DisponibilidadeProdutos
         }
         // Combo: indisponivel se faltar item obrigatorio ou opcoes suficientes num grupo obrigatorio.
         foreach (\Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, array_keys($resultado)) as $idProduto => $combo) {
+            // Para combos, vale o limite de escolhas do combo, nao o grupo original.
+            $resultado[$idProduto]['pausa_insumo'] = !empty($pausasFicha[$idProduto]) || !empty($combo['pausa_insumo']);
             if (($resultado[$idProduto]['motivo'] ?? null) === self::MOTIVO_SEM_COMPLEMENTO && $combo['disponivel']) {
                 $resultado[$idProduto]['disponivel'] = true; // o grupo e opcional dentro do combo
                 $resultado[$idProduto]['motivo'] = null;
@@ -129,8 +145,11 @@ final class DisponibilidadeProdutos
         if ($idsProdutos === []) {
             return [];
         }
+        $flags = Esquema::tem($this->db, 'insumo_sem_controle')
+            ? 'i.controla_estoque AS insumo_controla_estoque, pi.controla_estoque AS linha_controla_estoque, i.excluido_em AS insumo_excluido_em'
+            : '1 AS insumo_controla_estoque, 1 AS linha_controla_estoque, NULL AS insumo_excluido_em';
         $query = $this->db->prepare(
-            'SELECT pi.id_produto, pi.quantidade, i.nome, i.estoque_atual, i.ativo AS insumo_ativo
+            'SELECT pi.id_produto, pi.quantidade, i.nome, i.estoque_atual, i.ativo AS insumo_ativo, ' . $flags . '
              FROM produto_insumos pi
              JOIN insumos i ON i.id = pi.id_insumo AND i.id_restaurante = pi.id_restaurante
              WHERE pi.id_restaurante = ? AND pi.id_produto IN (' . implode(',', array_fill(0, count($idsProdutos), '?')) . ')

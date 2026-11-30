@@ -555,6 +555,11 @@ if ($caminho === '/ifood/_teste/catalogo' && $metodo === 'POST') {
     $guardar('ifood-catalogo-modo.json', $modo);
     $responder(200, ['ok' => true]);
 }
+// Falha transitoria somente no PATCH de disponibilidade (teste de retentativa).
+if ($caminho === '/ifood/_teste/falhar-status' && $metodo === 'POST') {
+    $guardar('ifood-falhar-status.json', !empty($json['falhar']));
+    $responder(200, ['ok' => true]);
+}
 if ($caminho === '/ifood/_teste/registro' && $metodo === 'GET') {
     $responder(200, ['linhas' => is_file($pasta . '/ifood-registro.log') ? file($pasta . '/ifood-registro.log', FILE_IGNORE_NEW_LINES) : [], 'fila' => count($ifoodFila())]);
 }
@@ -661,7 +666,19 @@ if (preg_match('~\A/ifood/(events|order|catalog)/~', $caminho)) {
         ]);
     }
     if (preg_match('~\A/ifood/catalog/v2\.0/merchants/([0-9a-f-]+)/items/status\z~', $caminho) && $metodo === 'PATCH') {
+        if ($ler('ifood-falhar-status.json')) {
+            $ifoodLog('falha-status ' . ($json['itemId'] ?? '') . ' ' . ($json['status'] ?? ''));
+            $responder(503, ['message' => 'falha temporaria de disponibilidade']);
+        }
         $ifoodLog('status ' . ($json['itemId'] ?? '') . ' ' . ($json['status'] ?? ''));
+        http_response_code(202);
+        exit;
+    }
+    if (preg_match('~\A/ifood/catalog/v2\.0/merchants/([0-9a-f-]+)/inventory/batchDelete\z~', $caminho) && $metodo === 'POST') {
+        if (!is_array($json['productIds'] ?? null) || $json['productIds'] === []) {
+            $responder(400, ['error' => 'productIds obrigatorio']);
+        }
+        $ifoodLog('remover estoque ' . implode(',', $json['productIds']));
         http_response_code(202);
         exit;
     }

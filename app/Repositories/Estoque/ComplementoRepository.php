@@ -92,10 +92,11 @@ final class ComplementoRepository
         }
         if ($opcoes !== []) {
             $marc = implode(',', array_fill(0, count($opcoes), '?'));
-            $f = $this->db->prepare("SELECT id_complemento, id_insumo, quantidade FROM complemento_insumos WHERE id_restaurante = ? AND id_complemento IN ($marc) ORDER BY id");
+            $flag = Esquema::tem($this->db, 'insumo_sem_controle') ? 'controla_estoque' : '1';
+            $f = $this->db->prepare("SELECT id_complemento, id_insumo, quantidade, $flag AS linha_controla_estoque FROM complemento_insumos WHERE id_restaurante = ? AND id_complemento IN ($marc) ORDER BY id");
             $f->execute([$idRestaurante, ...array_keys($opcoes)]);
             foreach ($f->fetchAll(PDO::FETCH_ASSOC) as $l) {
-                $opcoes[(int) $l['id_complemento']]['ficha'][] = ['id_insumo' => (int) $l['id_insumo'], 'quantidade' => (string) $l['quantidade']];
+                $opcoes[(int) $l['id_complemento']]['ficha'][] = ['id_insumo' => (int) $l['id_insumo'], 'quantidade' => $l['quantidade'] === null ? null : (string) $l['quantidade'], 'linha_controla_estoque' => (int) $l['linha_controla_estoque']];
             }
         }
         return array_values($opcoes);
@@ -232,9 +233,17 @@ final class ComplementoRepository
     public function salvarFicha(int $idRestaurante, int $idComplemento, array $itens): void
     {
         $this->db->prepare('DELETE FROM complemento_insumos WHERE id_complemento = ? AND id_restaurante = ?')->execute([$idComplemento, $idRestaurante]);
-        $ins = $this->db->prepare('INSERT INTO complemento_insumos (id_restaurante, id_complemento, id_insumo, quantidade) VALUES (?, ?, ?, ?)');
-        foreach ($itens as $idInsumo => $quantidade) {
-            $ins->execute([$idRestaurante, $idComplemento, $idInsumo, $quantidade]);
+        $novo = Esquema::tem($this->db, 'insumo_sem_controle');
+        $ins = $this->db->prepare('INSERT INTO complemento_insumos (id_restaurante, id_complemento, id_insumo, quantidade'
+            . ($novo ? ', controla_estoque) VALUES (?, ?, ?, ?, ?)' : ') VALUES (?, ?, ?, ?)'));
+        foreach ($itens as $idInsumo => $linha) {
+            $quantidade = is_array($linha) ? $linha['quantidade'] : $linha;
+            $controla = is_array($linha) ? (int) ($linha['linha_controla_estoque'] ?? 1) : 1;
+            $params = [$idRestaurante, $idComplemento, $idInsumo, $quantidade];
+            if ($novo) {
+                $params[] = $controla;
+            }
+            $ins->execute($params);
         }
     }
 

@@ -62,6 +62,7 @@ return static function (Router $router): void {
     $router->get($g . '/estoque/insumos/{id}', [EstoqueController::class, 'editarInsumo']);
     $router->post($g . '/estoque/insumos/{id}', [EstoqueController::class, 'atualizarInsumo']);
     $router->post($g . '/estoque/insumos/{id}/repor', [EstoqueController::class, 'reporInsumo']);
+    $router->post($g . '/estoque/insumos/{id}/pausar', [EstoqueController::class, 'definirPausaInsumo']);
     $router->post($g . '/estoque/insumos/{id}/excluir', [EstoqueController::class, 'excluirInsumo']);
     $router->get($g . '/estoque/categorias', [EstoqueController::class, 'categorias']);
     $router->post($g . '/estoque/categorias', [EstoqueController::class, 'criarCategoria']);

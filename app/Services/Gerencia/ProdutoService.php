@@ -6,6 +6,7 @@ namespace Cardapim\Services\Gerencia;
 
 use Cardapim\Modules\Catalog\ImagemCardapio;
 use Cardapim\Modules\Inventory\Quantidade;
+use Cardapim\Modules\Inventory\ControleInsumo;
 use Cardapim\Modules\Inventory\QuantidadeVenda;
 use Cardapim\Modules\Inventory\UnidadeMedida;
 use Cardapim\Repositories\Estoque\CategoriaRepository;
@@ -70,7 +71,7 @@ final class ProdutoService
             $fichaAntes = $this->produtos->ficha($this->idRestaurante, $id);
             $porcoesAntes = $this->produtos->porcoes($this->idRestaurante, $id);
         }
-        [$dados, $ficha, $novaCategoria, $erros] = $this->validar($entrada, $id);
+        [$dados, $ficha, $novaCategoria, $erros] = $this->validar($entrada, $id, $fichaAntes);
         $insumos = new InsumoRepository($this->db);
         $proprioAntes = $id !== null ? $insumos->doProduto($this->idRestaurante, $id) : null;
         [$proprio, $errosProprio] = $this->validarProprio($entrada, $dados['unidade_venda'], $proprioAntes);
@@ -123,7 +124,7 @@ final class ProdutoService
                 // Saiu da opcao "contar unidades": o estoque proprio e arquivado (historico preservado).
                 $insumos->arquivar($this->idRestaurante, $proprioAntes['id'], $proprioAntes['nome']);
             }
-            $this->produtos->salvarFicha($this->idRestaurante, $id, array_map(static fn (array $i): string => $i['quantidade'], $ficha));
+            $this->produtos->salvarFicha($this->idRestaurante, $id, $ficha);
             $this->produtos->salvarPorcoes($this->idRestaurante, $id, $porcoes);
             if ($novaFoto !== null || $tirarFoto) {
                 $this->produtos->definirImagem($this->idRestaurante, $id, $novaFoto);
@@ -239,7 +240,7 @@ final class ProdutoService
      * @param array<string,mixed> $e
      * @return array{0:array{nome:string,descricao:?string,preco:string,codigo:?string,id_categoria:?int,controla_estoque:int,disponivel:int}, 1:array<int,array{nome:string,unidade:string,quantidade:string}>, 2:?string, 3:array<string,string>}
      */
-    private function validar(array $e, ?int $id): array
+    private function validar(array $e, ?int $id, array $fichaAntes = []): array
     {
         $erros = [];
         $nome = InsumoService::texto($e['nome'] ?? '');
@@ -307,7 +308,7 @@ final class ProdutoService
         $controla = $modo !== self::CONTROLE_LIVRE;
         $ficha = [];
         if ($modo === self::CONTROLE_FICHA) {
-            [$ficha, $erroFicha] = $this->validarFicha($e['ficha_insumo'] ?? [], $e['ficha_quantidade'] ?? []);
+            [$ficha, $erroFicha] = $this->validarFicha($e['ficha_insumo'] ?? [], $e['ficha_quantidade'] ?? [], $e['ficha_controla'] ?? [], $fichaAntes);
             if ($erroFicha !== null) {
                 $erros['ficha'] = $erroFicha;
             } elseif ($ficha === []) {
@@ -439,11 +440,16 @@ final class ProdutoService
     /**
      * @return array{0:array<int,array{nome:string,unidade:string,quantidade:string}>, 1:?string}
      */
-    private function validarFicha(mixed $insumos, mixed $quantidades): array
+    private function validarFicha(mixed $insumos, mixed $quantidades, mixed $flags = [], array $fichaAntes = []): array
     {
         if (!is_array($insumos) || !is_array($quantidades)) {
             return [[], null];
         }
+        if (!is_array($flags)) {
+            return [[], 'Controle inválido na ficha.'];
+        }
+        $liberado = ControleInsumo::liberado($this->db);
+        $anteriores = array_column($fichaAntes, 'linha_controla_estoque', 'id_insumo');
         $mapa = (new InsumoRepository($this->db))->mapaParaFicha($this->idRestaurante);
         $ficha = [];
         foreach (array_values($insumos) as $i => $idInsumo) {
@@ -463,14 +469,11 @@ final class ProdutoService
                 return [[], '"' . $insumo['nome'] . '" aparece duas vezes na ficha. Deixe só uma linha e some as quantidades.'];
             }
             try {
-                $milesimos = Quantidade::paraMilesimos($texto);
+                $linha = ControleInsumo::linha($texto, $flags[$i] ?? null, (bool) ($insumo['controla'] ?? true), $liberado, (int) ($anteriores[$insumo['id']] ?? 1));
             } catch (InvalidArgumentException) {
-                $milesimos = 0;
+                return [[], 'Confira o controle e quanto vai de "' . $insumo['nome'] . '" em cada produto. Exemplo: 0,080'];
             }
-            if ($milesimos <= 0 || $milesimos > 999_999_999_999) {
-                return [[], 'Digite quanto vai de "' . $insumo['nome'] . '" em cada produto. Exemplo: 0,080'];
-            }
-            $ficha[$insumo['id']] = ['nome' => $insumo['nome'], 'unidade' => $insumo['unidade'], 'quantidade' => Quantidade::paraDecimal($milesimos)];
+            $ficha[$insumo['id']] = ['nome' => $insumo['nome'], 'unidade' => $insumo['unidade'], ...$linha];
         }
         return [$ficha, null];
     }
@@ -564,7 +567,8 @@ final class ProdutoService
         $unidade = QuantidadeVenda::unidade($dados['unidade_venda'] ?? 'un');
         $itens = [];
         foreach ($ficha as $item) {
-            $itens[] = $item['nome'] . ' ' . UnidadeMedida::from($item['unidade'])->formatar(Quantidade::paraMilesimos($item['quantidade']));
+            $qtd = $item['quantidade'] === null ? '' : ' ' . UnidadeMedida::from($item['unidade'])->formatar(Quantidade::paraMilesimos($item['quantidade']));
+            $itens[] = $item['nome'] . $qtd . ((int) ($item['linha_controla_estoque'] ?? 1) === 1 ? '' : ' (sem baixa)');
         }
         sort($itens);
         return [

@@ -6,6 +6,7 @@ namespace Cardapim\Services\Gerencia;
 
 use Cardapim\Modules\Catalog\ImagemCardapio;
 use Cardapim\Modules\Inventory\Quantidade;
+use Cardapim\Modules\Inventory\ControleInsumo;
 use Cardapim\Repositories\Estoque\ComplementoRepository;
 use Cardapim\Repositories\Estoque\InsumoRepository;
 use Cardapim\Services\Auditoria;
@@ -194,6 +195,7 @@ final class ComplementoService
             return [[], [], []];
         }
         $mapaInsumos = (new InsumoRepository($this->db))->mapaParaFicha($this->idRestaurante);
+        $liberado = ControleInsumo::liberado($this->db);
         $opcoes = [];
         $removidas = [];
         $erros = [];
@@ -251,15 +253,12 @@ final class ComplementoService
                 if (!ctype_digit($idInsumo) || !isset($mapaInsumos[(int) $idInsumo])) {
                     $erros[$campo . '.insumo'] = 'Escolha o insumo que esta opção gasta (ou deixe em branco).';
                 } else {
+                    $anterior = array_column($existentes[$idOpcao]['ficha'] ?? [], 'linha_controla_estoque', 'id_insumo');
                     try {
-                        $m = Quantidade::paraMilesimos($qtdTexto);
+                        $ficha[(int) $idInsumo] = ControleInsumo::linha($qtdTexto, $l['controla_estoque'] ?? null,
+                            (bool) ($mapaInsumos[(int) $idInsumo]['controla'] ?? true), $liberado, (int) ($anterior[(int) $idInsumo] ?? 1));
                     } catch (InvalidArgumentException) {
-                        $m = 0;
-                    }
-                    if ($m <= 0 || $m > 999_999_999_999) {
-                        $erros[$campo . '.insumo'] = 'Digite quanto de "' . $mapaInsumos[(int) $idInsumo]['nome'] . '" vai em cada opção. Exemplo: 0,030';
-                    } else {
-                        $ficha[(int) $idInsumo] = Quantidade::paraDecimal($m);
+                        $erros[$campo . '.insumo'] = 'Confira o controle e quanto de "' . $mapaInsumos[(int) $idInsumo]['nome'] . '" vai em cada opção. Exemplo: 0,030';
                     }
                 }
             }
