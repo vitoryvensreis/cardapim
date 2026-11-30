@@ -665,6 +665,14 @@ if (preg_match('~\A/ifood/(events|order|catalog)/~', $caminho)) {
         http_response_code(202);
         exit;
     }
+    if (preg_match('~\A/ifood/catalog/v2\.0/merchants/([0-9a-f-]+)/inventory/batchDelete\z~', $caminho) && $metodo === 'POST') {
+        if (!is_array($json['productIds'] ?? null) || $json['productIds'] === []) {
+            $responder(400, ['error' => 'productIds obrigatorio']);
+        }
+        $ifoodLog('remover estoque ' . implode(',', $json['productIds']));
+        http_response_code(202);
+        exit;
+    }
     if (preg_match('~\A/ifood/catalog/v2\.0/merchants/([0-9a-f-]+)/inventory\z~', $caminho) && $metodo === 'POST') {
         $ifoodLog('estoque ' . ($json['productId'] ?? '') . ' ' . ($json['amount'] ?? ''));
         http_response_code(202);
