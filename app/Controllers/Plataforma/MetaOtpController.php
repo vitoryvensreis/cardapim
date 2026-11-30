@@ -19,6 +19,7 @@ final class MetaOtpController extends BasePlataforma
         }
         return $this->tela('plataforma/integracoes/meta', 'integracoes', 'Meta WhatsApp', [
             'meta' => $this->servico()->estado(),
+            'pageScripts' => ['js/forms.js'],
         ]);
     }
 
