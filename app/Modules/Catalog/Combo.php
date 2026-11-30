@@ -123,6 +123,7 @@ final class Combo
             foreach ($combos as $id => $maximo) {
                 $fixos = [];
                 $faltando = [];
+                $pausaInsumo = false;
                 foreach ($fixosRaw as $f) {
                     if ((int) $f['id_combo'] !== $id || !isset($info[(int) $f['id_produto']])) {
                         continue;
@@ -131,6 +132,7 @@ final class Combo
                     $ok = (bool) ($disp[$idp]['disponivel'] ?? false);
                     $fixos[] = ['id_produto' => $idp, 'nome' => $info[$idp]['nome'], 'centavos' => $info[$idp]['centavos'], 'quantidade' => (int) $f['quantidade'], 'disponivel' => $ok];
                     if (!$ok) {
+                        $pausaInsumo = $pausaInsumo || !empty($disp[$idp]['pausa_insumo']);
                         $faltando[] = $info[$idp]['nome'];
                     }
                 }
@@ -145,6 +147,7 @@ final class Combo
                         $o['produto_centavos'] = $ligado !== null ? $info[$ligado]['centavos'] : 0;
                         if ($ligado !== null) {
                             $o['vendavel'] = !empty($o['vendavel']) && (bool) ($disp[$ligado]['disponivel'] ?? false);
+                            $o['pausa_insumo'] = !empty($o['pausa_insumo']) || !empty($disp[$ligado]['pausa_insumo']);
                         }
                     }
                     unset($o);
@@ -155,7 +158,8 @@ final class Combo
                         $faltando[] = (string) $g['nome'];
                     }
                 }
-                $saida[$id] = ['maximo' => $maximo, 'fixos' => $fixos, 'grupos' => $gruposCombo, 'disponivel' => $faltando === [], 'faltando' => $faltando];
+                $saida[$id] = ['maximo' => $maximo, 'fixos' => $fixos, 'grupos' => $gruposCombo, 'disponivel' => $faltando === [], 'faltando' => $faltando,
+                    'pausa_insumo' => $pausaInsumo || Complementos::bloqueioPorPausa($gruposCombo)];
             }
             return $saida;
         } finally {
