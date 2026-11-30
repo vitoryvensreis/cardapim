@@ -561,11 +561,16 @@ no_registro "produto publicado excluido no iFood" "excluir-produto "
 if [[ "${INSUMO_SEM_CONTROLE_ATIVO:-0}" == 1 ]]; then
   echo "Insumo sem controle: pausa, retentativa e retomada com sync quantitativo desligado"
   nome_insumo="CI Insumo iFood $r5"
-  esperar "cadastrar insumo livre" "$(enviar "$gj" "$g/estoque/insumos/novo" "$g/estoque/insumos" "nome=$nome_insumo" unidade=kg controla_estoque=0 | cut -d' ' -f1)" "303"
+  esperar "cadastrar insumo controlado" "$(enviar "$gj" "$g/estoque/insumos/novo" "$g/estoque/insumos" "nome=$nome_insumo" unidade=kg controla_estoque=1 estoque_atual=10 | cut -d' ' -f1)" "303"
   pagina "$gj" "$g/estoque/insumos" >/dev/null
   id_insumo="$(php -r 'if(preg_match("~href=\"[^\"]*/estoque/insumos/(\\d+)\"><strong>" . preg_quote($argv[2], "~") . "</strong>~", file_get_contents($argv[1]), $m)) echo $m[1];' "$tmp/pagina.html" "$nome_insumo")"
   if [[ -z "$id_insumo" ]]; then falha "insumo novo encontrado"; exit 1; fi
-  esperar "ficha livre no produto ligado" "$(enviar "$gj" "$g/estoque/produtos/$produto" "$g/estoque/produtos/$produto" nome='Lanche iFood CI' preco=25,90 unidade_venda=un controle=estoque disponivel=1 "ficha_insumo[]=$id_insumo" 'ficha_quantidade[]=' 'ficha_controla[]=0' | cut -d' ' -f1)" "303"
+  esperar "ficha controlada no produto ligado" "$(enviar "$gj" "$g/estoque/produtos/$produto" "$g/estoque/produtos/$produto" "nome=Lanche iFood CI $r5" preco=25,90 unidade_venda=un controle=estoque disponivel=1 "ficha_insumo[]=$id_insumo" 'ficha_quantidade[]=1' 'ficha_controla[]=1' | cut -d' ' -f1)" "303"
+  rodar
+  no_registro "quantidade controlada enviada" "estoque prod-ci-1 10"
+  esperar "desativar controle do insumo" "$(enviar "$gj" "$g/estoque/insumos/$id_insumo" "$g/estoque/insumos/$id_insumo" "nome=$nome_insumo" unidade=kg controla_estoque=0 confirmar_zerar=1 | cut -d' ' -f1)" "303"
+  rodar
+  no_registro "limite de estoque remoto removido" "remover estoque prod-ci-1"
   enviar "$gj" "$g/integracoes/ifood/cardapio" "$g/integracoes/ifood/opcoes" sincronizar_estoque=0 >/dev/null
   ultima_chamada_status() {
     registro
