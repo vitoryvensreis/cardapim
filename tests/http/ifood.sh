@@ -595,6 +595,19 @@ if [[ "${INSUMO_SEM_CONTROLE_ATIVO:-0}" == 1 ]]; then
   esperar "retomar insumo" "$(enviar "$gj" "$g/estoque/insumos" "$g/estoque/insumos/$id_insumo/pausar" pausado=0 | cut -d' ' -f1)" "303"
   rodar
   esperar "retomada enviada ao iFood" "$(ultima_chamada_status)" "status item-ci-1 AVAILABLE"
+  # Pausar sem vinculo, depois ligar: nao existe intencao anterior para esse item.
+  esperar "desvincular antes de nova pausa" "$(enviar "$gj" "$g/integracoes/ifood/cardapio/vinculos" "$g/integracoes/ifood/cardapio/ligar" "produto[$item]=" | cut -d' ' -f1)" "303"
+  esperar "pausar insumo sem vinculo externo" "$(enviar "$gj" "$g/estoque/insumos" "$g/estoque/insumos/$id_insumo/pausar" pausado=1 | cut -d' ' -f1)" "303"
+  esperar "ligar item durante a pausa" "$(enviar "$gj" "$g/integracoes/ifood/cardapio/vinculos" "$g/integracoes/ifood/cardapio/ligar" "produto[$item]=$produto" | cut -d' ' -f1)" "303"
+  rodar
+  esperar "novo vinculo respeita pausa vigente" "$(ultima_chamada_status)" "status item-ci-1 UNAVAILABLE"
+  esperar "pausar produto manualmente" "$(enviar "$gj" "$g/estoque/produtos" "$g/estoque/produtos/$produto/pausar" | cut -d' ' -f1)" "303"
+  esperar "retomar insumo com produto pausado" "$(enviar "$gj" "$g/estoque/insumos" "$g/estoque/insumos/$id_insumo/pausar" pausado=0 | cut -d' ' -f1)" "303"
+  rodar
+  esperar "retomada nao ignora pausa manual" "$(ultima_chamada_status)" "status item-ci-1 UNAVAILABLE"
+  esperar "retomar produto manualmente" "$(enviar "$gj" "$g/estoque/produtos" "$g/estoque/produtos/$produto/pausar" | cut -d' ' -f1)" "303"
+  rodar
+  esperar "produto volta quando realmente disponivel" "$(ultima_chamada_status)" "status item-ci-1 AVAILABLE"
 fi
 
 # Item externo ligado: desligar a sincronizacao geral nao pode impedir a pausa ao excluir.
