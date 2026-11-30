@@ -120,6 +120,7 @@ jobs:
           php tests/unit/whatsapp-waha.php
           php tests/unit/avisos-loja.php
           php tests/unit/sms.php
+          php tests/unit/meta-otp.php
           php tests/unit/impressao.php
           php tests/unit/combos.php
           php tests/unit/agrupador-itens-comanda.php

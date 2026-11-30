@@ -12,7 +12,7 @@ use Cardapim\Services\Cliente\CadastroCliente;
 use Cardapim\Services\Cliente\ClienteSessao;
 use Cardapim\Services\Cliente\CodigoVerificacao;
 use Cardapim\Services\Cliente\SmsPlataforma;
-use Cardapim\Services\Cliente\WhatsAppPlataforma;
+use Cardapim\Services\Cliente\MetaOtpPlataforma;
 use Throwable;
 
 /**
@@ -98,6 +98,6 @@ final class ClienteController
 
     private function codigos(): CodigoVerificacao
     {
-        return new CodigoVerificacao(new WhatsAppPlataforma(Database::connect()), null, SmsPlataforma::daPlataforma(Database::connect()));
+        return new CodigoVerificacao(MetaOtpPlataforma::canalDaPlataforma(Database::connect()), null, SmsPlataforma::daPlataforma(Database::connect()));
     }
 }
