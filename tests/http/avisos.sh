@@ -127,7 +127,7 @@ curl -s -b "$gj" "$g/integracoes/whatsapp" -o "$tmp/wpp.html"
 contem "diagnostico mostra a saudacao enviada" "$tmp/wpp.html" 'Boas-vindas enviada'
 contem "diagnostico mostra repetida no dia" "$tmp/wpp.html" 'Já recebeu as boas-vindas hoje'
 contem "diagnostico mostra o grupo ignorado" "$tmp/wpp.html" 'Grupo, status ou número de fora do Brasil'
-contem "webhook da sessao conferido" "$tmp/wpp.html" 'Recebendo mensagens'
+contem "webhook da sessao conferido" "$tmp/wpp.html" 'Webhook configurado'
 contem "envio mostra so o final do numero" "$tmp/wpp.html" 'Final 0001'
 # Sessao com o webhook apontando para outro lugar: a tela avisa e o botao corrige.
 curl -s -o /dev/null -X PUT -H 'X-Api-Key: chave-waha-ci' -H 'Content-Type: application/json' --data "{\"name\":\"$loja\",\"config\":{\"webhooks\":[{\"url\":\"https://outro.exemplo/x\",\"events\":[\"message\"]}]}}" "$fake/waha/api/sessions/$loja"
@@ -135,7 +135,7 @@ curl -s -b "$gj" "$g/integracoes/whatsapp" -o "$tmp/wpp.html"
 contem "tela avisa webhook errado" "$tmp/wpp.html" 'não está avisando o sistema'
 esperar "corrigir recebimento" "$(enviar "$gj" "$g/integracoes/whatsapp/saudacao/webhook" "$g/integracoes/whatsapp" | cut -d' ' -f1)" "303"
 curl -s -b "$gj" "$g/integracoes/whatsapp" -o "$tmp/wpp.html"
-contem "webhook corrigido" "$tmp/wpp.html" 'Recebendo mensagens'
+contem "webhook corrigido" "$tmp/wpp.html" 'Webhook configurado'
 enviar "$gj" "$g/integracoes/whatsapp/saudacao" "$g/integracoes/whatsapp" 'saudacao_mensagem=Mensagem de teste' >/dev/null
 # Restaurar somente modo 24h; os turnos originais foram preservados.
 php -r 'require "bootstrap/app.php"; \Cardapim\Core\Database::connect()->prepare("UPDATE restaurantes SET sempre_aberto=? WHERE slug=?")->execute([(int)$argv[1],$argv[2]]);' "$sempre_antes" "$slug"

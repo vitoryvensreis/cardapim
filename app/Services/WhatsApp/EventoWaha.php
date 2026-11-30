@@ -36,11 +36,11 @@ final class EventoWaha
             'event' => 'onmessage',
             'session' => $sessao,
             'from' => $origem,
-            'fromMe' => ($p['fromMe'] ?? null) === true,
+            'fromMe' => is_bool($p['fromMe'] ?? null) ? $p['fromMe'] : null,
             'isGroupMsg' => str_ends_with($origem, '@g.us'),
             'isStatus' => $origem === 'status@broadcast',
             't' => self::instante($p['timestamp'] ?? null),
-            // Texto so para reconhecer o teste automatico (TesteWhatsApp); nunca e gravado.
+            // Texto apenas para reconhecer testes legados; nunca é gravado.
             'body' => is_string($p['body'] ?? null) ? mb_substr($p['body'], 0, 500) : null,
         ];
     }

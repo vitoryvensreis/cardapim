@@ -56,8 +56,8 @@ final class WahaWebhookController
                 DiagnosticoSaudacao::registrar($sessao, 'token_recusado');
                 return Response::json(['erro' => 'Não autorizado'], 401);
             }
-            // Mensagem do teste automatico (WhatsApp da plataforma -> loja): confirma o recebimento, sem boas-vindas.
-            if (($evento['fromMe'] ?? null) === false && (new TesteWhatsApp($db))->recebido($id, $evento)) {
+            // Mensagens de teste antigas em trânsito não geram boas-vindas.
+            if (($evento['fromMe'] ?? null) === false && TesteWhatsApp::mensagemLegada($evento['body'] ?? null)) {
                 return Response::json(['ok' => true, 'teste' => true], 200);
             }
             SaudacaoWhatsApp::receber($db, $evento);

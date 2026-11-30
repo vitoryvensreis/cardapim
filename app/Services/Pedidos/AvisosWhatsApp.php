@@ -236,7 +236,11 @@ final class AvisosWhatsApp
                 $db->prepare("UPDATE pedido_avisos SET status = 'enviado', enviado_em = ?, ultimo_erro = NULL WHERE id = ?")->execute([date('Y-m-d H:i:s'), (int) $a['id']]);
                 $enviados++;
             } catch (IntegracaoErro $erro) {
-                self::falhou($db, (int) $a['id'], $tentativa, $erro->getMessage());
+                if ($erro->destinoInvalido()) {
+                    self::fechar($db, (int) $a['id'], 'falhou', $erro->getMessage());
+                } else {
+                    self::falhou($db, (int) $a['id'], $tentativa, $erro->getMessage());
+                }
             } catch (Throwable $erro) {
                 self::falhou($db, (int) $a['id'], $tentativa, 'Falha inesperada ao enviar.');
                 error_log('[Cardapim] Aviso de WhatsApp: ' . get_class($erro));
