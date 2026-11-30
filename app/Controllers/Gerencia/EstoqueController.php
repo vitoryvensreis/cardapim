@@ -15,6 +15,7 @@ use Cardapim\Repositories\Estoque\ProdutoRepository;
 use Cardapim\Services\Gerencia\CategoriaService;
 use Cardapim\Services\Gerencia\ComplementoService;
 use Cardapim\Services\Gerencia\InsumoService;
+use Cardapim\Services\Gerencia\OrdenacaoCardapioService;
 use Cardapim\Services\Gerencia\ProdutoService;
 use Cardapim\Services\Gerencia\Resultado;
 use Cardapim\Shared\Esquema;
@@ -45,6 +46,50 @@ final class EstoqueController extends BaseGerencia
             'contagem' => $this->contagem(count($produtos), count($insumos)),
             'abaAtual' => 'resumo',
         ]);
+    }
+
+    /* ---------- Organizar cardapio ---------- */
+
+    public function organizar(string $slug): Response
+    {
+        if ($r = $this->entrar($slug)) {
+            return $r;
+        }
+        $servico = new OrdenacaoCardapioService($this->db, $this->usuario, $this->restaurante['id']);
+        $listas = $servico->listas();
+        return $this->tela('gerencia/estoque/organizar', 'estoque', 'Organizar cardápio', [
+            'listas' => $listas,
+            'versao' => OrdenacaoCardapioService::versao($listas),
+            'contagem' => $this->contagem(null, null),
+            'abaAtual' => 'organizar',
+            'pageStyles' => ['css/ordenar-cardapio.css'],
+            'pageScripts' => ['js/ordenar-cardapio.js'],
+        ]);
+    }
+
+    public function salvarOrdenacao(string $slug): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        $json = $this->post('listas');
+        if ($json === '' || strlen($json) > 2_000_000) {
+            return Response::json(['ok' => false, 'mensagem' => 'Lista inválida. Atualize a página.'], 422);
+        }
+        try {
+            $listas = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
+            if (!is_array($listas)) {
+                throw new \InvalidArgumentException('Lista inválida.');
+            }
+            $servico = new OrdenacaoCardapioService($this->db, $this->usuario, $this->restaurante['id']);
+            $versao = $servico->salvar($this->post('versao'), $listas);
+        } catch (\DomainException $erro) {
+            return Response::json(['ok' => false, 'mensagem' => $erro->getMessage()], 409);
+        } catch (\InvalidArgumentException | \JsonException $erro) {
+            return Response::json(['ok' => false, 'mensagem' => 'A organização enviada é inválida. Atualize a página.'], 422);
+        }
+        $this->avisarEstoque(Resultado::sucesso('Ordem salva.'), 'cardapio', 'ordenado', null);
+        return Response::json(['ok' => true, 'versao' => $versao, 'mensagem' => 'Ordem salva com sucesso.']);
     }
 
     /* ---------- Produtos ---------- */

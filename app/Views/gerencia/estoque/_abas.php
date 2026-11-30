@@ -8,6 +8,7 @@ $abas = [
     'complementos' => ['Complementos', 'square-plus', '/estoque/complementos', null],
     'insumos' => ['Insumos', 'wheat', '/estoque/insumos', $contagem['insumos'] ?? null],
     'categorias' => ['Categorias', 'tags', '/estoque/categorias', $contagem['categorias'] ?? null],
+    'organizar' => ['Organizar cardápio', 'move', '/estoque/organizar', null],
 ];
 ?>
 <nav class="painel-abas" aria-label="Partes do estoque">

@@ -120,6 +120,38 @@ try {
     $categorias = new CategoriaService($db, $autor, $idRest);
     $idLanches = (int) $valor('SELECT id FROM categorias WHERE id_restaurante = ? AND nome = ?', [$idRest, 'Lanches']);
     $exigir($categorias->salvar($idLanches, 'Lanches da casa')->ok, 'Renomear categoria.');
+    // Ordenacao usa listas completas e nao mexe nos demais campos.
+    $novaCat = $categorias->salvar(null, 'CI Bebidas');
+    $exigir($novaCat->ok, 'Categoria de ordenacao.');
+    $idBebidas = (int) $novaCat->id;
+    $novo = $produtos->salvar(null, ['nome' => 'CI Ordem A', 'preco' => '10,00', 'categoria' => (string) $idLanches, 'controle' => 'livre', 'disponivel' => '1']);
+    $exigir($novo->ok, 'Produto novo para ordenacao.');
+    $idA = (int) $novo->id;
+    $exigir((int) $valor('SELECT ordem FROM produtos WHERE id = ?', [$idA]) > (int) $valor('SELECT ordem FROM produtos WHERE id = ?', [$idX]), 'Novo produto fica no fim.');
+    $ord = new \Cardapim\Services\Gerencia\OrdenacaoCardapioService($db, $autor, $idRest);
+    $listas = $ord->listas();
+    $versao = $ord::versao($listas);
+    $ids = $ord::ids($listas);
+    $ids['categorias'] = array_reverse($ids['categorias']);
+    $ids['produtos:' . $idLanches] = array_reverse($ids['produtos:' . $idLanches]);
+    $novaVersao = $ord->salvar($versao, $ids);
+    $exigir($novaVersao === $ord::versao($ord->listas()) && $ord::ids($ord->listas()) === $ids, 'Ordem persiste em todas as listas.');
+    $exigir((int) $valor('SELECT disponivel FROM produtos WHERE id = ?', [$idX]) === 0, 'Ordenacao nao retoma produto pausado.');
+    try {
+        $ord->salvar($versao, $ids);
+        $falhar('Aceitou versao desatualizada.');
+    } catch (DomainException) {
+    }
+    $errado = $ids;
+    $errado['produtos:' . $idLanches][0] = '999999999';
+    try {
+        $ord->salvar($novaVersao, $errado);
+        $falhar('Aceitou ID inexistente.');
+    } catch (InvalidArgumentException) {
+    }
+    $exigir($novaVersao === $ord::versao($ord->listas()), 'Rejeicao nao grava parcialmente.');
+    $exigir($produtos->excluir($idA)->ok, 'Limpar produto de ordenacao.');
+    $exigir($categorias->excluir($idBebidas)->ok, 'Limpar categoria de ordenacao.');
     $exigir($categorias->excluir($idLanches)->ok && $valor('SELECT id_categoria FROM produtos WHERE id = ?', [$idX]) === null, 'Excluir categoria deixa produto sem categoria.');
     $exigir($produtos->excluir($idX)->ok && (int) $valor('SELECT COUNT(*) FROM produto_insumos WHERE id_produto = ?', [$idX]) === 0, 'Excluir produto apaga a ficha.');
     $exigir($insumos->excluir($idCarne)->ok, 'Insumo fora de fichas pode ser arquivado.');

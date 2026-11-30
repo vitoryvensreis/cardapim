@@ -76,11 +76,12 @@ final class ProdutoRepository
     /** @param array{nome:string,descricao:?string,preco:string,unidade_venda?:string,venda_minima?:?string,codigo:?string,id_categoria:?int,controla_estoque:int,disponivel:int} $d */
     public function criar(int $idRestaurante, array $d): int
     {
+        $ordem = $this->proximaOrdem($idRestaurante, $d['id_categoria']);
         $this->db->prepare(
-            'INSERT INTO produtos (id_restaurante, id_categoria, nome, descricao, preco, unidade_venda, venda_minima, codigo, controla_estoque, disponivel)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO produtos (id_restaurante, id_categoria, nome, descricao, preco, unidade_venda, venda_minima, codigo, controla_estoque, disponivel, ordem)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([$idRestaurante, $d['id_categoria'], $d['nome'], $d['descricao'], $d['preco'], $d['unidade_venda'] ?? 'un', $d['venda_minima'] ?? null,
-            $d['codigo'], $d['controla_estoque'], $d['disponivel']]);
+            $d['codigo'], $d['controla_estoque'], $d['disponivel'], $ordem]);
         $id = $this->db->prepare('SELECT id FROM produtos WHERE id_restaurante = ? AND nome = ?');
         $id->execute([$idRestaurante, $d['nome']]);
         return (int) $id->fetchColumn();
@@ -89,11 +90,33 @@ final class ProdutoRepository
     /** @param array{nome:string,descricao:?string,preco:string,unidade_venda?:string,venda_minima?:?string,codigo:?string,id_categoria:?int,controla_estoque:int,disponivel:int} $d */
     public function atualizar(int $idRestaurante, int $id, array $d): void
     {
-        $this->db->prepare(
-            'UPDATE produtos SET id_categoria = ?, nome = ?, descricao = ?, preco = ?, unidade_venda = ?, venda_minima = ?, codigo = ?, controla_estoque = ?, disponivel = ?
-             WHERE id = ? AND id_restaurante = ?'
-        )->execute([$d['id_categoria'], $d['nome'], $d['descricao'], $d['preco'], $d['unidade_venda'] ?? 'un', $d['venda_minima'] ?? null,
-            $d['codigo'], $d['controla_estoque'], $d['disponivel'], $id, $idRestaurante]);
+        $q = $this->db->prepare('SELECT id_categoria FROM produtos WHERE id = ? AND id_restaurante = ?'
+            . ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
+        $q->execute([$id, $idRestaurante]);
+        $atual = $q->fetch(PDO::FETCH_ASSOC);
+        if ($atual === false) {
+            return;
+        }
+        $categoriaAnterior = $atual['id_categoria'] === null ? null : (int) $atual['id_categoria'];
+        $categoriaNova = $d['id_categoria'] === null ? null : (int) $d['id_categoria'];
+        $params = [$d['id_categoria'], $d['nome'], $d['descricao'], $d['preco'], $d['unidade_venda'] ?? 'un', $d['venda_minima'] ?? null,
+            $d['codigo'], $d['controla_estoque'], $d['disponivel']];
+        $set = 'id_categoria = ?, nome = ?, descricao = ?, preco = ?, unidade_venda = ?, venda_minima = ?, codigo = ?, controla_estoque = ?, disponivel = ?';
+        if ($categoriaAnterior !== $categoriaNova) {
+            $set .= ', ordem = ?';
+            $params[] = $this->proximaOrdem($idRestaurante, $categoriaNova);
+        }
+        $this->db->prepare('UPDATE produtos SET ' . $set . ' WHERE id = ? AND id_restaurante = ?')
+            ->execute([...$params, $id, $idRestaurante]);
+    }
+
+    /** Novos produtos ficam no fim da categoria, sem alterar os demais. */
+    private function proximaOrdem(int $idRestaurante, ?int $idCategoria): int
+    {
+        $q = $this->db->prepare('SELECT COALESCE(MAX(ordem), 0) + 1 FROM produtos WHERE id_restaurante = ? AND ativo = 1 AND '
+            . ($idCategoria === null ? 'id_categoria IS NULL' : 'id_categoria = ?'));
+        $q->execute($idCategoria === null ? [$idRestaurante] : [$idRestaurante, $idCategoria]);
+        return min(65535, (int) $q->fetchColumn());
     }
 
     /** Porcoes do cardapio online (produto por quilo/litro), em ordem. @return list<string> decimais ("0.500") */

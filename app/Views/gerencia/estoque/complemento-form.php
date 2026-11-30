@@ -110,6 +110,7 @@ $linha = static function (string $i, array $l) use ($e, $insumos, $erros, $image
         <section class="bloco" aria-labelledby="titulo-opcoes" id="campo-opcoes">
             <div class="bloco-cabecalho">
                 <h2 id="titulo-opcoes"><?= Icon::svg('list') ?>Opções</h2>
+                <?php if (!$novo): ?><p><a href="<?= $e($base . '/estoque/organizar#ordenar-complementos') ?>">Organizar opções arrastando</a> (salve este formulário antes).</p><?php endif; ?>
                 <p>Preço a mais é somado ao preço do produto. Deixe 0,00 se for grátis. Fotos: PNG, JPG ou WebP, a partir de 300 x 275 pixels.</p>
             </div>
             <?php if (isset($erros['opcoes'])): ?><p class="field-msg ficha-erro" role="alert"><?= $e($erros['opcoes']) ?></p><?php endif; ?>

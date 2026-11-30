@@ -14,6 +14,7 @@ $pageStyles = [...($pageStyles ?? []), 'css/impressoras.css'];
     </header>
 
     <?php require __DIR__ . '/_abas.php'; ?>
+    <p><a class="btn btn-outline btn-sm" href="<?= $e($base . '/estoque/organizar') ?>"><?= Icon::svg('move', 'icon-sm') ?>Organizar cardápio</a></p>
 
     <section class="bloco" aria-labelledby="titulo-nova-categoria">
         <div class="bloco-cabecalho"><h2 id="titulo-nova-categoria"><?= Icon::svg('plus') ?>Nova categoria</h2></div>
