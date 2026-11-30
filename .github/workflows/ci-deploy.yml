@@ -237,6 +237,7 @@ jobs:
           php database/verify-meio-a-meio.php --verify
           php database/verify-calculo-distancia.php --verify
           php database/verify-meta-otp-status.php --verify
+          php tests/integration/meta-otp-status.php
           php database/verify-insumo-sem-controle.php --verify
           php database/seed-demo-planos.php --apply
           php database/seed-demo-planos.php --apply
