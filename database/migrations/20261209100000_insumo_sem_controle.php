@@ -50,7 +50,19 @@ return static function (PDO $db): void {
         }
     }
 
-    // Acrescentar eventual persistencia da sincronizacao iFood ANTES deste marcador.
+    // A rotina existente do iFood recupera estas intencoes, mesmo com sync de quantidade desligada.
+    foreach (['pausa_insumo_versao', 'pausa_insumo_confirmada'] as $nome) {
+        if ($lerColuna('ifood_itens', $nome) === null) {
+            $db->exec("ALTER TABLE ifood_itens ADD COLUMN $nome BIGINT UNSIGNED NOT NULL DEFAULT 0");
+        }
+        $c = $lerColuna('ifood_itens', $nome);
+        if ($c === null || $c['COLUMN_TYPE'] !== 'bigint unsigned' || $c['IS_NULLABLE'] !== 'NO'
+            || (string) $c['COLUMN_DEFAULT'] !== '0') {
+            throw new RuntimeException("Schema inesperado em ifood_itens.$nome.");
+        }
+    }
+
+    // Marcador final: todas as demais estruturas devem estar prontas.
     if ($lerColuna('insumos', 'controla_estoque') === null) {
         $db->exec('ALTER TABLE insumos
             ADD COLUMN controla_estoque TINYINT(1) NOT NULL DEFAULT 1,
