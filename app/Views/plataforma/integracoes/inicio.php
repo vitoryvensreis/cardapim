@@ -8,7 +8,7 @@ $cartoes = [
     'asaas' => ['Asaas', 'wallet', 'Recebe o pagamento das assinaturas dos restaurantes (Pix e boleto).', true, $asaas,
         $asaas['status'] !== 'desconectado'
             ? 'Conta: ' . (($asaas['dados']['conta_nome'] ?? '') ?: 'conectada') . ' · ' . ($asaas['ambiente'] === 'sandbox' ? 'Sandbox (testes)' : 'Produção') : ''],
-    'whatsapp' => ['WhatsApp da plataforma', 'message-circle', 'Envia os códigos de verificação para os clientes entrarem só com o número de telefone.', $whatsappDisponivel, $whatsapp,
+    'whatsapp' => ['WhatsApp da plataforma', 'message-circle', 'Canal anterior dos códigos de acesso, usado quando a integração oficial Meta está desligada.', $whatsappDisponivel, $whatsapp,
         !empty($whatsapp['dados']['numero']) ? 'Número: ' . Documento::formatarTelefone((string) $whatsapp['dados']['numero']) : ''],
 ];
 ?>
@@ -48,6 +48,13 @@ $cartoes = [
             <h2>Fiscal — API NeXT</h2>
             <p>Credenciais administrativas, consulta de emitentes e monitoramento fiscal.</p>
             <a class="btn btn-outline btn-sm btn-block" href="<?= $e($base . '/fiscal') ?>"><?= Icon::svg('settings', 'icon-sm') ?>Abrir Central Fiscal</a>
+        </article>
+
+        <article class="integracao-cartao">
+            <div class="integracao-topo"><span class="integracao-icone" aria-hidden="true"><?= Icon::svg('shield-check') ?></span></div>
+            <h2>WhatsApp oficial — Meta</h2>
+            <p>API oficial, exclusiva para os códigos de acesso dos clientes. Não altera o WhatsApp dos restaurantes.</p>
+            <a class="btn btn-outline btn-sm btn-block" href="<?= $e($base . '/integracoes/meta') ?>"><?= Icon::svg('settings', 'icon-sm') ?>Gerenciar</a>
         </article>
 
         <article class="integracao-cartao is-google-maps">
