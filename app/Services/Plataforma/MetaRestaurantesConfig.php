@@ -1,0 +1,48 @@
+<?php
+declare(strict_types=1);
+
+namespace Cardapim\Services\Plataforma;
+
+use Cardapim\Modules\Integracoes\MetaRestauranteApi;
+use Cardapim\Repositories\Plataforma\MetaWebhookRepository;
+use Cardapim\Shared\Esquema;
+use PDO;
+
+final class MetaRestaurantesConfig
+{
+    private const CHAVE = 'meta_restaurantes_piloto';
+
+    public function __construct(private readonly PDO $db) {}
+
+    public function estado(): array
+    {
+        $q = $this->db->prepare('SELECT valor FROM configuracoes WHERE chave=?');
+        $q->execute([self::CHAVE]);
+        $d = json_decode((string) $q->fetchColumn(), true);
+        return ['app_id'=>(string)($d['app_id'] ?? ''),'config_id'=>(string)($d['config_id'] ?? ''),'slug'=>(string)($d['slug'] ?? ''),'ativo'=>($d['ativo'] ?? false) === true];
+    }
+
+    public function salvar(string $app, string $config, string $slug, bool $ativo): void
+    {
+        if (!MetaRestauranteApi::idValido($app) || !MetaRestauranteApi::idValido($config)
+            || preg_match('/\A[a-z0-9][a-z0-9-]{0,99}\z/', $slug) !== 1) {
+            throw new \DomainException('Confira o App ID, Configuration ID e endereço do restaurante piloto.');
+        }
+        $q = $this->db->prepare('SELECT 1 FROM restaurantes WHERE slug=?');
+        $q->execute([$slug]);
+        if ($q->fetchColumn() === false) { throw new \DomainException('Restaurante piloto não encontrado.'); }
+        $webhook = (new MetaWebhookRepository($this->db))->buscar();
+        if (empty($webhook['app_secret']) || empty($webhook['waba_id']) || !Esquema::tem($this->db,'meta_restaurantes')) {
+            throw new \DomainException('Configure o webhook central e aplique a atualização do banco primeiro.');
+        }
+        $json = json_encode(['app_id'=>$app,'config_id'=>$config,'slug'=>$slug,'ativo'=>$ativo], JSON_THROW_ON_ERROR);
+        $q = $this->db->prepare("INSERT INTO configuracoes (chave,valor,tipo,descricao) VALUES (?,?,'texto',?) ON DUPLICATE KEY UPDATE valor=?");
+        $q->execute([self::CHAVE,$json,'Piloto Meta por restaurante',$json]);
+    }
+
+    public function liberado(string $slug): bool
+    {
+        $cfg = $this->estado();
+        return $cfg['ativo'] && $cfg['slug'] === $slug && Esquema::tem($this->db,'meta_restaurantes');
+    }
+}
