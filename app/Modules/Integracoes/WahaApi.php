@@ -32,6 +32,9 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
         'PASSKEY_CONFIRMATION_REQUIRED' => 'PASSKEY',
     ];
 
+    /** Cache apenas no processo atual, segregado pela sessão; nunca persiste telefone em disco. */
+    private array $conversas = [];
+
     public function __construct(private readonly ClienteHttp $http = new ClienteHttp(20))
     {
     }
@@ -160,7 +163,14 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
     {
         $nome = WhatsAppProvedores::sessao($sessao);
         $chat = preg_match('/\A[0-9]{6,24}@lid\z/D', $telefone) === 1 ? $telefone : $this->conversa($nome, $telefone);
-        $r = $this->chamar('POST', '/api/sendText', ['session' => $nome, 'chatId' => $chat, 'text' => $mensagem]);
+        try {
+            $r = $this->chamar('POST', '/api/sendText', ['session' => $nome, 'chatId' => $chat, 'text' => $mensagem]);
+        } catch (IntegracaoErro $e) {
+            throw new IntegracaoErro('O servidor não confirmou o resultado do envio. Não repetir automaticamente.', IntegracaoErro::ENVIO_INCERTO, $e);
+        }
+        if ($r->status >= 500 || $r->status === 408) {
+            throw new IntegracaoErro('O servidor não confirmou o resultado do envio (código ' . $r->status . ').', IntegracaoErro::ENVIO_INCERTO);
+        }
         if (!$r->ok()) {
             throw new IntegracaoErro('O WhatsApp não conseguiu enviar a mensagem (código ' . $r->status . '). Confira se o número tem WhatsApp e se o celular está conectado.');
         }
@@ -176,6 +186,10 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
         if (strlen($digitos) < 10 || strlen($digitos) > 15) {
             throw new IntegracaoErro('Número de WhatsApp inválido.', IntegracaoErro::DESTINO_INVALIDO);
         }
+        $chave = $sessao . ':' . $digitos;
+        if (isset($this->conversas[$chave]) && $this->conversas[$chave]['ate'] > time()) {
+            return $this->conversas[$chave]['chat'];
+        }
         try {
             $r = $this->chamar('GET', '/api/contacts/check-exists?' . http_build_query(['phone' => $digitos, 'session' => $sessao]));
         } catch (IntegracaoErro) {
@@ -186,7 +200,14 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
             throw new IntegracaoErro('Este número não tem WhatsApp.', IntegracaoErro::DESTINO_INVALIDO);
         }
         $chat = $d['chatId'] ?? null;
-        return $r->ok() && is_string($chat) && preg_match('/\A[0-9]{6,24}@(c\.us|lid)\z/D', $chat) === 1 ? $chat : $digitos . '@c.us';
+        if ($r->ok() && ($d['numberExists'] ?? null) === true && is_string($chat) && preg_match('/\A[0-9]{6,24}@(c\.us|lid)\z/D', $chat) === 1) {
+            if (count($this->conversas) >= 100) {
+                $this->conversas = [];
+            }
+            $this->conversas[$chave] = ['chat' => $chat, 'ate' => time() + 60];
+            return $chat;
+        }
+        return $digitos . '@c.us';
     }
 
     /**

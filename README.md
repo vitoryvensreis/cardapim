@@ -212,3 +212,5 @@ Se o cliente vai pagar de outro jeito na entrega ou na retirada, o motoboy (no p
 ## Fechamento temporário do link
 
 Em Gerência → Perfil → Horário de funcionamento, feche ou reabra a próxima ocorrência de cada dia. A exceção por data é salva imediatamente, sem alterar os turnos semanais ou sincronizar o iFood. Bloqueia novos pedidos pelo link, inclusive no backend; pedidos anteriores seguem normalmente. A data seguinte respeita os horários, exceto a continuação de um turno cancelado na véspera. Também funciona no modo 24 horas. A rota POST `/{slug}/gerencia/perfil/horarios/fechamento` usa sessão, CSRF e os campos `data` (AAAA-MM-DD) e `fechado` (0/1). A coluna `restaurantes.fechamentos_temporarios` guarda as datas por loja; deploy com backup pela tag `[cardapim-fechamento-temporario]`.
+
+O WhatsApp também possui workers CLI de filas de pedidos e saudações, com contingência pelo fluxo anterior, bloqueio por restaurante e proteção contra repetição de envios incertos. Veja [docs/deploy/waha.md](docs/deploy/waha.md).

@@ -14,6 +14,7 @@ use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Repositories\Gerencia\PerfilRepository;
 use Cardapim\Services\Gerencia\Integracoes\BaseIntegracao;
 use Cardapim\Services\WhatsApp\DiagnosticoSaudacao;
+use Cardapim\Services\WhatsApp\FilaWhatsApp;
 use Cardapim\Shared\Validation\Documento;
 use DateTimeImmutable;
 use PDO;
@@ -162,8 +163,18 @@ final class SaudacaoWhatsApp
         $q = $db->prepare("INSERT IGNORE INTO whatsapp_saudacao_diaria
             (id_restaurante, telefone, dia_local, mensagem, status, tentativas, proxima_tentativa_em, criado_em)
             VALUES (?, ?, ?, ?, 'pendente', 0, ?, ?)");
-        $q->execute([$id, $telefone, $instante->format('Y-m-d'), $texto, $agora->format('Y-m-d H:i:s'), $agora->format('Y-m-d H:i:s')]);
+        $worker = FilaWhatsApp::vivo($id);
+        $prazo = $worker ? date('Y-m-d H:i:s', FilaWhatsApp::prazoSaudacao($agora->getTimestamp(), $agora->getTimestamp())) : $agora->format('Y-m-d H:i:s');
+        $q->execute([$id, $telefone, $instante->format('Y-m-d'), $texto, $prazo, $agora->format('Y-m-d H:i:s')]);
         if ($q->rowCount() !== 1) {
+            if ($worker) {
+                $db->prepare("UPDATE whatsapp_saudacao_diaria
+                    SET proxima_tentativa_em = LEAST(?, DATE_ADD(criado_em, INTERVAL 5 SECOND))
+                    WHERE id_restaurante = ? AND telefone = ? AND dia_local = ? AND status = 'pendente'
+                    AND tentativas = 0 AND criado_em >= ? AND proxima_tentativa_em > ?")
+                    ->execute([$prazo, $id, $telefone, $instante->format('Y-m-d'),
+                        date('Y-m-d H:i:s', $agora->getTimestamp() - FilaWhatsApp::LIMITE_AGRUPAMENTO), $agora->format('Y-m-d H:i:s')]);
+            }
             self::agendarEnvio($id); // se a de hoje ainda esta na fila (aguardando nova tentativa), aproveita para tentar
             return self::ignorado('ja_registrada_hoje', $evento);
         }
@@ -177,7 +188,7 @@ final class SaudacaoWhatsApp
     /** Responde HTTP 200 antes de contatar o servidor do WhatsApp; evita a repeticao do webhook por timeout. */
     public static function agendarEnvio(int $id): void
     {
-        if (isset(self::$agendados[$id])) return;
+        if (FilaWhatsApp::vivo($id) || isset(self::$agendados[$id])) return;
         $primeiro = self::$agendados === [];
         self::$agendados[$id] = true;
         if (!$primeiro) return;
@@ -200,7 +211,15 @@ final class SaudacaoWhatsApp
      * mensagem do cliente; depois disso desiste (boas-vindas atrasada nao ajuda). Numero sem WhatsApp nao repete.
      * Chamado logo apos o webhook e, a cada minuto, por bin/whatsapp-vigia.php (novas tentativas).
      */
-    public static function enviarPendentes(PDO $db, int $restaurante, ?ProvedorWhatsApp $api = null): int
+    public static function enviarPendentes(PDO $db, int $restaurante, ?ProvedorWhatsApp $api = null, int $limite = 5): int
+    {
+        if ($api === null && PHP_SAPI !== 'cli' && FilaWhatsApp::vivo($restaurante)) {
+            return 0;
+        }
+        return FilaWhatsApp::exclusivo($db, $restaurante, static fn (): int => self::enviarLote($db, $restaurante, $api, $limite));
+    }
+
+    private static function enviarLote(PDO $db, int $restaurante, ?ProvedorWhatsApp $api, int $limite): int
     {
         self::expirar($db, $restaurante);
         if (!self::configuracao($db, $restaurante)['ativo']) {
@@ -230,7 +249,7 @@ final class SaudacaoWhatsApp
         $agora = time();
         $q = $db->prepare("SELECT id, telefone, mensagem, tentativas FROM whatsapp_saudacao_diaria
             WHERE id_restaurante = ? AND status = 'pendente' AND proxima_tentativa_em <= ? AND criado_em >= ?
-            ORDER BY id LIMIT 5");
+            ORDER BY id LIMIT " . max(1, min(5, $limite)));
         $q->execute([$restaurante, date('Y-m-d H:i:s', $agora), date('Y-m-d H:i:s', $agora - self::VALIDADE_MINUTOS * 60)]);
         $total = 0;
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $a) {
@@ -248,12 +267,12 @@ final class SaudacaoWhatsApp
                 DiagnosticoSaudacao::registrar($sessao, 'enviada', (string) $a['telefone']);
                 $total++;
             } catch (Throwable $e) {
-                $definitivo = ($e instanceof IntegracaoErro && $e->destinoInvalido()) || $tentativa >= self::TENTATIVAS;
+                $definitivo = !($e instanceof IntegracaoErro) || $e->destinoInvalido() || $e->envioIncerto() || $tentativa >= self::TENTATIVAS;
                 $db->prepare("UPDATE whatsapp_saudacao_diaria SET status = ?, ultimo_erro = ?, proxima_tentativa_em = ?
                     WHERE id = ? AND id_restaurante = ? AND status = 'enviando'")
                     ->execute([
                         $definitivo ? 'falhou' : 'pendente',
-                        mb_substr($e->getMessage(), 0, 255),
+                        $e instanceof IntegracaoErro ? mb_substr($e->getMessage(), 0, 255) : 'Resultado do envio incerto. Não repetido automaticamente.',
                         date('Y-m-d H:i:s', time() + (self::ESPERA[$tentativa] ?? 0)),
                         (int) $a['id'],
                         $restaurante,

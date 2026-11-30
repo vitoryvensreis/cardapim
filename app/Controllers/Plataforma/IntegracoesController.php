@@ -339,6 +339,7 @@ final class IntegracoesController extends BasePlataforma
     {
         return $this->tela('gerencia/integracoes/whatsapp', 'integracoes', 'WhatsApp', [
             'plataforma' => true,
+            'filaWhatsApp' => \Cardapim\Services\WhatsApp\FilaWhatsApp::resumo($this->db),
             'integracao' => (new IntegracaoRepository($this->db))->buscar(null, 'whatsapp'),
             'disponivel' => WhatsAppProvedores::algumDisponivel(),
             'erros' => $erros,

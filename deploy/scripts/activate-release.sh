@@ -155,7 +155,7 @@ fi
 if [[ -f "$root/current/deploy/scripts/install-fiscal-fila-cron.sh" ]] && ! bash "$root/current/deploy/scripts/install-fiscal-fila-cron.sh" "$root"; then
   echo "ATENCAO: Cron da fila fiscal nao confirmado. Configure a execucao a cada minuto no CloudPanel."
 fi
-# Vigia do WhatsApp: reinicia sessao que caiu e tenta de novo as boas-vindas (sem WAHA configurado, nao faz nada).
+# Vigia e workers WhatsApp: recuperação de sessão e processamento dedicado, com contingência.
 if [[ -f "$root/current/deploy/scripts/install-whatsapp-vigia-cron.sh" ]] && ! bash "$root/current/deploy/scripts/install-whatsapp-vigia-cron.sh" "$root"; then
   echo "ATENCAO: Cron do vigia do WhatsApp nao confirmado. Configure a execucao a cada minuto no CloudPanel."
 fi
