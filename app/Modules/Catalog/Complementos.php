@@ -55,7 +55,7 @@ final class Complementos
         if ($idsInsumos !== []) {
             $ids = array_keys($idsInsumos);
             $flag = Esquema::tem($db, 'insumo_sem_controle') ? 'controla_estoque' : '1';
-            $q = $db->prepare('SELECT id, estoque_atual, ativo, ' . $flag . ' AS controla_estoque FROM insumos WHERE id_restaurante = ? AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+            $q = $db->prepare('SELECT id, estoque_atual, ativo, excluido_em, ' . $flag . ' AS controla_estoque FROM insumos WHERE id_restaurante = ? AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
             $q->execute([$idRestaurante, ...$ids]);
             foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $i) {
                 $estoque[(int) $i['id']] = $i;
@@ -69,7 +69,7 @@ final class Complementos
                     $pausaInsumo = false;
                     foreach ($o['ficha'] as $f) {
                         $i = $estoque[$f['id_insumo']] ?? null;
-                        $pausaInsumo = $pausaInsumo || ($i !== null && (int) $i['ativo'] !== 1);
+                        $pausaInsumo = $pausaInsumo || ($i !== null && $i['excluido_em'] === null && (int) $i['ativo'] !== 1);
                         $ok = $ok && $i !== null && (int) $i['ativo'] === 1;
                         if ($i !== null && (int) $i['controla_estoque'] === 1) {
                             $ok = $ok && max(0, Quantidade::paraMilesimos((string) $i['estoque_atual'])) >= ControleInsumo::consumoPotencial($f);
