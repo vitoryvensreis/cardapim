@@ -6,6 +6,7 @@ namespace Cardapim\Services\Ifood;
 
 use Cardapim\Modules\Integracoes\IntegracaoErro;
 use Cardapim\Modules\Inventory\DisponibilidadeProdutos;
+use Cardapim\Shared\Esquema;
 use PDO;
 
 /**
@@ -195,6 +196,22 @@ final class IfoodCatalogo
         return array_map(static fn (array $p): array => ['id' => (int) $p['id'], 'nome' => (string) $p['nome']], $q->fetchAll(PDO::FETCH_ASSOC));
     }
 
+    /** Persiste a intencao na mesma transacao da pausa; a rotina existente envia o estado vigente. */
+    public function marcarPausaInsumo(array $idsProdutos): int
+    {
+        if ($idsProdutos === [] || !Esquema::tem($this->db, 'insumo_sem_controle')) {
+            return 0;
+        }
+        $total = 0;
+        foreach (array_chunk(array_values(array_unique(array_map('intval', $idsProdutos))), 500) as $ids) {
+            $q = $this->db->prepare('UPDATE ifood_itens SET pausa_insumo_versao = pausa_insumo_versao + 1
+                WHERE id_restaurante = ? AND id_produto IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+            $q->execute([$this->idRestaurante, ...$ids]);
+            $total += $q->rowCount();
+        }
+        return $total;
+    }
+
     /**
      * Envia ao iFood a disponibilidade (e a quantidade, quando o produto controla estoque) dos itens ligados.
      * So envia o que mudou desde o ultimo envio aceito; $forcar envia tudo de novo.
@@ -206,13 +223,14 @@ final class IfoodCatalogo
         if ($loja === null) {
             return ['enviados' => 0, 'erros' => 0, 'ultimo_erro' => null];
         }
-        // Mesmo com a sincronizacao automatica de estoque desligada, exclusoes devem
-        // ser propagadas: filtrar apenas produtos arquivados nessa modalidade.
-        $sql = 'SELECT i.id, i.ifood_item_id, i.ifood_produto_id, i.id_produto, i.enviado_status, i.enviado_estoque
+        // Pausa de insumo e arquivamento propagam mesmo com sincronizacao quantitativa desligada.
+        $novo = Esquema::tem($this->db, 'insumo_sem_controle');
+        $sql = 'SELECT i.id, i.ifood_item_id, i.ifood_produto_id, i.id_produto, i.enviado_status, i.enviado_estoque'
+            . ($novo ? ', i.pausa_insumo_versao, i.pausa_insumo_confirmada' : ', 0 AS pausa_insumo_versao, 0 AS pausa_insumo_confirmada') . '
             FROM ifood_itens i JOIN produtos p ON p.id = i.id_produto AND p.id_restaurante = i.id_restaurante
             WHERE i.id_restaurante = ? AND i.id_produto IS NOT NULL';
         if ($somenteArquivados) {
-            $sql .= ' AND p.ativo = 0';
+            $sql .= $novo ? ' AND (p.ativo = 0 OR i.pausa_insumo_versao <> i.pausa_insumo_confirmada)' : ' AND p.ativo = 0';
         }
         $q = $this->db->prepare($sql . ' ORDER BY i.id');
         $q->execute([$this->idRestaurante]);
@@ -231,7 +249,8 @@ final class IfoodCatalogo
             $status = self::vende($d) ? 'AVAILABLE' : 'UNAVAILABLE';
             // Produto por peso: so liga/desliga (o estoque do iFood conta unidades).
             $quantidade = !$somenteArquivados && $d['porcoes'] !== null && $item['ifood_produto_id'] !== null && ($d['unidade'] ?? 'un') === 'un' ? min((int) $d['porcoes'], 9999) : null;
-            $mudouStatus = $forcar || $item['enviado_status'] !== $status;
+            $pendente = (string) $item['pausa_insumo_versao'] !== (string) $item['pausa_insumo_confirmada'];
+            $mudouStatus = $forcar || $pendente || $item['enviado_status'] !== $status;
             $mudouQtd = $quantidade !== null && ($forcar || $item['enviado_estoque'] === null || (int) $item['enviado_estoque'] !== $quantidade);
             if (!$mudouStatus && !$mudouQtd) {
                 continue;
@@ -253,8 +272,15 @@ final class IfoodCatalogo
                 if ($mudouStatus) {
                     $conta->api()->disponibilidadeItem($token, $loja, (string) $item['ifood_item_id'], $status === 'AVAILABLE');
                 }
-                $this->db->prepare('UPDATE ifood_itens SET enviado_status = ?, enviado_estoque = ?, status_ifood = ?, sincronizado_em = ?, ultimo_erro = ? WHERE id = ? AND id_restaurante = ?')
-                    ->execute([$status, $quantidade, $status, $agora, $erroQtd, (int) $item['id'], $this->idRestaurante]);
+                // Confirma somente a versao efetivamente enviada. Uma nova pausa durante HTTP continua pendente.
+                $params = [$status, $somenteArquivados ? $item['enviado_estoque'] : $quantidade, $status, $agora, $erroQtd];
+                if ($novo) {
+                    $params[] = $item['pausa_insumo_versao'];
+                }
+                $this->db->prepare('UPDATE ifood_itens SET enviado_status = ?, enviado_estoque = ?, status_ifood = ?, sincronizado_em = ?, ultimo_erro = ?'
+                    . ($novo ? ', pausa_insumo_confirmada = ?' : '')
+                    . ' WHERE id = ? AND id_restaurante = ? AND id_produto = ?')
+                    ->execute([...$params, (int) $item['id'], $this->idRestaurante, (int) $item['id_produto']]);
                 $enviados++;
             } catch (IntegracaoErro $e) {
                 $erros++;
