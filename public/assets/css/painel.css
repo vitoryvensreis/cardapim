@@ -616,11 +616,41 @@
   .lista-dado::before { display: none; }
   .lista-cab-acoes { text-align: right; }
   .lista-comprar { --colunas: minmax(0, 1.4fr) minmax(9rem, 1fr) minmax(16rem, 1.3fr); }
-  .lista-produtos { --colunas: minmax(0, 2fr) 6.5rem 8.5rem minmax(0, 1.4fr) 15rem; }
-  .lista-insumos { --colunas: minmax(0, 1.8fr) minmax(10rem, 1.2fr) 7rem 8rem 9rem; }
   .lista-equipe { --colunas: minmax(0, 1.8fr) minmax(8rem, 1fr) 9.5rem 8rem 17.5rem; }
   .lista-categorias { --colunas: minmax(0, 2fr) 9rem 12rem; }
   .blocos-duplos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Estoque: usar a largura real da lista (a barra lateral reduz a area util).
+   As acoes precisam caber em uma linha, inclusive com o rotulo Retomar. */
+.lista-insumos, .lista-produtos { container-type: inline-size; }
+:is(.lista-insumos, .lista-produtos) .lista-cabecalho { display: none; }
+:is(.lista-insumos, .lista-produtos) .lista-item { grid-template-columns: minmax(0, 1fr); }
+:is(.lista-insumos, .lista-produtos) .lista-dado { display: flex; min-width: 0; overflow-wrap: anywhere; }
+:is(.lista-insumos, .lista-produtos) .lista-dado::before { display: block; flex: 0 0 auto; }
+:is(.lista-insumos, .lista-produtos) .lista-acoes { align-items: center; }
+:is(.lista-insumos, .lista-produtos) .lista-acoes > * { flex: 0 0 auto; }
+:is(.lista-insumos, .lista-produtos) .lista-acoes .btn-icone { white-space: nowrap; }
+.lista-insumos .nivel { min-width: 0; }
+.lista-insumos .nivel .etiqueta { max-width: 100%; white-space: normal; }
+
+@container (min-width: 52rem) {
+  .lista-insumos .lista-cabecalho, .lista-insumos .lista-item {
+    grid-template-columns: minmax(9rem, 1.6fr) minmax(9rem, 1.2fr) minmax(5rem, .65fr) minmax(5rem, .8fr) 15.5rem;
+  }
+  .lista-produtos .lista-cabecalho, .lista-produtos .lista-item {
+    grid-template-columns: minmax(9rem, 2fr) minmax(6rem, .8fr) minmax(5.5rem, .8fr) minmax(8rem, 1.4fr) 15.5rem;
+  }
+  :is(.lista-insumos, .lista-produtos) .lista-cabecalho {
+    display: grid; align-items: center; gap: .9rem; padding: .75rem 1rem;
+    border-bottom: 1px solid var(--c-line); background: #fbf6f7;
+    color: var(--c-muted); font: 700 .72rem/1 var(--f-head); letter-spacing: .06em; text-transform: uppercase;
+  }
+  :is(.lista-insumos, .lista-produtos) .lista-item { align-items: center; }
+  :is(.lista-insumos, .lista-produtos) .lista-dado { display: block; }
+  :is(.lista-insumos, .lista-produtos) .lista-dado::before { display: none; }
+  :is(.lista-insumos, .lista-produtos) .lista-acoes { flex-wrap: nowrap; }
+  :is(.lista-insumos, .lista-produtos) .lista-cab-acoes { text-align: right; }
 }
 
 /* WhatsApp: avisos automaticos de pedido para o cliente */
