@@ -16,7 +16,7 @@ final class ControleInsumo
 {
     public static function liberado(PDO $db): bool
     {
-        return Config::get('INSUMO_SEM_CONTROLE_ATIVO', '0') === '1'
+        return Config::get('INSUMO_SEM_CONTROLE_ATIVO', '1') === '1'
             && Esquema::tem($db, 'insumo_sem_controle');
     }
 
