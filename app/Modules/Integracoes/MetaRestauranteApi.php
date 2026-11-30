@@ -8,7 +8,7 @@ use Cardapim\Shared\Http\ErroHttp;
 
 final class MetaRestauranteApi
 {
-    public const VERSAO = 'v25.0';
+    public const VERSAO = 'v27.0';
     private const BASE = 'https://graph.facebook.com/' . self::VERSAO . '/';
 
     public function __construct(private readonly ClienteHttp $http = new ClienteHttp(10)) {}
