@@ -46,6 +46,21 @@ $ok(UnidadeMedida::from('l')->formatar(500) === '0,5 L', 'formata litro');
 $ok(UnidadeMedida::tryFrom('cx') === null, 'unidade invalida');
 $ok(count(UnidadeMedida::cases()) === 3, 'tres unidades');
 
+$controle = \Cardapim\Modules\Inventory\ControleInsumo::class;
+$ok($controle::contabiliza([]), 'ficha antiga continua contabilizando');
+$ok(!$controle::contabiliza(['linha_controla_estoque' => 0]) && !$controle::contabiliza(['insumo_controla_estoque' => 0]), 'flags independentes');
+$ok($controle::linha('', '0', true, true) === ['quantidade' => null, 'linha_controla_estoque' => 0], 'linha sem baixa aceita quantidade nula');
+$ok($controle::linha('0,020', '1', false, true) === ['quantidade' => '0.020', 'linha_controla_estoque' => 1], 'insumo livre preserva preferencia da ficha');
+$ok($controle::consumoPotencial(['quantidade' => null, 'linha_controla_estoque' => 0]) === 0, 'dependencia sem consumo');
+$ok($erro(fn () => $controle::linha('', '1', true, true)), 'linha controlada exige quantidade');
+$ok($erro(fn () => $controle::linha('0,020', '2', true, true)), 'recusa flag invalida');
+$ok($erro(fn () => $controle::linha('', '0', true, false)), 'recusa nova configuracao antes da liberacao');
+$analise = \Cardapim\Modules\Inventory\AnaliseEstoque::class;
+$livre = ['ativo' => 1, 'controla_estoque' => 0, 'estoque_atual' => '0.000', 'estoque_minimo' => '0.000', 'custo_unitario' => '1.0000'];
+$ok($analise::classificarInsumo($livre)['situacao'] === $analise::SEM_CONTROLE, 'sem controle nao entra em falta');
+$ok($analise::classificarInsumo(['ativo' => 0] + $livre)['situacao'] === $analise::INATIVO, 'pausa prevalece sobre controle');
+$ok($analise::analisar([$livre], [], [])['emFalta'] === [], 'sem alerta quantitativo');
+
 if ($falhas > 0) {
     exit(1);
 }
