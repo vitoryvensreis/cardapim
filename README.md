@@ -6,6 +6,16 @@ Produção: https://deliveryzim.com.br · Código interno: `Cardapim` (namespace
 
 ---
 
+## Insumos: controle de quantidade e pausa
+
+- Em **Gerência → Estoque → Insumos**, controlar a quantidade é opcional. A pausa bloqueia novas vendas dependentes independentemente da baixa.
+- Nas fichas de produtos e complementos, cada linha pode não baixar quantidade; quando a quantidade não é informada, a estimativa de custo é parcial. A regra quantitativa exige controle tanto no insumo quanto na linha. Pausa manual do produto continua independente.
+- Para insumos sem controle, o saldo não limita porções nem entra nos alertas quantitativos. Ao desativar o controle, confirmar o zeramento de saldo/mínimo; ao voltar a controlar, informar o saldo atual.
+- A pausa e a retomada registram a intenção de sincronização dos itens vinculados ao iFood na mesma transação. A rotina existente envia a disponibilidade vigente, inclusive com a sincronização quantitativa desligada. Se a API falhar, tenta na próxima execução. Não há garantia de prazo externo.
+- Pedidos antigos e a devolução do consumo registrado mantêm as regras anteriores.
+- Banco: migration `20261209100000_insumo_sem_controle.php`, verificação `database/verify-insumo-sem-controle.php --verify`, script de backup `deploy/scripts/apply-insumo-sem-controle.sh`. O código tolera o schema antigo. A nova configuração de fichas e a rota de pausa exigem `INSUMO_SEM_CONTROLE_ATIVO=1` no ambiente, além da migration.
+- Testes: `tests/unit/estoque.php`, `tests/integration/cardapio-estoque.php`, `tests/integration/estoque-produto.php`, `tests/http/ifood.sh` (servidor falso).
+
 ## Google Routes API — cálculo opcional de entrega
 
 A plataforma usa **uma única chave de API** (Google Cloud → Routes API, faturamento e restrição por IP da VPS), configurada pelo `adm_master` em **Painel → Integrações → Google Maps** (`/painel/integracoes/google-maps`). A chave fica criptografada na tabela `configuracoes`, usando `Cripto`; **nunca** incluir o segredo no Git ou no navegador.
