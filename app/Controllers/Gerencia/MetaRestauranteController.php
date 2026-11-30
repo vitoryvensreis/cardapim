@@ -136,7 +136,7 @@ final class MetaRestauranteController extends BaseGerencia
         if (!$this->config()->liberado($slug) && !($desconectar && \Cardapim\Shared\Esquema::tem($this->db,'meta_restaurantes'))) {
             return $this->voltar($this->destino(),'erro','Integração ainda não liberada.');
         }
-        if (!RateLimiter::padrao(12,3600)->permitir('meta-loja|' . $this->loja())) {
+        if (!$desconectar && !RateLimiter::padrao(12,3600)->permitir('meta-loja|' . $this->loja())) {
             return $this->voltar($this->destino(),'erro','Limite de operações atingido. Tente em uma hora.');
         }
         try {
