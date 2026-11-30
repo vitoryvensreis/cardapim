@@ -44,4 +44,53 @@ $url = $base . '/integracoes/meta';
             <?php if (!$meta['ativo'] && $meta['testado_em'] !== ''): ?><p class="texto-suave">Confirme que recebeu o código no WhatsApp antes de ativar.</p><?php endif; ?>
         </section>
     <?php endif; ?>
+
+    <section class="bloco" id="webhook">
+        <div class="bloco-cabecalho"><h2><?= Icon::svg('shield-check') ?>Webhook da Meta</h2><p>Receba os status de entrega dos códigos de acesso. Não altera o envio nem o WhatsApp das lojas.</p></div>
+        <?php if (!$webhook['pronto']): ?>
+            <p class="texto-suave">Monitoramento aguardando atualização do banco de dados.</p>
+        <?php else: ?>
+            <form method="post" action="<?= $e($url . '/webhook') ?>" autocomplete="off">
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <?= Campo::texto(['nome' => 'waba_id', 'rotulo' => 'WhatsApp Business Account ID (WABA)', 'valor' => $webhook['waba_id'], 'attrs' => ['required' => true, 'maxlength' => 32, 'inputmode' => 'numeric']]) ?>
+                <?= Campo::texto(['nome' => 'app_secret', 'rotulo' => 'Chave secreta do aplicativo Meta (App Secret)', 'tipo' => 'password', 'opcional' => $webhook['configurado'], 'dica' => $webhook['configurado'] ? 'Em branco mantém a chave atual.' : 'Meta for Developers > Configurações do app > Básico.', 'attrs' => ['autocomplete' => 'new-password', 'maxlength' => 32]]) ?>
+                <div class="bloco-rodape"><button class="btn btn-primary" type="submit">Salvar webhook</button></div>
+            </form>
+            <?php if ($webhook['configurado']): ?>
+                <div class="resumo-assinatura">
+                    <?= Campo::texto(['nome' => 'callback_url', 'rotulo' => 'URL de callback', 'valor' => $webhook['url'], 'attrs' => ['readonly' => true]]) ?>
+                    <?= Campo::texto(['nome' => 'verify_token', 'rotulo' => 'Token de verificação', 'valor' => $webhook['verify_token'], 'tipo' => 'password', 'senha' => true, 'attrs' => ['readonly' => true]]) ?>
+                </div>
+                <p>Copie os dois valores acima para a configuração de Webhooks no aplicativo Meta. Clique em Verificar e salvar e assine o campo <strong>messages</strong>. Confirme também a inscrição do aplicativo na conta WABA. Para eventos reais, publique o aplicativo conforme os requisitos da Meta.</p>
+                <p class="texto-suave">O token de verificação não é o token de acesso. Não compartilhe nenhum dos segredos.</p>
+                <form method="post" action="<?= $e($url . '/webhook/renovar') ?>" data-confirm="Renovar o token exige verificar novamente o callback na Meta. Continuar?" data-confirm-titulo="Renovar token?">
+                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                    <input type="hidden" name="waba_id" value="<?= $e($webhook['waba_id']) ?>">
+                    <button class="btn btn-outline" type="submit">Renovar token de verificação</button>
+                </form>
+            <?php endif; ?>
+        <?php endif; ?>
+    </section>
+    <?php if ($webhook['historico'] !== null): ?>
+        <section class="bloco" id="monitoramento">
+            <div class="bloco-cabecalho"><h2><?= Icon::svg('message-circle') ?>Monitoramento de códigos</h2><p>Últimos sete dias, por status mais recente. Inclui testes. Envio aceito não garante entrega.</p></div>
+            <div class="resumo-assinatura">
+                <?php foreach (\Cardapim\Repositories\Plataforma\MetaOtpEnvioRepository::SITUACOES as $estado => $rotulo): ?>
+                    <div class="resumo-linha"><span><?= $e($rotulo) ?></span><strong><?= (int) ($webhook['historico']['contagens'][$estado] ?? 0) ?></strong></div>
+                <?php endforeach; ?>
+            </div>
+            <h3>Últimos envios</h3>
+            <?php if ($webhook['historico']['recentes'] === []): ?>
+                <p class="texto-suave">Nenhum envio registrado. Envie um código de teste após configurar o webhook.</p>
+            <?php else: ?>
+                <div class="resumo-assinatura">
+                    <?php foreach ($webhook['historico']['recentes'] as $envio): ?>
+                        <div class="resumo-linha"><span><?= $e($envio['tipo'] === 'teste' ? 'Teste' : 'Login') ?> · <?= $e((string) $envio['criado_em']) ?></span><strong><?= $e(\Cardapim\Repositories\Plataforma\MetaOtpEnvioRepository::SITUACOES[(int) $envio['situacao']] ?? 'Desconhecido') ?></strong></div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+            <p class="texto-suave">Não guardamos o código de acesso ou o telefone neste histórico. Se a Meta confirmar uma falha de entrega, o próximo pedido de código na mesma sessão prioriza SMS, quando disponível.</p>
+            <a class="btn btn-outline" href="<?= $e($url . '#monitoramento') ?>">Atualizar histórico</a>
+        </section>
+    <?php endif; ?>
 </div>

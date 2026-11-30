@@ -63,6 +63,8 @@ $router->get('/robots.txt', [SeoController::class, 'robots']);
 $router->get('/sitemap.xml', [SeoController::class, 'sitemap']);
 $router->get('/midia/cartao', [SeoController::class, 'cartao']);
 $router->get('/midia/cartao/{slug}', [SeoController::class, 'cartaoRestaurante']);
+$router->get('/webhooks/meta', [\Cardapim\Controllers\MetaWebhookController::class, 'verificar']);
+$router->post('/webhooks/meta', [\Cardapim\Controllers\MetaWebhookController::class, 'receber']);
 $router->post('/webhooks/asaas/{id}', [WebhookController::class, 'asaas']);
 $router->post('/webhooks/waha/{token}', [\Cardapim\Controllers\WahaWebhookController::class, 'mensagem']);
 (require __DIR__ . '/gerencia.php')($router);
