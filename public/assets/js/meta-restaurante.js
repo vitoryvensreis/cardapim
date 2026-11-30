@@ -43,7 +43,7 @@
         assets = {waba, phone: d.phone_number_id}; finish();
     });
     window.fbAsyncInit = () => {
-        window.FB.init({appId: form.dataset.appId, version: 'v25.0', cookie: false, xfbml: false, autoLogAppEvents: false});
+        window.FB.init({appId: form.dataset.appId, version: 'v27.0', cookie: false, xfbml: false, autoLogAppEvents: false});
         button.disabled = false; feedback.textContent = 'Pronto para conectar.';
     };
     button.addEventListener('click', () => {
