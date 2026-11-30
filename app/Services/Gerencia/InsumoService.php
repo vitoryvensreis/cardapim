@@ -38,9 +38,30 @@ final class InsumoService
     /** @param array<string,mixed> $entrada dados do formulario */
     public function salvar(?int $id, array $entrada): Resultado
     {
+        $travar = $id !== null && ControleInsumo::liberado($this->db);
+        $propria = $travar && !$this->db->inTransaction();
+        if ($propria) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $r = $this->salvarInterno($id, $entrada, $travar);
+            if ($propria) {
+                $r->ok ? $this->db->commit() : $this->db->rollBack();
+            }
+            return $r;
+        } catch (Throwable $erro) {
+            if ($propria && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $erro;
+        }
+    }
+
+    private function salvarInterno(?int $id, array $entrada, bool $travar): Resultado
+    {
         $antes = null;
         if ($id !== null) {
-            $antes = $this->insumos->buscar($this->idRestaurante, $id);
+            $antes = $this->insumos->buscar($this->idRestaurante, $id, $travar);
             if ($antes === null) {
                 return Resultado::falha('Insumo não encontrado. Ele pode ter sido excluído.');
             }
@@ -277,6 +298,10 @@ final class InsumoService
             && (Quantidade::paraMilesimos((string) $antes['estoque_atual']) > 0 || Quantidade::paraMilesimos((string) $antes['estoque_minimo']) > 0)
             && ($e['confirmar_zerar'] ?? '') !== '1') {
             $erros['controla_estoque'] = 'Confirme que o saldo e o mínimo serão zerados.';
+        }
+        if ($controla && $antes !== null && (int) ($antes['controla_estoque'] ?? 1) === 0
+            && trim((string) ($e['estoque_atual'] ?? '')) === '') {
+            $erros['estoque_atual'] = 'Informe o saldo atual, mesmo se for zero.';
         }
         $quantidades = [];
         foreach (['estoque_atual' => 'quanto tem agora', 'estoque_minimo' => 'o estoque mínimo'] as $campo => $rotulo) {
