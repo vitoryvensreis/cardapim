@@ -557,6 +557,41 @@ nao_contem "produto excluido sumiu da lista" "$tmp/pagina.html" "$prod_nome Novo
 rodar
 no_registro "produto publicado excluido no iFood" "excluir-produto "
 
+# Exercita a mesma rota do gerente, com o produto ligado ao item externo e sem pedidos novos.
+if [[ "${INSUMO_SEM_CONTROLE_ATIVO:-0}" == 1 ]]; then
+  echo "Insumo sem controle: pausa, retentativa e retomada com sync quantitativo desligado"
+  nome_insumo="CI Insumo iFood $r5"
+  esperar "cadastrar insumo livre" "$(enviar "$gj" "$g/estoque/insumos/novo" "$g/estoque/insumos" "nome=$nome_insumo" unidade=kg controla_estoque=0 | cut -d' ' -f1)" "303"
+  pagina "$gj" "$g/estoque/insumos" >/dev/null
+  id_insumo="$(php -r 'if(preg_match("~href=\"[^\"]*/estoque/insumos/(\\d+)\"><strong>" . preg_quote($argv[2], "~") . "</strong>~", file_get_contents($argv[1]), $m)) echo $m[1];' "$tmp/pagina.html" "$nome_insumo")"
+  if [[ -z "$id_insumo" ]]; then falha "insumo novo encontrado"; exit 1; fi
+  esperar "ficha livre no produto ligado" "$(enviar "$gj" "$g/estoque/produtos/$produto" "$g/estoque/produtos/$produto" nome='Lanche iFood CI' preco=25,90 unidade_venda=un controle=estoque disponivel=1 "ficha_insumo[]=$id_insumo" 'ficha_quantidade[]=' 'ficha_controla[]=0' | cut -d' ' -f1)" "303"
+  enviar "$gj" "$g/integracoes/ifood/cardapio" "$g/integracoes/ifood/opcoes" sincronizar_estoque=0 >/dev/null
+  ultima_chamada_status() {
+    registro
+    php -r '$d=json_decode(file_get_contents($argv[1]),true); $l=array_values(array_filter($d["linhas"]??[],static fn($x)=>str_starts_with($x,"status item-ci-1 "))); echo end($l);' "$tmp/registro.json"
+  }
+  total_chamadas_status() {
+    registro
+    php -r '$d=json_decode(file_get_contents($argv[1]),true); echo count(array_filter($d["linhas"]??[],static fn($x)=>str_starts_with($x,"status item-ci-1 ")));' "$tmp/registro.json"
+  }
+  antes="$(total_chamadas_status)"
+  curl -s -o /dev/null -H 'Content-Type: application/json' -d '{"falhar":true}' "$fake/_teste/falhar-status"
+  esperar "pausar insumo livre" "$(enviar "$gj" "$g/estoque/insumos" "$g/estoque/insumos/$id_insumo/pausar" pausado=1 | cut -d' ' -f1)" "303"
+  rodar
+  no_registro "falha temporaria foi tentada" "falha-status item-ci-1 UNAVAILABLE"
+  esperar "falha nao confirma status" "$(total_chamadas_status)" "$antes"
+  curl -s -o /dev/null -H 'Content-Type: application/json' -d '{"falhar":false}' "$fake/_teste/falhar-status"
+  rodar
+  esperar "retry envia pausa mesmo sem sync" "$(ultima_chamada_status)" "status item-ci-1 UNAVAILABLE"
+  esperar "retry enviou nova chamada" "$(total_chamadas_status)" "$((antes + 1))"
+  rodar
+  esperar "pausa confirmada nao repete" "$(total_chamadas_status)" "$((antes + 1))"
+  esperar "retomar insumo" "$(enviar "$gj" "$g/estoque/insumos" "$g/estoque/insumos/$id_insumo/pausar" pausado=0 | cut -d' ' -f1)" "303"
+  rodar
+  esperar "retomada enviada ao iFood" "$(ultima_chamada_status)" "status item-ci-1 AVAILABLE"
+fi
+
 # Item externo ligado: desligar a sincronizacao geral nao pode impedir a pausa ao excluir.
 enviar "$gj" "$g/integracoes/ifood/cardapio" "$g/integracoes/ifood/opcoes" sincronizar_estoque=0 >/dev/null
 esperar "excluir produto ligado ao item externo" "$(enviar "$gj" "$g/estoque/produtos" "$g/estoque/produtos/$produto/excluir" | cut -d' ' -f1)" "303"
