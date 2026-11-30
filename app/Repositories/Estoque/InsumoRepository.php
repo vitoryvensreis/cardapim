@@ -48,9 +48,10 @@ final class InsumoRepository
     }
 
     /** @return array<string,mixed>|null */
-    public function buscar(int $idRestaurante, int $id): ?array
+    public function buscar(int $idRestaurante, int $id, bool $travar = false): ?array
     {
-        $query = $this->db->prepare('SELECT ' . $this->campos() . ' FROM insumos i WHERE i.id = ? AND i.id_restaurante = ? AND i.excluido_em IS NULL');
+        $trava = $travar && $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $query = $this->db->prepare('SELECT ' . $this->campos() . ' FROM insumos i WHERE i.id = ? AND i.id_restaurante = ? AND i.excluido_em IS NULL' . $trava);
         $query->execute([$id, $idRestaurante]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         return $row === false ? null : $row;
