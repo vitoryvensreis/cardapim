@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Cardapim\Services\Gerencia;
 
+use Cardapim\Modules\Inventory\ControleInsumo;
 use Cardapim\Modules\Inventory\Quantidade;
+use Cardapim\Shared\Esquema;
 use Cardapim\Modules\Inventory\UnidadeMedida;
 use Cardapim\Repositories\Estoque\InsumoRepository;
 use Cardapim\Services\Auditoria;
@@ -20,7 +22,7 @@ final class InsumoService
 {
     private const ROTULOS = [
         'nome' => 'Nome', 'unidade' => 'Unidade', 'estoque_atual' => 'Estoque', 'estoque_minimo' => 'Mínimo',
-        'custo_unitario' => 'Custo', 'ativo' => 'Ativo',
+        'custo_unitario' => 'Custo', 'ativo' => 'Ativo', 'controla_estoque' => 'Controla quantidade',
     ];
 
     private readonly InsumoRepository $insumos;
@@ -43,7 +45,12 @@ final class InsumoService
                 return Resultado::falha('Este estoque é do produto "' . $dono['nome'] . '". Altere pela tela do produto.');
             }
         }
-        [$dados, $erros] = $this->validar($entrada, $id);
+        $liberado = ControleInsumo::liberado($this->db);
+        [$dados, $erros] = $this->validar($entrada, $id, $antes);
+        if ($liberado && $antes !== null) {
+            // A edicao comum nao pode sobrescrever uma pausa feita em outra tela.
+            unset($dados['ativo']);
+        }
         if ($antes !== null && !isset($erros['unidade']) && $dados['unidade'] !== $antes['unidade']) {
             $produtos = $this->insumos->produtosQueUsam($this->idRestaurante, (int) $id);
             if ($produtos !== []) {
@@ -68,7 +75,9 @@ final class InsumoService
                 return Resultado::sucesso('Insumo "' . $dados['nome'] . '" cadastrado.', $novoId);
             }
             $this->insumos->atualizar($this->idRestaurante, (int) $id, $dados);
-            Auditoria::registrar($this->autor, 'Insumo editado', $antes['nome'] . ' - ' . Auditoria::diferencas([...$antes, 'ativo' => (int) $antes['ativo'] === 1], [...$dados, 'ativo' => $dados['ativo'] === 1], self::ROTULOS));
+            Auditoria::registrar($this->autor, 'Insumo editado', $antes['nome'] . ' - ' . Auditoria::diferencas(
+                [...$antes, 'ativo' => (int) $antes['ativo'] === 1, 'controla_estoque' => (int) ($antes['controla_estoque'] ?? 1) === 1],
+                [...$dados, 'ativo' => (int) ($dados['ativo'] ?? $antes['ativo']) === 1, 'controla_estoque' => (int) ($dados['controla_estoque'] ?? $antes['controla_estoque'] ?? 1) === 1], self::ROTULOS));
             return Resultado::sucesso('Insumo "' . $dados['nome'] . '" atualizado.', $id);
         } catch (PDOException $exception) {
             if ($exception->getCode() === '23000') {
@@ -92,12 +101,17 @@ final class InsumoService
 
         $this->db->beginTransaction();
         try {
-            $trava = $this->db->prepare('SELECT id, nome, unidade, estoque_atual FROM insumos WHERE id = ? AND id_restaurante = ? AND excluido_em IS NULL' . self::paraAtualizar($this->db));
+            $flag = Esquema::tem($this->db, 'insumo_sem_controle') ? 'controla_estoque' : '1 AS controla_estoque';
+            $trava = $this->db->prepare('SELECT id, nome, unidade, estoque_atual, ' . $flag . ' FROM insumos WHERE id = ? AND id_restaurante = ? AND excluido_em IS NULL' . self::paraAtualizar($this->db));
             $trava->execute([$id, $this->idRestaurante]);
             $insumo = $trava->fetch(PDO::FETCH_ASSOC);
             if ($insumo === false) {
                 $this->db->rollBack();
                 return Resultado::falha('Insumo não encontrado. Ele pode ter sido excluído.');
+            }
+            if ((int) $insumo['controla_estoque'] !== 1) {
+                $this->db->rollBack();
+                return Resultado::falha('Este insumo não controla quantidade.');
             }
             $antes = Quantidade::paraMilesimos((string) $insumo['estoque_atual']);
             $depois = $antes + $entrada;
@@ -167,7 +181,7 @@ final class InsumoService
      * @param array<string,mixed> $e
      * @return array{0:array{nome:string,unidade:string,estoque_atual:string,estoque_minimo:string,custo_unitario:?string,ativo:int}, 1:array<string,string>}
      */
-    private function validar(array $e, ?int $id): array
+    private function validar(array $e, ?int $id, ?array $antes = null): array
     {
         $erros = [];
         $nome = self::texto($e['nome'] ?? '');
@@ -182,9 +196,20 @@ final class InsumoService
             $erros['unidade'] = 'Escolha como você conta este insumo.';
         }
 
+        $liberado = ControleInsumo::liberado($this->db);
+        $modo = $e['controla_estoque'] ?? (string) ($antes['controla_estoque'] ?? 1);
+        if (!in_array($modo, ['0', '1'], true) || (!$liberado && array_key_exists('controla_estoque', $e))) {
+            $erros['controla_estoque'] = 'Escolha uma opção válida de controle.';
+        }
+        $controla = $liberado ? $modo !== '0' : (int) ($antes['controla_estoque'] ?? 1) === 1;
+        if (!$controla && $antes !== null && (int) ($antes['controla_estoque'] ?? 1) === 1
+            && (Quantidade::paraMilesimos((string) $antes['estoque_atual']) > 0 || Quantidade::paraMilesimos((string) $antes['estoque_minimo']) > 0)
+            && ($e['confirmar_zerar'] ?? '') !== '1') {
+            $erros['controla_estoque'] = 'Confirme que o saldo e o mínimo serão zerados.';
+        }
         $quantidades = [];
         foreach (['estoque_atual' => 'quanto tem agora', 'estoque_minimo' => 'o estoque mínimo'] as $campo => $rotulo) {
-            $valor = trim((string) ($e[$campo] ?? ''));
+            $valor = $controla ? trim((string) ($e[$campo] ?? '')) : '0';
             try {
                 $milesimos = Quantidade::paraMilesimos($valor === '' ? '0' : $valor);
                 if ($milesimos < 0 || $milesimos > 99_999_999_999_999) {
@@ -212,7 +237,8 @@ final class InsumoService
             'estoque_atual' => $quantidades['estoque_atual'],
             'estoque_minimo' => $quantidades['estoque_minimo'],
             'custo_unitario' => $custo,
-            'ativo' => ($e['ativo'] ?? '') === '1' ? 1 : 0,
+            'ativo' => $liberado ? (int) ($antes['ativo'] ?? 1) : (($e['ativo'] ?? '') === '1' ? 1 : 0),
+            'controla_estoque' => $controla ? 1 : 0,
         ], $erros];
     }
 
