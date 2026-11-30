@@ -95,9 +95,19 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
     {
         $nome = WhatsAppProvedores::sessao($sessao);
         $r = $this->chamar('GET', '/api/sessions/' . $nome);
-        $status = self::STATUS[strtoupper((string) ($r->json()['status'] ?? ''))] ?? null;
-        if (!$r->ok() || $status === null) {
-            return ['status' => 'CLOSED', 'qrcode' => null]; // STOPPED, FAILED, 404 ou resposta estranha
+        if ($r->status === 404) {
+            return ['status' => 'CLOSED', 'qrcode' => null];
+        }
+        if (!$r->ok()) {
+            throw new IntegracaoErro('Não foi possível conferir a conexão do WhatsApp agora (código ' . $r->status . ').');
+        }
+        $bruto = strtoupper((string) ($r->json()['status'] ?? ''));
+        if (in_array($bruto, ['STOPPED', 'FAILED'], true)) {
+            return ['status' => 'CLOSED', 'qrcode' => null];
+        }
+        $status = self::STATUS[$bruto] ?? null;
+        if ($status === null) {
+            throw new IntegracaoErro('O servidor do WhatsApp retornou um estado de sessão desconhecido.');
         }
         if ($status !== 'QRCODE') {
             return ['status' => $status, 'qrcode' => null];

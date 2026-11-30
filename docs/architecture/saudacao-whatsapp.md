@@ -26,8 +26,8 @@ Nao ha configuracao manual por loja.
 - `Services/WhatsApp/EventoWaha` converte o evento para o formato interno
   (`onmessage`, `from` em `55...@c.us` ou `...@lid`, `fromMe`, `t`). Contato com LID usa o numero
   real quando o WAHA informa.
-- Mensagem do teste automatico (codigo `DZT-...`, enviada pelo WhatsApp da plataforma) e reconhecida
-  antes da saudacao e nunca recebe boas-vindas.
+- Mensagens de teste legadas (texto de teste com código `DZT-...`) são ignoradas antes da saudação.
+  Não há novos disparos periódicos de teste.
 - `WAHA_WEBHOOK_TOKEN` fica so no `shared/.env` da VPS e precisa existir **antes** de a loja
   conectar (o endereco fica gravado na sessao). Trocar o valor exige "Corrigir recebimento" ou reconectar.
 

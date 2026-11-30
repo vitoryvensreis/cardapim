@@ -203,6 +203,9 @@ final class SaudacaoWhatsApp
     public static function enviarPendentes(PDO $db, int $restaurante, ?ProvedorWhatsApp $api = null): int
     {
         self::expirar($db, $restaurante);
+        if (!self::configuracao($db, $restaurante)['ativo']) {
+            return 0;
+        }
         $repo = new IntegracaoRepository($db);
         $integracao = $repo->buscar($restaurante, 'whatsapp');
         $sessao = $integracao['dados']['sessao'] ?? null;
@@ -233,8 +236,8 @@ final class SaudacaoWhatsApp
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $a) {
             // Reserva o envio (outro processo nao pega o mesmo); a reserva vence se este processo cair no meio.
             $claim = $db->prepare("UPDATE whatsapp_saudacao_diaria SET status = 'enviando', tentativas = tentativas + 1, proxima_tentativa_em = ?
-                WHERE id = ? AND id_restaurante = ? AND status = 'pendente'");
-            $claim->execute([date('Y-m-d H:i:s', time() + self::LEASE_MINUTOS * 60), (int) $a['id'], $restaurante]);
+                WHERE id = ? AND id_restaurante = ? AND status = 'pendente' AND tentativas = ? AND proxima_tentativa_em <= ?");
+            $claim->execute([date('Y-m-d H:i:s', time() + self::LEASE_MINUTOS * 60), (int) $a['id'], $restaurante, (int) $a['tentativas'], date('Y-m-d H:i:s')]);
             if ($claim->rowCount() !== 1) continue;
             $tentativa = (int) $a['tentativas'] + 1;
             try {

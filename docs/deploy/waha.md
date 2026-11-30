@@ -111,7 +111,7 @@ Para cada WhatsApp em uso (loja ou plataforma) no WAHA:
 
 | Situação no WAHA | O que o vigia faz |
 |---|---|
-| `WORKING` | Nada. Se estava com alerta, tira o alerta ("WhatsApp reconectado automaticamente") |
+| `WORKING` | Confirma a conexão; não comprova o recebimento do webhook |
 | `STOPPED` / `FAILED` | Reinicia na hora; 3 rodadas seguidas sem voltar: alerta na loja. Depois reinicia de 10 em 10 min |
 | `STARTING` preso | Espera 1 rodada, depois reinicia; alerta na 3ª |
 | `SCAN_QR_CODE` | Celular desvinculado: alerta na hora (só alguém com o celular resolve) |
@@ -128,25 +128,8 @@ estiver de pé.
 - Número sem WhatsApp não repete. Boas-vindas que não saiu em 10 minutos é descartada (chegar atrasada atrapalha).
 - Envio interrompido no meio (processo caiu) não repete, para o cliente não receber duas vezes.
 
-## Teste de ponta a ponta (padrão: a cada 30 minutos)
+## Monitoramento sem disparos de teste
 
-Feito pelo vigia (`TesteWhatsApp`), só no horário de funcionamento de cada loja e só com o WhatsApp da **plataforma**
-conectado:
+O vigia consulta o estado da sessão e mantém a recuperação de falhas reais e as novas tentativas de boas-vindas. Nenhuma mensagem periódica é enviada pela plataforma. Falhas HTTP e estados desconhecidos não são tratados como sessão parada. O webhook configurado não garante recebimento: consulte os eventos reais no diagnóstico da loja. Mensagens de teste antigas em trânsito são ignoradas pela saudação. O teste manual continua disponível apenas para números próprios ou autorizados.
 
-1. O WhatsApp da plataforma manda para o número da loja: "Teste automático do Deliveryzim: confere se o WhatsApp da
-   loja está recebendo mensagens. Pode ignorar. DZT-XXXXXX".
-2. O webhook da loja reconhece o código `DZT-...`: marca o teste como recebido e **não** manda boas-vindas.
-3. Não chegou em 2 minutos: reinicia a sessão da loja e testa de novo em 3 minutos. Segunda falha seguida: alerta
-   "aparece conectado, mas parou de receber mensagens" (tela do WhatsApp e Visão geral). Só o teste chegando (ou a
-   loja conectar de novo) tira esse alerta, porque a sessão continua dizendo que está conectada.
-4. Problema no WhatsApp da plataforma não conta como falha da loja.
-
-**Ligar, desligar e intervalo:** Painel → Integrações → WhatsApp → "Teste automático das lojas" (só o administrador
-da plataforma). Intervalo de 30 minutos, 1 hora ou 2 horas (vale a partir do próximo teste de cada loja). Desligado,
-as mensagens param no mesmo minuto e o alerta "parou de receber" aberto em alguma loja é fechado; reconexão
-automática, alertas de queda e boas-vindas continuam. Guardado em `configuracoes` (chave `whatsapp_teste_automatico`);
-sem registro, ligado a cada 30 minutos. Rota `POST /painel/integracoes/whatsapp/teste-automatico`; mudanças no log.
-
-Estado em `integracoes.dados.teste` da loja (`codigo`, `enviado_em`, `recebido_em`, `proximo_em`, `falhas`).
-
-Testes: `tests/unit/whatsapp-waha.php` e o bloco "Webhook do WAHA" de `tests/http/avisos.sh`.
+Testes: `tests/unit/whatsapp-waha.php` e `tests/http/avisos.sh`.

@@ -139,23 +139,15 @@ esperar "teste enviado" "$(flash "$aj" "$p/integracoes/whatsapp")" "painel-flash
 curl -s "$fake/_teste/wpp-mensagens" | grep -q "$sessao|5585988882222|Teste da plataforma" && ok "mensagem saiu pela sessao da plataforma" || falha "mensagem nao saiu pela sessao da plataforma"
 pagina "$aj" "$p/integracoes" >/dev/null
 contem "visao geral mostra o numero" "$tmp/pagina.html" 'Número: '
-echo "Teste automatico das lojas (liga/desliga e intervalo)"
+echo "Monitoramento passivo das lojas"
 pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
-contem "bloco do teste automatico na tela da plataforma" "$tmp/pagina.html" 'Teste automático das lojas'
-contem "padrao: ligado" "$tmp/pagina.html" 'name="ativo" value="1" checked'
+contem "monitoramento passivo no painel" "$tmp/pagina.html" 'Monitoramento de conexão'
+nao_contem "formulario de teste automatico removido" "$tmp/pagina.html" '/integracoes/whatsapp/teste-automatico'
+nao_contem "controle de intervalo removido" "$tmp/pagina.html" 'name="intervalo"'
 pagina "$gj" "$g/integracoes/whatsapp" >/dev/null
-nao_contem "tela da loja nao mostra o teste automatico" "$tmp/pagina.html" 'Teste automático das lojas'
-esperar "gerente nao altera o teste automatico" "$(curl -s -o /dev/null -b "$gj" -w '%{http_code}' -X POST -d ativo=0 "$p/integracoes/whatsapp/teste-automatico")" "403"
-esperar "desligar o teste" "$(enviar "$aj" "$p/integracoes/whatsapp/teste-automatico" intervalo=30 | cut -d' ' -f1)" "303"
-esperar "desligado com sucesso" "$(flash "$aj" "$p/integracoes/whatsapp")" "painel-flash-sucesso"
-pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
-nao_contem "chave aparece desligada" "$tmp/pagina.html" 'name="ativo" value="1" checked'
-esperar "intervalo fora da lista recusado" "$(enviar "$aj" "$p/integracoes/whatsapp/teste-automatico" ativo=1 intervalo=45 | cut -d' ' -f1)" "303"
-esperar "aviso do intervalo invalido" "$(flash "$aj" "$p/integracoes/whatsapp")" "painel-flash-erro"
-esperar "ligar a cada 1 hora" "$(enviar "$aj" "$p/integracoes/whatsapp/teste-automatico" ativo=1 intervalo=60 | cut -d' ' -f1)" "303"
-pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
-contem "intervalo de 1 hora salvo" "$tmp/pagina.html" 'value="60" selected'
-enviar "$aj" "$p/integracoes/whatsapp/teste-automatico" ativo=1 intervalo=30 >/dev/null
+nao_contem "loja nao tem formulario de teste automatico" "$tmp/pagina.html" '/integracoes/whatsapp/teste-automatico'
+esperar "rota antiga removida para gerente" "$(curl -s -o /dev/null -b "$gj" -w '%{http_code}' -X POST -d ativo=1 "$p/integracoes/whatsapp/teste-automatico")" "404"
+esperar "administrador nao consegue reativar disparos periodicos" "$(enviar "$aj" "$p/integracoes/whatsapp/teste-automatico" ativo=1 intervalo=30 | cut -d' ' -f1)" "404"
 esperar "desconectar WhatsApp" "$(enviar "$aj" "$p/integracoes/whatsapp/desconectar")" "303 $p/integracoes/whatsapp"
 esperar "desconectar Asaas" "$(enviar "$aj" "$p/integracoes/asaas/desconectar")" "303 $p/integracoes/asaas"
 esperar "POST sem CSRF volta com erro" "$(curl -s -o /dev/null -b "$aj" -w '%{http_code}' -X POST "$p/integracoes/whatsapp/conectar")" "303"
