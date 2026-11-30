@@ -61,6 +61,12 @@ $ok($analise::classificarInsumo($livre)['situacao'] === $analise::SEM_CONTROLE, 
 $ok($analise::classificarInsumo(['ativo' => 0] + $livre)['situacao'] === $analise::INATIVO, 'pausa prevalece sobre controle');
 $ok($analise::analisar([$livre], [], [])['emFalta'] === [], 'sem alerta quantitativo');
 
+$grupo = ['minimo' => 1, 'opcoes' => [['vendavel' => false, 'pausa_insumo' => true]]];
+$comp = \Cardapim\Modules\Catalog\Complementos::class;
+$ok($comp::bloqueioPorPausa([$grupo]), 'complemento obrigatorio bloqueado por pausa');
+$ok(!$comp::bloqueioPorPausa([['minimo' => 0] + $grupo]), 'complemento opcional nao bloqueia produto');
+$ok(!$comp::bloqueioPorPausa([['minimo' => 1, 'opcoes' => [...$grupo['opcoes'], ['vendavel' => true]]]]), 'outra opcao disponivel evita pausa do produto');
+
 if ($falhas > 0) {
     exit(1);
 }
