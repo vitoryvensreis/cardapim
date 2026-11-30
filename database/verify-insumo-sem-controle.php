@@ -39,6 +39,14 @@ try {
             }
         }
     }
+    foreach (['pausa_insumo_versao', 'pausa_insumo_confirmada'] as $nome) {
+        $q->execute(['ifood_itens', $nome]);
+        $flag = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$flag || $flag['COLUMN_TYPE'] !== 'bigint unsigned' || $flag['IS_NULLABLE'] !== 'NO'
+            || (string) $flag['COLUMN_DEFAULT'] !== '0') {
+            throw new RuntimeException("Versao de pausa iFood invalida: $nome.");
+        }
+    }
     echo "Schema de insumos sem controle confirmado.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, 'Insumos sem controle: falha de verificacao: ' . $e->getMessage() . "\n");
