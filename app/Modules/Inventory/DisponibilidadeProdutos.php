@@ -146,10 +146,10 @@ final class DisponibilidadeProdutos
             return [];
         }
         $flags = Esquema::tem($this->db, 'insumo_sem_controle')
-            ? 'i.controla_estoque AS insumo_controla_estoque, pi.controla_estoque AS linha_controla_estoque'
-            : '1 AS insumo_controla_estoque, 1 AS linha_controla_estoque';
+            ? 'i.controla_estoque AS insumo_controla_estoque, pi.controla_estoque AS linha_controla_estoque, i.excluido_em AS insumo_excluido_em'
+            : '1 AS insumo_controla_estoque, 1 AS linha_controla_estoque, NULL AS insumo_excluido_em';
         $query = $this->db->prepare(
-            'SELECT pi.id_produto, pi.quantidade, i.nome, i.estoque_atual, i.ativo AS insumo_ativo, i.excluido_em AS insumo_excluido_em, ' . $flags . '
+            'SELECT pi.id_produto, pi.quantidade, i.nome, i.estoque_atual, i.ativo AS insumo_ativo, ' . $flags . '
              FROM produto_insumos pi
              JOIN insumos i ON i.id = pi.id_insumo AND i.id_restaurante = pi.id_restaurante
              WHERE pi.id_restaurante = ? AND pi.id_produto IN (' . implode(',', array_fill(0, count($idsProdutos), '?')) . ')
