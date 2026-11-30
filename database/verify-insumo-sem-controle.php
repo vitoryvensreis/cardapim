@@ -47,6 +47,12 @@ try {
             throw new RuntimeException("Versao de pausa iFood invalida: $nome.");
         }
     }
+    $q->execute(['ifood_itens', 'pausa_insumo_gerenciada']);
+    $gerenciada = $q->fetch(PDO::FETCH_ASSOC);
+    if (!$gerenciada || $gerenciada['COLUMN_TYPE'] !== 'tinyint(1)' || $gerenciada['IS_NULLABLE'] !== 'NO'
+        || (string) $gerenciada['COLUMN_DEFAULT'] !== '0') {
+        throw new RuntimeException('Flag de disponibilidade iFood invalida.');
+    }
     echo "Schema de insumos sem controle confirmado.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, 'Insumos sem controle: falha de verificacao: ' . $e->getMessage() . "\n");
