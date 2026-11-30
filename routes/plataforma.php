@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Cardapim\Controllers\Plataforma\AvisosLojaController;
 use Cardapim\Controllers\Plataforma\ConfiguracoesController;
 use Cardapim\Controllers\Plataforma\IntegracoesController;
+use Cardapim\Controllers\Plataforma\MetaOtpController;
 use Cardapim\Controllers\Plataforma\FiscalController;
 use Cardapim\Controllers\Plataforma\FiscalCatalogosController;
 use Cardapim\Controllers\Plataforma\PainelController;
@@ -37,6 +38,11 @@ return static function (Router $router): void {
     $router->post('/painel/fiscal/ativar', [FiscalController::class, 'ativar']);
     $router->post('/painel/fiscal/desativar', [FiscalController::class, 'desativar']);
     // Routes API global da plataforma: uma unica chave, apenas adm_master.
+    $router->get('/painel/integracoes/meta', [MetaOtpController::class, 'inicio']);
+    $router->post('/painel/integracoes/meta', [MetaOtpController::class, 'salvar']);
+    $router->post('/painel/integracoes/meta/testar', [MetaOtpController::class, 'testar']);
+    $router->post('/painel/integracoes/meta/ativar', [MetaOtpController::class, 'ativar']);
+    $router->post('/painel/integracoes/meta/desativar', [MetaOtpController::class, 'desativar']);
     $router->get('/painel/integracoes/google-maps', [IntegracoesController::class, 'google']);
     $router->post('/painel/integracoes/google-maps', [IntegracoesController::class, 'googleSalvar']);
     $router->post('/painel/integracoes/google-maps/testar', [IntegracoesController::class, 'googleTestar']);
