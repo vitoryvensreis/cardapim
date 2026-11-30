@@ -170,8 +170,10 @@ final class IfoodCatalogo
     /** @return list<array<string,mixed>> itens com o produto ligado e o que o sistema quer mostrar no iFood */
     public function itens(): array
     {
+        $novo = Esquema::tem($this->db, 'insumo_sem_controle');
         $q = $this->db->prepare('SELECT i.id, i.ifood_item_id, i.nome, i.codigo_externo, i.categoria, i.preco, i.status_ifood, i.id_produto, i.vinculo,
-                i.enviado_status, i.enviado_estoque, i.sincronizado_em, i.ultimo_erro, p.nome AS produto_nome, p.ativo AS produto_ativo
+                i.enviado_status, i.enviado_estoque, i.sincronizado_em, i.ultimo_erro, p.nome AS produto_nome, p.ativo AS produto_ativo'
+                . ($novo ? ', i.pausa_insumo_versao, i.pausa_insumo_confirmada, i.pausa_insumo_gerenciada' : ', 0 AS pausa_insumo_versao, 0 AS pausa_insumo_confirmada, 0 AS pausa_insumo_gerenciada') . '
             FROM ifood_itens i LEFT JOIN produtos p ON p.id = i.id_produto AND p.id_restaurante = i.id_restaurante
             WHERE i.id_restaurante = ? ORDER BY i.categoria, i.nome, i.id');
         $q->execute([$this->idRestaurante]);
@@ -181,6 +183,10 @@ final class IfoodCatalogo
         foreach ($itens as &$i) {
             $d = $i['id_produto'] !== null ? ($disp[(int) $i['id_produto']] ?? null) : null;
             $i['desejado'] = $d === null ? null : (self::vende($d) ? 'AVAILABLE' : 'UNAVAILABLE');
+            $i['pausa_pendente'] = $d !== null && (
+                (string) $i['pausa_insumo_versao'] !== (string) $i['pausa_insumo_confirmada']
+                || ((!empty($d['pausa_insumo']) || (int) $i['pausa_insumo_gerenciada'] === 1) && $i['desejado'] !== $i['enviado_status'])
+            );
             $i['porcoes'] = $d['porcoes'] ?? null;
             $i['restante'] = $d['restante'] ?? null;
             $i['unidade'] = $d['unidade'] ?? 'un';
@@ -219,6 +225,26 @@ final class IfoodCatalogo
      * @return array{enviados:int, erros:int, ultimo_erro:?string}
      */
     public function sincronizar(IfoodConta $conta, bool $forcar = false, bool $somenteArquivados = false): array
+    {
+        // O cron e o envio manual usam a mesma trava por restaurante. Nao manter
+        // transacao MySQL aberta durante chamadas HTTP.
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+            return $this->sincronizarItens($conta, $forcar, $somenteArquivados);
+        }
+        $chave = 'cardapim-ifood-catalogo-' . $this->idRestaurante;
+        $q = $this->db->prepare('SELECT GET_LOCK(?, 0)');
+        $q->execute([$chave]);
+        if ((int) $q->fetchColumn() !== 1) {
+            return ['enviados' => 0, 'erros' => 1, 'ultimo_erro' => 'Já existe uma atualização do cardápio em andamento.'];
+        }
+        try {
+            return $this->sincronizarItens($conta, $forcar, $somenteArquivados);
+        } finally {
+            $this->db->prepare('SELECT RELEASE_LOCK(?)')->execute([$chave]);
+        }
+    }
+
+    private function sincronizarItens(IfoodConta $conta, bool $forcar, bool $somenteArquivados): array
     {
         $loja = $conta->loja();
         if ($loja === null) {
