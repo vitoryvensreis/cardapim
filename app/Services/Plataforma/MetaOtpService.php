@@ -9,6 +9,7 @@ use Cardapim\Modules\Integracoes\IntegracaoErro;
 use Cardapim\Modules\Integracoes\MetaOtpApi;
 use Cardapim\Repositories\Plataforma\MetaOtpRepository;
 use Cardapim\Services\Auditoria;
+use Cardapim\Services\Cliente\MetaOtpRastreado;
 use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Services\Gerencia\Resultado;
 use Cardapim\Shared\Seguranca\Cripto;
@@ -19,7 +20,7 @@ final class MetaOtpService
 {
     private readonly MetaOtpRepository $repo;
 
-    public function __construct(PDO $db, private readonly UsuarioLogado $usuario)
+    public function __construct(private readonly PDO $db, private readonly UsuarioLogado $usuario)
     {
         $this->repo = new MetaOtpRepository($db);
     }
@@ -68,8 +69,8 @@ final class MetaOtpService
             return Resultado::falha('Limite de testes atingido. Aguarde uma hora.');
         }
         try {
-            (new MetaOtpApi($dados['phone_id'], $dados['token'], $dados['modelo']))
-                ->enviarCodigo($numero, sprintf('%06d', random_int(0, 999999)));
+            MetaOtpRastreado::enviar($this->db, new MetaOtpApi($dados['phone_id'], $dados['token'], $dados['modelo']),
+                $dados['phone_id'], $numero, sprintf('%06d', random_int(0, 999999)), 'teste');
         } catch (IntegracaoErro $erro) {
             return Resultado::falha($erro->getMessage());
         }
