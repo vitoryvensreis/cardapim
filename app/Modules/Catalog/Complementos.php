@@ -54,8 +54,8 @@ final class Complementos
         $estoque = [];
         if ($idsInsumos !== []) {
             $ids = array_keys($idsInsumos);
-            $flag = Esquema::tem($db, 'insumo_sem_controle') ? 'controla_estoque' : '1';
-            $q = $db->prepare('SELECT id, estoque_atual, ativo, excluido_em, ' . $flag . ' AS controla_estoque FROM insumos WHERE id_restaurante = ? AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+            $flag = Esquema::tem($db, 'insumo_sem_controle') ? 'controla_estoque, excluido_em' : '1 AS controla_estoque, NULL AS excluido_em';
+            $q = $db->prepare('SELECT id, estoque_atual, ativo, ' . $flag . ' FROM insumos WHERE id_restaurante = ? AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
             $q->execute([$idRestaurante, ...$ids]);
             foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $i) {
                 $estoque[(int) $i['id']] = $i;
