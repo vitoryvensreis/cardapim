@@ -60,19 +60,28 @@ final class CodigoVerificacao
         if ($porNumero->excedido('cliente-codigo|' . $telefone) || $porIp->excedido('cliente-codigo-ip|' . $ip)) {
             return ['ok' => false, 'status' => 429, 'mensagem' => 'Muitos códigos pedidos em pouco tempo. Tente de novo em uma hora.'];
         }
-        $canais = array_values(array_filter([$this->whatsapp, $this->sms], static fn (?CanalCodigo $c): bool => $c !== null && $c->disponivel()));
+        // Falha confirmada pela Meta: no próximo pedido da mesma sessão, prioriza SMS.
+        // Novo código, mesmos limites. Nenhum OTP é recuperado do banco.
+        $preferirSms = $this->whatsapp instanceof MetaOtpPlataforma && is_array($atual)
+            && ($atual['tel'] ?? null) === $telefone && (int) ($atual['expira'] ?? 0) >= time()
+            && is_string($atual['meta_envio'] ?? null) && $this->whatsapp->falhou($atual['meta_envio']);
+        $ordem = $preferirSms ? [$this->sms, $this->whatsapp] : [$this->whatsapp, $this->sms];
+        $canais = array_values(array_filter($ordem, static fn (?CanalCodigo $c): bool => $c !== null && $c->disponivel()));
         if ($canais === []) {
             return ['ok' => false, 'status' => 503, 'mensagem' => 'O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.'];
         }
-        $porNumero->permitir('cliente-codigo|' . $telefone);
-        $porIp->permitir('cliente-codigo-ip|' . $ip);
+        if (!$porNumero->permitir('cliente-codigo|' . $telefone) || !$porIp->permitir('cliente-codigo-ip|' . $ip)) {
+            return ['ok' => false, 'status' => 429, 'mensagem' => 'Muitos códigos pedidos em pouco tempo. Tente de novo em uma hora.'];
+        }
 
         $codigo = $this->gerador !== null ? (string) ($this->gerador)() : sprintf('%06d', random_int(0, 999999));
         $canal = null;
+        $metaEnvio = null;
         foreach ($canais as $c) {
             try {
                 $c->enviarCodigo($telefone, $codigo);
                 $canal = $c->canal();
+                $metaEnvio = $c instanceof MetaOtpPlataforma ? $c->ultimoEnvio() : null;
                 break;
             } catch (IntegracaoErro $erro) {
                 error_log('[Deliveryzim] Codigo do cliente: falha no canal ' . $c->canal() . ' (' . get_class($erro) . '), tentando o proximo.');
@@ -88,6 +97,7 @@ final class CodigoVerificacao
             'tentativas' => 0,
             'enviado_em' => time(),
             'canal' => $canal,
+            'meta_envio' => $metaEnvio,
         ]);
         return ['ok' => true, 'espera' => self::ESPERA_REENVIO, 'telefone' => Documento::formatarTelefone($telefone), 'canal' => $canal,
             'mensagem' => $canal === 'sms' ? 'Enviamos um código por SMS para o seu celular.' : 'Enviamos um código para o seu WhatsApp.'];
