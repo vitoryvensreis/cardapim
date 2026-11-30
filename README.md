@@ -13,7 +13,7 @@ Produção: https://deliveryzim.com.br · Código interno: `Cardapim` (namespace
 - Para insumos sem controle, o saldo não limita porções nem entra nos alertas quantitativos. Ao desativar o controle, confirmar o zeramento de saldo/mínimo; ao voltar a controlar, informar o saldo atual.
 - A pausa e a retomada registram a intenção de sincronização dos itens vinculados ao iFood na mesma transação. A rotina existente envia a disponibilidade vigente, inclusive com a sincronização quantitativa desligada. Se a API falhar, tenta na próxima execução. Não há garantia de prazo externo.
 - Pedidos antigos e a devolução do consumo registrado mantêm as regras anteriores.
-- Banco: migration `20261209100000_insumo_sem_controle.php`, verificação `database/verify-insumo-sem-controle.php --verify`, script de backup `deploy/scripts/apply-insumo-sem-controle.sh`. O código tolera o schema antigo. A nova configuração de fichas e a rota de pausa exigem `INSUMO_SEM_CONTROLE_ATIVO=1` no ambiente, além da migration.
+- Banco: migration `20261209100000_insumo_sem_controle.php`, verificação `database/verify-insumo-sem-controle.php --verify`, script de backup `deploy/scripts/apply-insumo-sem-controle.sh`. O código tolera o schema antigo. A funcionalidade é liberada automaticamente após a migration verificada. `INSUMO_SEM_CONTROLE_ATIVO=0` permite suspender novas configurações e a rota de pausa; não apaga dados existentes nem desfaz baixas. O valor padrão é `1`.
 - Testes: `tests/unit/estoque.php`, `tests/integration/cardapio-estoque.php`, `tests/integration/estoque-produto.php`, `tests/http/ifood.sh` (servidor falso).
 
 ## Google Routes API — cálculo opcional de entrega
