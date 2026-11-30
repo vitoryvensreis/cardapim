@@ -67,9 +67,9 @@ final class MetaWebhookController
                         continue;
                     }
                     foreach ($lojas->contasPorWaba($waba) as $loja) {
-                        foreach (MetaWebhook::extrair(['object'=>$dados['object'] ?? '', 'entry'=>[$entry]], $waba, $loja['phone_id']) as $evento) {
+                        foreach (MetaWebhook::extrair(['object'=>$dados['object'] ?? '', 'entry'=>[$entry]], $waba, $loja['phone_id'], 'deliveryzim-loja:') as $evento) {
                             // O hash da mensagem é vinculado apenas a uma loja e número conhecidos.
-                            $lojas->status((int)$loja['id_restaurante'],$loja['phone_id'],null,$evento['message_id'],$evento['situacao']);
+                            $lojas->status((int)$loja['id_restaurante'],$loja['phone_id'],$evento['id'],$evento['message_id'],$evento['situacao']);
                         }
                     }
                 }
