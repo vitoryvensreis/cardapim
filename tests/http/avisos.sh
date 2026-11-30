@@ -84,6 +84,11 @@ contem "configuracao de saudacao na tela" "$tmp/wpp.html" "Mensagem de boas-vind
 sempre_antes="$(php -r 'require "bootstrap/app.php"; echo \Cardapim\Core\Database::connect()->query("SELECT sempre_aberto FROM restaurantes WHERE slug = '\''restaurante-modelo-cardapim'\''")->fetchColumn();')"
 esperar "horario de teste sempre aberto" "$(enviar "$gj" "$g/perfil/horarios" "$g/perfil" modo=sempre | cut -d' ' -f1)" "303"
 esperar "gerente ativa a saudacao" "$(enviar "$gj" "$g/integracoes/whatsapp/saudacao" "$g/integracoes/whatsapp" saudacao_ativo=1 'saudacao_mensagem=Bem-vindo ao {{restaurante}}! Cardápio {{cardapio}}' | cut -d' ' -f1)" "303"
+# Ambos os WhatsApps conectados, loja aberta: o vigia nao pode produzir mensagens de teste.
+antes_vigia="$(curl -fsS "$fake/_teste/wpp-mensagens")"
+WAHA_URL="$fake/waha" WAHA_API_KEY=chave-waha-ci APP_URL=https://cardapim.test php bin/whatsapp-vigia.php
+depois_vigia="$(curl -fsS "$fake/_teste/wpp-mensagens")"
+esperar "vigia nao envia mensagens periodicas com loja aberta" "$depois_vigia" "$antes_vigia"
 t_evento="$(date +%s)"
 # Webhook do WAHA: protegido pelo segredo da URL + assinatura HMAC-SHA512 com o token da loja (gravado na sessao).
 wpp_callback="$base/webhooks/waha/$WAHA_WEBHOOK_TOKEN"
