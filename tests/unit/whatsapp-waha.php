@@ -158,7 +158,7 @@ try {
 try {
     (new WahaApi($falso(new RespostaHttp(200, '{"numberExists":true,"chatId":"558588811631@c.us"}'), new RespostaHttp(500, ''))))->enviarTexto('x_sessao', $token, '5585988811631', 'Oi');
 } catch (IntegracaoErro $e) {
-    $ok(!$e->destinoInvalido(), 'falha do servidor: erro passageiro (tenta de novo)');
+    $ok(!$e->destinoInvalido() && $e->envioIncerto(), 'falha depois da chamada de envio: resultado incerto, nao repetir');
 }
 $h = $falso(new RespostaHttp(500, ''), new RespostaHttp(201, '{}'));
 (new WahaApi($h))->enviarTexto('x_sessao', $token, '5585988811631', 'Oi');
@@ -167,6 +167,16 @@ $h = $falso(new RespostaHttp(201, '{}'));
 (new WahaApi($h))->enviarTexto('x_sessao', $token, '123456789012345@lid', 'Oi');
 $ok(count($h->pedidos) === 1 && $h->pedidos[0]['corpo']['chatId'] === '123456789012345@lid', 'contato com LID: envia direto, sem consultar');
 $ok($erro(fn () => (new WahaApi($falso(new RespostaHttp(200, '{"numberExists":true,"chatId":"558588811631@c.us"}'), new RespostaHttp(500, ''))))->enviarTexto('x_sessao', $token, '5585988811631', 'Oi')) !== null, 'falha no envio vira erro');
+
+/* ---------- Fila e agrupamento ---------- */
+$ok(\Cardapim\Services\WhatsApp\FilaWhatsApp::slot(9) === 1, 'loja sempre pertence ao mesmo worker');
+$ok(\Cardapim\Services\WhatsApp\FilaWhatsApp::prazoSaudacao(100, 100) === 102, 'janela curta de agrupamento');
+$ok(\Cardapim\Services\WhatsApp\FilaWhatsApp::prazoSaudacao(104, 100) === 105, 'agrupamento nunca ultrapassa limite');
+$h = $falso(new RespostaHttp(200, '{"numberExists":true,"chatId":"558588811631@c.us"}'), new RespostaHttp(201, '{}'), new RespostaHttp(201, '{}'));
+$w = new WahaApi($h);
+$w->enviarTexto('x_sessao', $token, '5585988811631', 'Oi');
+$w->enviarTexto('x_sessao', $token, '5585988811631', 'Pedido recebido');
+$ok(count($h->pedidos) === 3, 'cache de conversa evita consulta repetida na mesma sessao');
 
 /* ---------- Webhook da sessao ---------- */
 $url = 'https://deliveryzim.com.br/webhooks/waha/' . str_repeat('b', 40);

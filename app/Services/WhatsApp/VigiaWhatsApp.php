@@ -110,9 +110,13 @@ final class VigiaWhatsApp
             $total['recuperados'] += $r['recuperou'] ? 1 : 0;
         }
         \Cardapim\Services\Pedidos\SaudacaoWhatsApp::expirar($this->db);
-        foreach (\Cardapim\Services\Pedidos\SaudacaoWhatsApp::lojasComFila($this->db) as $loja) {
+        foreach (FilaWhatsApp::lojas($this->db) as $loja) {
+            if (FilaWhatsApp::vivo($loja)) {
+                continue;
+            }
             try {
                 $total['boas_vindas'] += \Cardapim\Services\Pedidos\SaudacaoWhatsApp::enviarPendentes($this->db, $loja);
+                \Cardapim\Services\Pedidos\AvisosWhatsApp::enviarPendentes($this->db, $loja);
             } catch (Throwable $e) {
                 error_log('[Cardapim] Vigia WhatsApp, boas-vindas (' . $loja . '): ' . get_class($e));
             }

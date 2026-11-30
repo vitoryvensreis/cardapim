@@ -89,6 +89,10 @@ antes_vigia="$(curl -fsS "$fake/_teste/wpp-mensagens")"
 WAHA_URL="$fake/waha" WAHA_API_KEY=chave-waha-ci APP_URL=https://cardapim.test php bin/whatsapp-vigia.php
 depois_vigia="$(curl -fsS "$fake/_teste/wpp-mensagens")"
 esperar "vigia nao envia mensagens periodicas com loja aberta" "$depois_vigia" "$antes_vigia"
+for slot in 0 1 2 3; do
+    WAHA_URL="$fake/waha" WAHA_API_KEY=chave-waha-ci APP_URL=https://cardapim.test php bin/whatsapp-fila.php "$slot" --once
+done
+esperar "workers nao geram mensagens artificiais" "$(curl -fsS "$fake/_teste/wpp-mensagens")" "$antes_vigia"
 t_evento="$(date +%s)"
 # Webhook do WAHA: protegido pelo segredo da URL + assinatura HMAC-SHA512 com o token da loja (gravado na sessao).
 wpp_callback="$base/webhooks/waha/$WAHA_WEBHOOK_TOKEN"
@@ -141,6 +145,20 @@ contem "tela avisa webhook errado" "$tmp/wpp.html" 'não está avisando o sistem
 esperar "corrigir recebimento" "$(enviar "$gj" "$g/integracoes/whatsapp/saudacao/webhook" "$g/integracoes/whatsapp" | cut -d' ' -f1)" "303"
 curl -s -b "$gj" "$g/integracoes/whatsapp" -o "$tmp/wpp.html"
 contem "webhook corrigido" "$tmp/wpp.html" 'Webhook configurado'
+# Simula a presença do worker: webhook persiste sem enviar; o CLI retoma a fila.
+id_loja="$(php -r 'require "bootstrap/app.php"; $q=\Cardapim\Core\Database::connect()->prepare("SELECT id FROM restaurantes WHERE slug=?"); $q->execute([$argv[1]]); echo $q->fetchColumn();' "$slug")"
+slot=$((id_loja % 4))
+heartbeat="storage/cache/whatsapp-fila-$slot.heartbeat"
+mkdir -p storage/cache
+touch "$heartbeat"
+esperar "webhook com worker ativo aceita mensagem" "$(postar "$(waha 5585999990003@c.us)")" "200"
+esperar "webhook nao dispara diretamente com worker ativo" "$(quantas 'Bem-vindo ao.* Cardápio')" "2"
+rm -f "$heartbeat"
+sleep 3
+WAHA_URL="$fake/waha" WAHA_API_KEY=chave-waha-ci APP_URL=https://cardapim.test php bin/whatsapp-fila.php "$slot" --once
+esperar "worker entrega saudacao agendada" "$(quantas 'Bem-vindo ao.* Cardápio')" "3"
+WAHA_URL="$fake/waha" WAHA_API_KEY=chave-waha-ci APP_URL=https://cardapim.test php bin/whatsapp-fila.php "$slot" --once
+esperar "worker nao repete saudacao" "$(quantas 'Bem-vindo ao.* Cardápio')" "3"
 enviar "$gj" "$g/integracoes/whatsapp/saudacao" "$g/integracoes/whatsapp" 'saudacao_mensagem=Mensagem de teste' >/dev/null
 # Restaurar somente modo 24h; os turnos originais foram preservados.
 php -r 'require "bootstrap/app.php"; \Cardapim\Core\Database::connect()->prepare("UPDATE restaurantes SET sempre_aberto=? WHERE slug=?")->execute([(int)$argv[1],$argv[2]]);' "$sempre_antes" "$slug"
@@ -164,9 +182,15 @@ pedir() { post "$cj" "$ccsrf" "/api/v1/restaurantes/$slug/pedidos" "{\"chave\":\
 para="$loja|55$tel|"
 
 echo "Avisos ao longo do pedido"
+touch "$heartbeat"
 esperar "cliente faz o pedido" "$(pedir)" "201"
 pedido="$(json "$tmp/r.json" pedido.id)"; numero="$(json "$tmp/r.json" pedido.numero)"
-sleep 1
+esperar "pedido persistido sem disparo no PHP HTTP" "$(quantas "Recebemos seu pedido \*#$numero\*")" "0"
+rm -f "$heartbeat"
+WAHA_URL="$fake/waha" WAHA_API_KEY=chave-waha-ci APP_URL=https://cardapim.test php bin/whatsapp-fila.php "$slot" --once
+esperar "worker envia aviso do pedido" "$(quantas "Recebemos seu pedido \*#$numero\*")" "1"
+WAHA_URL="$fake/waha" WAHA_API_KEY=chave-waha-ci APP_URL=https://cardapim.test php bin/whatsapp-fila.php "$slot" --once
+esperar "worker nao repete aviso do pedido" "$(quantas "Recebemos seu pedido \*#$numero\*")" "1"
 mensagens
 contem "aviso de pedido recebido sai do WhatsApp do restaurante" "$tmp/msgs.txt" "${para}*"
 contem "recebido cumprimenta e confirma o numero" "$tmp/msgs.txt" "Olá, Joana! Recebemos seu pedido \*#$numero\*"

@@ -265,6 +265,18 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                 <div class="bloco-cabecalho">
                     <h2 id="titulo-monitoramento-whatsapp"><?= Icon::svg('shield-check') ?>Monitoramento de conexão</h2>
                     <p>O vigia confere as sessões sem enviar mensagens de teste automáticas. Cada loja pode consultar a configuração do webhook e a atividade real na tela de boas-vindas.</p>
+                    <?php if (isset($filaWhatsApp)): ?>
+                        <?php if (!empty($filaWhatsApp['indisponivel'])): ?>
+                            <p>Não foi possível consultar as filas agora.</p>
+                        <?php else: ?>
+                            <p><strong><?= (int) $filaWhatsApp['workers'] ?> de 4 workers ativos</strong> — <?= $filaWhatsApp['workers'] === 4 ? 'Processamento dedicado' : 'Contingência disponível' ?></p>
+                            <dl>
+                                <dt>Avisos de pedidos pendentes</dt><dd><?= (int) $filaWhatsApp['pedidos'] ?></dd>
+                                <dt>Saudações pendentes</dt><dd><?= (int) $filaWhatsApp['saudacoes'] ?></dd>
+                                <dt>Falhas em mensagens criadas nas últimas 24 horas</dt><dd><?= (int) $filaWhatsApp['falhas'] ?></dd>
+                            </dl>
+                        <?php endif; ?>
+                    <?php endif; ?>
                 </div>
             </section>
         <?php endif; ?>

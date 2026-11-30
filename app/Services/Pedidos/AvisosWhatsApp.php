@@ -11,6 +11,7 @@ use Cardapim\Modules\Integracoes\WhatsAppProvedores;
 use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Services\Gerencia\Integracoes\BaseIntegracao;
 use Cardapim\Shared\Numero;
+use Cardapim\Services\WhatsApp\FilaWhatsApp;
 use PDO;
 use PDOException;
 use Throwable;
@@ -37,6 +38,7 @@ final class AvisosWhatsApp
     private const ORDEM = ['aguardando_pagamento' => 0, 'recebido' => 1, 'em_preparo' => 2, 'pronto' => 3, 'saiu_entrega' => 4, 'concluido' => 5, 'cancelado' => 5];
     private const ESPERA_MINUTOS = [1, 3, 10, 30];
     private const MAX_TENTATIVAS = 5;
+    private const RESERVA_ENVIO = 'Envio em andamento; resultado ainda não confirmado.';
 
     /** @var array<int,true> restaurantes com envio marcado para o fim desta requisicao */
     private static array $agendados = [];
@@ -164,7 +166,7 @@ final class AvisosWhatsApp
     /** Envia a fila do restaurante no fim da requisicao, depois de entregar a resposta (nao atrasa a tela). */
     public static function agendarEnvio(int $idRestaurante): void
     {
-        if (isset(self::$agendados[$idRestaurante])) {
+        if (FilaWhatsApp::vivo($idRestaurante) || isset(self::$agendados[$idRestaurante])) {
             return;
         }
         $primeiro = self::$agendados === [];
@@ -193,8 +195,16 @@ final class AvisosWhatsApp
     /** Envia os avisos vencidos do restaurante. @return int quantos foram enviados */
     public static function enviarPendentes(PDO $db, int $idRestaurante, int $limite = 5, ?ProvedorWhatsApp $api = null): int
     {
+        if ($api === null && PHP_SAPI !== 'cli' && FilaWhatsApp::vivo($idRestaurante)) {
+            return 0;
+        }
+        return FilaWhatsApp::exclusivo($db, $idRestaurante, static fn (): int => self::enviarLote($db, $idRestaurante, $limite, $api));
+    }
+
+    private static function enviarLote(PDO $db, int $idRestaurante, int $limite, ?ProvedorWhatsApp $api): int
+    {
         $agora = date('Y-m-d H:i:s');
-        $q = $db->prepare("SELECT a.id, a.evento, a.mensagem, a.tentativas, p.cliente_whatsapp, p.status AS pedido_status
+        $q = $db->prepare("SELECT a.id, a.evento, a.mensagem, a.tentativas, a.ultimo_erro, p.cliente_whatsapp, p.status AS pedido_status
             FROM pedido_avisos a JOIN pedidos p ON p.id = a.id_pedido AND p.id_restaurante = a.id_restaurante
             WHERE a.id_restaurante = ? AND a.status = 'pendente' AND a.proxima_tentativa_em <= ? ORDER BY a.id LIMIT " . max(1, min(20, $limite)));
         $q->execute([$idRestaurante, $agora]);
@@ -211,11 +221,15 @@ final class AvisosWhatsApp
             && !WhatsAppProvedores::legado($integracao['dados']);
         $enviados = 0;
         foreach ($fila as $a) {
+            if (($a['ultimo_erro'] ?? null) === self::RESERVA_ENVIO) {
+                self::fechar($db, (int) $a['id'], 'falhou', 'Envio interrompido; resultado incerto. Não repetido automaticamente.');
+                continue;
+            }
             $tentativa = (int) $a['tentativas'] + 1;
             $espera = self::ESPERA_MINUTOS[min($tentativa - 1, count(self::ESPERA_MINUTOS) - 1)];
             // Reserva o aviso (duas telas ao mesmo tempo nao mandam duas vezes).
-            $reserva = $db->prepare("UPDATE pedido_avisos SET tentativas = ?, proxima_tentativa_em = ? WHERE id = ? AND status = 'pendente' AND tentativas = ?");
-            $reserva->execute([$tentativa, date('Y-m-d H:i:s', time() + $espera * 60), (int) $a['id'], (int) $a['tentativas']]);
+            $reserva = $db->prepare("UPDATE pedido_avisos SET tentativas = ?, proxima_tentativa_em = ? WHERE id = ? AND status = 'pendente' AND tentativas = ? AND proxima_tentativa_em <= ?");
+            $reserva->execute([$tentativa, date('Y-m-d H:i:s', time() + $espera * 60), (int) $a['id'], (int) $a['tentativas'], date('Y-m-d H:i:s')]);
             if ($reserva->rowCount() !== 1) {
                 continue;
             }
@@ -231,18 +245,20 @@ final class AvisosWhatsApp
                 self::falhou($db, (int) $a['id'], $tentativa, 'O WhatsApp do restaurante está desconectado.');
                 continue;
             }
+            // Persiste a intenção antes da chamada externa. Uma queda não deve causar reenvio cego.
+            $db->prepare("UPDATE pedido_avisos SET ultimo_erro = ? WHERE id = ?")->execute([self::RESERVA_ENVIO, (int) $a['id']]);
             try {
                 $api->enviarTexto($sessao, $token, '55' . $a['cliente_whatsapp'], (string) $a['mensagem']);
                 $db->prepare("UPDATE pedido_avisos SET status = 'enviado', enviado_em = ?, ultimo_erro = NULL WHERE id = ?")->execute([date('Y-m-d H:i:s'), (int) $a['id']]);
                 $enviados++;
             } catch (IntegracaoErro $erro) {
-                if ($erro->destinoInvalido()) {
+                if ($erro->destinoInvalido() || $erro->envioIncerto()) {
                     self::fechar($db, (int) $a['id'], 'falhou', $erro->getMessage());
                 } else {
                     self::falhou($db, (int) $a['id'], $tentativa, $erro->getMessage());
                 }
             } catch (Throwable $erro) {
-                self::falhou($db, (int) $a['id'], $tentativa, 'Falha inesperada ao enviar.');
+                self::fechar($db, (int) $a['id'], 'falhou', 'Falha inesperada; resultado do envio incerto. Não repetido automaticamente.');
                 error_log('[Cardapim] Aviso de WhatsApp: ' . get_class($erro));
             }
         }
