@@ -63,10 +63,12 @@ final class DisponibilidadeProdutos
             $faltando = [];
             $motivo = null;
             $temControle = false;
+            $pausaInsumo = false;
             if ((int) $p['controla_estoque'] === 1) {
                 foreach ($fichas[$id] ?? [] as $item) {
                     $temControle = $temControle || ControleInsumo::contabiliza($item);
                     if ((int) $item['insumo_ativo'] !== 1) {
+                        $pausaInsumo = true;
                         $motivo ??= self::MOTIVO_INSUMO_INATIVO;
                         $faltando[] = (string) $item['nome'];
                         $restante = 0;
@@ -106,9 +108,12 @@ final class DisponibilidadeProdutos
                 'restante' => $restante,
                 'unidade' => $unidade,
                 'faltando' => $faltando,
+                'pausa_insumo' => $pausaInsumo,
             ];
         }
+        $pausasFicha = array_map(static fn (array $d): bool => $d['pausa_insumo'], $resultado);
         foreach (\Cardapim\Modules\Catalog\Complementos::carregar($this->db, $idRestaurante, array_keys($resultado)) as $idProduto => $grupos) {
+            $resultado[$idProduto]['pausa_insumo'] = $resultado[$idProduto]['pausa_insumo'] || \Cardapim\Modules\Catalog\Complementos::bloqueioPorPausa($grupos);
             if (($resultado[$idProduto]['disponivel'] ?? false) && \Cardapim\Modules\Catalog\Complementos::bloqueia($grupos)) {
                 $resultado[$idProduto]['disponivel'] = false;
                 $resultado[$idProduto]['motivo'] = self::MOTIVO_SEM_COMPLEMENTO;
@@ -118,6 +123,8 @@ final class DisponibilidadeProdutos
         }
         // Combo: indisponivel se faltar item obrigatorio ou opcoes suficientes num grupo obrigatorio.
         foreach (\Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, array_keys($resultado)) as $idProduto => $combo) {
+            // Para combos, vale o limite de escolhas do combo, nao o grupo original.
+            $resultado[$idProduto]['pausa_insumo'] = !empty($pausasFicha[$idProduto]) || !empty($combo['pausa_insumo']);
             if (($resultado[$idProduto]['motivo'] ?? null) === self::MOTIVO_SEM_COMPLEMENTO && $combo['disponivel']) {
                 $resultado[$idProduto]['disponivel'] = true; // o grupo e opcional dentro do combo
                 $resultado[$idProduto]['motivo'] = null;
