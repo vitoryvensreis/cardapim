@@ -214,6 +214,12 @@ return static function (Router $router): void {
     $router->post($g . '/integracoes/asaas/webhook', [IntegracoesController::class, 'asaasWebhook']);
     $router->post($g . '/integracoes/asaas/testar', [IntegracoesController::class, 'asaasTestar']);
     $router->post($g . '/integracoes/asaas/desconectar', [IntegracoesController::class, 'asaasDesconectar']);
+    $router->get($g . '/integracoes/meta', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'inicio']);
+    $router->post($g . '/integracoes/meta/conectar', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'conectar']);
+    $router->post($g . '/integracoes/meta/registrar', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'registrar']);
+    $router->post($g . '/integracoes/meta/inscrever', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'inscrever']);
+    $router->post($g . '/integracoes/meta/testar', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'testar']);
+    $router->post($g . '/integracoes/meta/desconectar', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'desconectar']);
     $router->get($g . '/integracoes/whatsapp', [IntegracoesController::class, 'whatsapp']);
     $router->post($g . '/integracoes/whatsapp/conectar', [IntegracoesController::class, 'whatsappConectar']);
     $router->get($g . '/integracoes/whatsapp/estado', [IntegracoesController::class, 'whatsappEstado']);

@@ -122,6 +122,7 @@ jobs:
           php tests/unit/sms.php
           php tests/unit/meta-otp.php
           php tests/unit/meta-webhook.php
+          php tests/unit/meta-restaurante.php
           php tests/unit/impressao.php
           php tests/unit/combos.php
           php tests/unit/agrupador-itens-comanda.php
@@ -160,6 +161,7 @@ jobs:
           bash -n deploy/scripts/apply-meio-a-meio.sh
           bash -n deploy/scripts/apply-calculo-distancia.sh
           bash -n deploy/scripts/apply-meta-otp-status.sh
+          bash -n deploy/scripts/apply-meta-restaurantes.sh
           bash -n deploy/scripts/apply-insumo-sem-controle.sh
           bash -n deploy/scripts/install-fiscal-fila-cron.sh
           php -l bin/fiscal-fila.php
@@ -238,6 +240,8 @@ jobs:
           php database/verify-calculo-distancia.php --verify
           php database/verify-meta-otp-status.php --verify
           php tests/integration/meta-otp-status.php
+          php database/verify-meta-restaurantes.php --verify
+          php tests/integration/meta-restaurantes.php
           php database/verify-insumo-sem-controle.php --verify
           php database/seed-demo-planos.php --apply
           php database/seed-demo-planos.php --apply
@@ -864,6 +868,19 @@ jobs:
           set -euo pipefail
           ssh -i "$HOME/.ssh/cardapim_deploy" -p "$DEPLOY_SSH_PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
             "$DEPLOY_USER@$DEPLOY_HOST" "bash '$DEPLOY_ROOT/current/deploy/scripts/apply-meta-otp-status.sh'"
+
+      - name: Aplicar integração Meta restaurantes com backup
+        if: ${{ contains(github.event.head_commit.message, '[cardapim-meta-restaurantes]') }}
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.CARDAPIM_VPS_HOST }}
+          DEPLOY_USER: ${{ secrets.CARDAPIM_VPS_USER }}
+          DEPLOY_ROOT: ${{ vars.CARDAPIM_DEPLOY_ROOT }}
+          DEPLOY_SSH_PORT: ${{ vars.CARDAPIM_VPS_SSH_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/cardapim_deploy" -p "$DEPLOY_SSH_PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" "bash '$DEPLOY_ROOT/current/deploy/scripts/apply-meta-restaurantes.sh'"
 
       - name: Aplicar controle de insumos com backup
         if: ${{ contains(github.event.head_commit.message, '[cardapim-insumo-sem-controle]') }}

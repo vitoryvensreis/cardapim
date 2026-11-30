@@ -40,6 +40,7 @@ return static function (Router $router): void {
     // Routes API global da plataforma: uma unica chave, apenas adm_master.
     $router->get('/painel/integracoes/meta', [MetaOtpController::class, 'inicio']);
     $router->post('/painel/integracoes/meta', [MetaOtpController::class, 'salvar']);
+    $router->post('/painel/integracoes/meta/piloto', [MetaOtpController::class, 'pilotoSalvar']);
     $router->post('/painel/integracoes/meta/webhook', [MetaOtpController::class, 'webhookSalvar']);
     $router->post('/painel/integracoes/meta/webhook/renovar', [MetaOtpController::class, 'webhookRenovar']);
     $router->post('/painel/integracoes/meta/testar', [MetaOtpController::class, 'testar']);

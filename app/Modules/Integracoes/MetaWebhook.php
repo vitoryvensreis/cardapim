@@ -31,7 +31,7 @@ final class MetaWebhook
     }
 
     /** @return list<array{id:?string, message_id:string, situacao:int}> */
-    public static function extrair(array $dados, string $wabaId, string $phoneId): array
+    public static function extrair(array $dados, string $wabaId, string $phoneId, string $prefixo = self::PREFIXO): array
     {
         if ($wabaId === '' || $phoneId === '' || ($dados['object'] ?? null) !== 'whatsapp_business_account') {
             return [];
@@ -56,7 +56,7 @@ final class MetaWebhook
                     }
                     $opaque = $status['biz_opaque_callback_data'] ?? null;
                     $id = null;
-                    if (is_string($opaque) && preg_match('/\Adeliveryzim-otp:([a-f0-9]{32})\z/', $opaque, $m) === 1) {
+                    if (is_string($opaque) && preg_match('/\A' . preg_quote($prefixo, '/') . '([a-f0-9]{32})\z/', $opaque, $m) === 1) {
                         $id = $m[1];
                     }
                     $eventos[] = ['id' => $id, 'message_id' => $messageId, 'situacao' => self::STATUS[$situacao]];
