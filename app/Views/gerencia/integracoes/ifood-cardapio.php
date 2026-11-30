@@ -104,6 +104,9 @@ $statusIfood = static fn (?string $s): array => match ($s) {
                                     <small class="texto-suave">
                                         <?= $item['vinculo'] === 'automatico' ? 'Ligado sozinho. ' : '' ?>
                                         <?php if ($item['desejado'] === 'AVAILABLE'): ?><?= $item['porcoes'] !== null ? 'Tem estoque para ' . \Cardapim\Modules\Inventory\QuantidadeVenda::quanto((int) ($item['restante'] ?? (int) $item['porcoes'] * 1000), (string) ($item['unidade'] ?? 'un')) . (($item['unidade'] ?? 'un') === 'un' ? ' un.' : '.') : 'Tem estoque.' ?><?php else: ?>Sem estoque ou pausado aqui.<?php endif; ?>
+                                        <?php if (!empty($item['pausa_pendente'])): ?>
+                                            <span class="texto-alerta">Atualização de disponibilidade pendente no iFood.</span>
+                                        <?php endif; ?>
                                         <?= $item['sincronizado_em'] ? 'Enviado às ' . $e(date('H:i', (int) strtotime((string) $item['sincronizado_em']))) . '.' : ($sincronizar ? 'Será enviado em até 1 minuto.' : '') ?>
                                     </small>
                                 <?php endif; ?>
