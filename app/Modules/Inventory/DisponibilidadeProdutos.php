@@ -68,7 +68,7 @@ final class DisponibilidadeProdutos
                 foreach ($fichas[$id] ?? [] as $item) {
                     $temControle = $temControle || ControleInsumo::contabiliza($item);
                     if ((int) $item['insumo_ativo'] !== 1) {
-                        $pausaInsumo = true;
+                        $pausaInsumo = $pausaInsumo || $item['insumo_excluido_em'] === null;
                         $motivo ??= self::MOTIVO_INSUMO_INATIVO;
                         $faltando[] = (string) $item['nome'];
                         $restante = 0;
@@ -149,7 +149,7 @@ final class DisponibilidadeProdutos
             ? 'i.controla_estoque AS insumo_controla_estoque, pi.controla_estoque AS linha_controla_estoque'
             : '1 AS insumo_controla_estoque, 1 AS linha_controla_estoque';
         $query = $this->db->prepare(
-            'SELECT pi.id_produto, pi.quantidade, i.nome, i.estoque_atual, i.ativo AS insumo_ativo, ' . $flags . '
+            'SELECT pi.id_produto, pi.quantidade, i.nome, i.estoque_atual, i.ativo AS insumo_ativo, i.excluido_em AS insumo_excluido_em, ' . $flags . '
              FROM produto_insumos pi
              JOIN insumos i ON i.id = pi.id_insumo AND i.id_restaurante = pi.id_restaurante
              WHERE pi.id_restaurante = ? AND pi.id_produto IN (' . implode(',', array_fill(0, count($idsProdutos), '?')) . ')
