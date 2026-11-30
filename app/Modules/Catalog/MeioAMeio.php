@@ -90,6 +90,7 @@ final class MeioAMeio
                     'preco' => '0.00', 'centavos' => 0, 'sabor_centavos' => Numero::centavos($s['preco']), 'codigo' => $s['codigo'],
                     'imagem_path' => $s['imagem_path'], 'ficha' => [], 'disponivel' => true,
                     'vendavel' => (bool) ($disp[$s['id']]['disponivel'] ?? false),
+                    'pausa_insumo' => !empty($disp[$s['id']]['pausa_insumo']),
                 ], $sabores[$idMeio] ?? []),
             ];
         }
