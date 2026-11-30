@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cardapim\Repositories\Estoque;
 
+use Cardapim\Shared\Esquema;
 use PDO;
 
 /** Produtos do cardapio e suas fichas tecnicas. Toda consulta filtra por id_restaurante. */
@@ -48,8 +49,9 @@ final class ProdutoRepository
     /** @return list<array{id_insumo:int,nome:string,unidade:string,quantidade:string}> */
     public function ficha(int $idRestaurante, int $idProduto): array
     {
+        $flag = Esquema::tem($this->db, 'insumo_sem_controle') ? 'pi.controla_estoque' : '1';
         $query = $this->db->prepare(
-            'SELECT pi.id_insumo, i.nome, i.unidade, pi.quantidade
+            'SELECT pi.id_insumo, i.nome, i.unidade, pi.quantidade, ' . $flag . ' AS linha_controla_estoque
              FROM produto_insumos pi
              JOIN insumos i ON i.id = pi.id_insumo AND i.id_restaurante = pi.id_restaurante
              WHERE pi.id_produto = ? AND pi.id_restaurante = ?
@@ -57,7 +59,7 @@ final class ProdutoRepository
         );
         $query->execute([$idProduto, $idRestaurante]);
         return array_map(static fn (array $r): array => [
-            'id_insumo' => (int) $r['id_insumo'], 'nome' => (string) $r['nome'], 'unidade' => (string) $r['unidade'], 'quantidade' => (string) $r['quantidade'],
+            'id_insumo' => (int) $r['id_insumo'], 'nome' => (string) $r['nome'], 'unidade' => (string) $r['unidade'], 'quantidade' => $r['quantidade'] === null ? null : (string) $r['quantidade'], 'linha_controla_estoque' => (int) $r['linha_controla_estoque'],
         ], $query->fetchAll(PDO::FETCH_ASSOC));
     }
 
