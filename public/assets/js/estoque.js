@@ -115,6 +115,23 @@
     atualizarMeio();
   }
 
+  /* Controle da ficha compartilhado entre produtos e complementos.
+     O select continua sendo enviado quando oculto, preservando a preferencia individual. */
+  const atualizarControleFicha = (linha) => {
+    const insumo = linha.querySelector("[data-ficha-insumo]");
+    const flag = linha.querySelector("[data-ficha-controle]");
+    const qtd = linha.querySelector("[data-ficha-qtd]");
+    if (!insumo || !flag || !qtd) return;
+    const livre = insumo.selectedOptions[0]?.dataset.controla === "0";
+    if (linha.dataset.insumoAnterior !== undefined && linha.dataset.insumoAnterior !== insumo.value) {
+      flag.value = livre ? "0" : "1";
+    }
+    linha.dataset.insumoAnterior = insumo.value;
+    linha.querySelector("[data-controle-linha]").hidden = livre;
+    linha.querySelector("[data-ficha-livre]").hidden = !livre;
+    qtd.placeholder = livre || flag.value === "0" ? "Opcional" : "Qtd.";
+  };
+
   /* ---------- Produto ---------- */
   const formProduto = document.querySelector("[data-produto-form]");
   if (formProduto) {
@@ -186,15 +203,15 @@
       ficha.querySelectorAll("[data-ficha-linha]").forEach((linha) => {
         const opcao = linha.querySelector("[data-ficha-insumo]")?.selectedOptions[0];
         const qtd = paraNumero(linha.querySelector("[data-ficha-qtd]")?.value);
-        if (!opcao || !opcao.value || qtd <= 0) return;
+        if (!opcao || !opcao.value) return;
         itens += 1;
-        if (opcao.dataset.custo === "") { semCusto += 1; return; }
+        if (qtd <= 0 || opcao.dataset.custo === "") { semCusto += 1; return; }
         custo += Number.parseFloat(opcao.dataset.custo) * qtd;
       });
       if (itens === 0) { resumo.hidden = true; return; }
       const venda = paraNumero(preco?.value);
-      const partes = [`Custo dos insumos: <strong>${reais(custo)}</strong>`];
-      if (venda > 0) {
+      const partes = [`${semCusto > 0 ? "Custo parcial" : "Custo dos insumos"}: <strong>${reais(custo)}</strong>`];
+      if (venda > 0 && semCusto === 0) {
         const lucro = venda - custo;
         partes.push(`Sobra por venda: <strong>${reais(lucro)}</strong> (${Math.round((lucro / venda) * 100)}% do preço)`);
       }
@@ -207,6 +224,7 @@
       const opcao = linha.querySelector("[data-ficha-insumo]")?.selectedOptions[0];
       const alvo = linha.querySelector("[data-ficha-unidade]");
       if (alvo) alvo.textContent = opcao?.dataset.unidade || "";
+      atualizarControleFicha(linha);
     };
 
     formProduto.querySelector("[data-ficha-adicionar]")?.addEventListener("click", () => {
@@ -214,6 +232,7 @@
       const linha = modelo.content.firstElementChild.cloneNode(true);
       linha.querySelector("[data-ficha-qtd]")?.removeAttribute("data-mask");
       ficha.append(linha);
+      atualizarControleFicha(linha);
       linha.querySelector("select")?.focus();
     });
 
@@ -246,12 +265,23 @@
     });
 
     preco?.addEventListener("input", atualizarResumo);
+    ficha?.querySelectorAll("[data-ficha-linha]").forEach(atualizarControleFicha);
     atualizarResumo();
   }
 
   /* ---------- Insumo ---------- */
   const formInsumo = document.querySelector("[data-insumo-form]");
   if (formInsumo) {
+    const modos = formInsumo.querySelectorAll("[data-insumo-controle]");
+    const atualizarModo = () => {
+      const semControle = formInsumo.querySelector("[data-insumo-controle]:checked")?.value === "0";
+      const quantidades = formInsumo.querySelector("[data-insumo-quantidades]");
+      const confirmacao = formInsumo.querySelector("[data-insumo-confirmacao]");
+      if (quantidades) quantidades.hidden = semControle;
+      if (confirmacao) confirmacao.hidden = !semControle;
+    };
+    modos.forEach((r) => r.addEventListener("change", atualizarModo));
+    if (modos.length) atualizarModo();
     const sufixos = () => formInsumo.querySelectorAll(".field-sufixo");
     formInsumo.querySelectorAll("[data-unidade]").forEach((radio) => {
       radio.addEventListener("change", () => {
@@ -284,9 +314,15 @@
       area.innerHTML = html;
       const linha = area.firstElementChild;
       lista.append(linha);
+      atualizarControleFicha(linha);
       mostrarQtdMax();
       window.CardapimMascaras?.(linha);
       linha.querySelector("input[name$='[nome]']")?.focus();
+    });
+    lista?.querySelectorAll("[data-opcao-linha]").forEach(atualizarControleFicha);
+    lista?.addEventListener("change", (evento) => {
+      const linha = evento.target.closest("[data-opcao-linha]");
+      if (linha) atualizarControleFicha(linha);
     });
     lista?.addEventListener("click", (evento) => {
       const botao = evento.target.closest("[data-opcao-remover]");
