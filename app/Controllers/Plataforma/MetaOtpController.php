@@ -7,6 +7,7 @@ namespace Cardapim\Controllers\Plataforma;
 use Cardapim\Core\Response;
 use Cardapim\Services\Gerencia\Resultado;
 use Cardapim\Services\Plataforma\MetaOtpService;
+use Cardapim\Services\Plataforma\MetaWebhookService;
 
 final class MetaOtpController extends BasePlataforma
 {
@@ -19,6 +20,7 @@ final class MetaOtpController extends BasePlataforma
         }
         return $this->tela('plataforma/integracoes/meta', 'integracoes', 'Meta WhatsApp', [
             'meta' => $this->servico()->estado(),
+            'webhook' => (new MetaWebhookService($this->db, $this->usuario))->estado(),
             'pageScripts' => ['js/forms.js'],
         ]);
     }
@@ -41,6 +43,18 @@ final class MetaOtpController extends BasePlataforma
     public function desativar(): Response
     {
         return $this->acao(fn (): Resultado => $this->servico()->ativar(false));
+    }
+
+    public function webhookSalvar(): Response
+    {
+        return $this->acao(fn (): Resultado => (new MetaWebhookService($this->db, $this->usuario))
+            ->salvar($this->post('waba_id'), $this->post('app_secret'), false));
+    }
+
+    public function webhookRenovar(): Response
+    {
+        return $this->acao(fn (): Resultado => (new MetaWebhookService($this->db, $this->usuario))
+            ->salvar($this->post('waba_id'), '', true));
     }
 
     private function acao(callable $executar): Response
