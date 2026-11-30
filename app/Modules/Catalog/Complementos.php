@@ -66,14 +66,17 @@ final class Complementos
                 foreach ($g['opcoes'] as &$o) {
                     $o['centavos'] = Numero::centavos($o['preco']);
                     $ok = $o['disponivel'];
+                    $pausaInsumo = false;
                     foreach ($o['ficha'] as $f) {
                         $i = $estoque[$f['id_insumo']] ?? null;
+                        $pausaInsumo = $pausaInsumo || ($i !== null && (int) $i['ativo'] !== 1);
                         $ok = $ok && $i !== null && (int) $i['ativo'] === 1;
                         if ($i !== null && (int) $i['controla_estoque'] === 1) {
                             $ok = $ok && max(0, Quantidade::paraMilesimos((string) $i['estoque_atual'])) >= ControleInsumo::consumoPotencial($f);
                         }
                     }
                     $o['vendavel'] = $ok;
+                    $o['pausa_insumo'] = $pausaInsumo;
                 }
                 unset($o);
             }
@@ -84,6 +87,17 @@ final class Complementos
             $grupos[$idProduto] = [$g, ...($grupos[$idProduto] ?? [])];
         }
         return $grupos;
+    }
+
+    /** Identifica bloqueio de grupo obrigatorio envolvendo insumo pausado, sem afetar grupos opcionais. */
+    public static function bloqueioPorPausa(array $grupos): bool
+    {
+        foreach ($grupos as $g) {
+            if (self::bloqueia([$g]) && array_filter($g['opcoes'], static fn (array $o): bool => !empty($o['pausa_insumo']))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Algum grupo obrigatorio ficou sem opcoes suficientes? (o produto nao pode ser vendido) @param list<array<string,mixed>> $grupos */
