@@ -60,6 +60,7 @@ final class Esquema
         // Avisos da plataforma para as lojas (pop-up do gerente); exibicoes criada por ultimo.
         'avisos_loja' => ['avisos_loja_exibicoes', 'clicou_em'],
         // Forma de medir a distancia das faixas por restaurante (trajeto ou linha reta).
+        'meta_restaurantes' => ['meta_restaurante_envios', 'message_hash'],
         'meta_otp_status' => ['meta_otp_envios', 'atualizado_em'],
         'calculo_distancia' => ['restaurante_entrega_pagamento', 'calculo_distancia'],
         'fiscal_restaurante' => ['restaurante_fiscal', 'dados'],
