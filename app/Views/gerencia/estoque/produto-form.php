@@ -145,7 +145,7 @@ $linhaFicha = static function (string $idInsumo, string $qtd, string $flag = '1'
                             </div>
                         <?php endforeach; ?>
                     </fieldset>
-                    <p class="texto-suave">Ordem: 1 aparece primeiro. Se a escolha é obrigatória ou opcional vem do grupo, em <a href="<?= $e($base . '/estoque/complementos') ?>">Complementos</a>. <span data-regra-combo hidden>Neste produto, que é combo, vale o que você escolher em cada grupo na seção Combo, abaixo.</span></p>
+                    <p class="texto-suave">Ordem: 1 aparece primeiro. <a href="<?= $e($base . '/estoque/organizar#ordenar-grupos-produto') ?>">Organizar arrastando</a>. Se a escolha é obrigatória ou opcional vem do grupo, em <a href="<?= $e($base . '/estoque/complementos') ?>">Complementos</a>. <span data-regra-combo hidden>Neste produto, que é combo, vale o que você escolher em cada grupo na seção Combo, abaixo.</span></p>
                 <?php endif; ?>
             </section>
         <?php endif; ?>

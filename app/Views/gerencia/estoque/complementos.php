@@ -23,6 +23,7 @@ $regra = static function (int $min, int $max): string {
     </header>
 
     <?php require __DIR__ . '/_abas.php'; ?>
+    <p><a class="btn btn-outline btn-sm" href="<?= $e($base . '/estoque/organizar' . '#ordenar-complementos') ?>"><?= Icon::svg('move', 'icon-sm') ?>Organizar cardápio</a></p>
 
     <?php if (!$pronto): ?>
         <section class="bloco">

@@ -42,6 +42,8 @@ return static function (Router $router): void {
 
     // Estoque
     $router->get($g . '/estoque', [EstoqueController::class, 'resumo']);
+    $router->get($g . '/estoque/organizar', [EstoqueController::class, 'organizar']);
+    $router->post($g . '/estoque/organizar', [EstoqueController::class, 'salvarOrdenacao']);
     $router->get($g . '/estoque/produtos', [EstoqueController::class, 'produtos']);
     $router->get($g . '/estoque/produtos/novo', [EstoqueController::class, 'novoProduto']);
     $router->post($g . '/estoque/produtos', [EstoqueController::class, 'criarProduto']);

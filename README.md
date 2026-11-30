@@ -1,3 +1,7 @@
+## Organizar cardápio
+
+Em Gerência → Estoque → Organizar cardápio, arraste categorias, produtos dentro da categoria, grupos de complementos, opções e grupos vinculados a cada produto. Use as setas para movimentar sem arrastar. Salvar ordem grava as listas em uma transação, com proteção contra edição desatualizada. Produtos sem categoria permanecem em Outros. Indisponíveis continuam no final de cada categoria, sem perder a posição armazenada. Não há migration; os campos `ordem` existentes são reutilizados. Não altera estoque, impressão ou sincronização automática do iFood.
+
 # Deliveryzim (Cardapim)
 
 SaaS multi-restaurante para bares, restaurantes, pizzarias e lanchonetes: cardápio online e pedidos, caixa (PDV), mesas e comandas, painel do garçom, cozinha (KDS), estoque com ficha técnica, delivery com entregador e rastreio, financeiro, cupons e fidelidade, impressão térmica e balança pelo Agent Windows, e integrações com iFood, WhatsApp (WAHA, motor GOWS), Asaas (Pix) e SMS.
