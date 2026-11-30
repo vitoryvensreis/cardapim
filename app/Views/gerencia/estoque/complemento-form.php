@@ -22,14 +22,15 @@ $errosCampos = array_filter($erros, static fn (string $k): bool => !str_starts_w
 
 /** Uma opcao do grupo (tambem e o modelo para "Adicionar opção", com o indice __i__). */
 $qtdLiberada = !empty($quantidadeLiberada);
-$linha = static function (string $i, array $l) use ($e, $insumos, $erros, $imagens, $qtdLiberada): string {
+$controleLiberado = !empty($controleInsumoLiberado);
+$linha = static function (string $i, array $l) use ($e, $insumos, $erros, $imagens, $qtdLiberada, $controleLiberado): string {
     $val = static fn (string $c): string => is_string($l[$c] ?? null) ? $l[$c] : '';
     $id = $val('id');
     $err = static fn (string $c): string => isset($erros['opcoes.' . $i . '.' . $c]) ? '<p class="field-msg ficha-erro" role="alert">' . $e($erros['opcoes.' . $i . '.' . $c]) . '</p>' : '';
     $foto = $id !== '' ? ($imagens[(int) $id] ?? null) : null;
     $opcoesInsumo = '<option value="">Não gasta insumo</option>';
     foreach ($insumos as $ins) {
-        $opcoesInsumo .= '<option value="' . $ins['id'] . '"' . ((string) $ins['id'] === $val('insumo') ? ' selected' : '') . '>'
+        $opcoesInsumo .= '<option value="' . $ins['id'] . '" data-controla="' . (($ins['controla'] ?? true) ? '1' : '0') . '"' . ((string) $ins['id'] === $val('insumo') ? ' selected' : '') . '>'
             . $e($ins['nome'] . ' (' . UnidadeMedida::from($ins['unidade'])->sigla() . ')' . ($ins['ativo'] ? '' : ' (desativado)')) . '</option>';
     }
     $n = 'opcoes[' . $i . ']';
@@ -54,8 +55,12 @@ $linha = static function (string $i, array $l) use ($e, $insumos, $erros, $image
         . '<div class="opcao-mais-grade">'
         . '<label class="opcao-campo"><span>Código <span class="field-optional">(opcional)</span></span><input class="campo-simples" name="' . $n . '[codigo]" value="' . $e($val('codigo')) . '" maxlength="40" autocomplete="off"></label>'
         . '<label class="opcao-campo"><span>Descrição <span class="field-optional">(opcional)</span></span><input class="campo-simples" name="' . $n . '[descricao]" value="' . $e($val('descricao')) . '" maxlength="255" autocomplete="off"></label>'
-        . '<label class="opcao-campo"><span>Insumo que gasta</span><select name="' . $n . '[insumo]">' . $opcoesInsumo . '</select></label>'
-        . '<label class="opcao-campo"><span>Quanto gasta em cada uma</span><input class="campo-simples" name="' . $n . '[quantidade]" value="' . $e($val('quantidade')) . '" inputmode="decimal" placeholder="Ex.: 0,030" data-mask="quantity" autocomplete="off"></label>'
+        . '<label class="opcao-campo"><span>Insumo vinculado</span><select data-ficha-insumo name="' . $n . '[insumo]">' . $opcoesInsumo . '</select></label>'
+        . '<label class="opcao-campo"><span>Quanto gasta em cada uma</span><input class="campo-simples" data-ficha-qtd name="' . $n . '[quantidade]" value="' . $e($val('quantidade')) . '" inputmode="decimal" placeholder="Ex.: 0,030" data-mask="quantity" autocomplete="off"></label>'
+        . ($controleLiberado ? '<label class="opcao-campo" data-controle-linha><span>Baixa do estoque</span><select name="' . $n . '[controla_estoque]" data-ficha-controle>'
+            . '<option value="1"' . ($val('controla_estoque') !== '0' ? ' selected' : '') . '>Baixar</option>'
+            . '<option value="0"' . ($val('controla_estoque') === '0' ? ' selected' : '') . '>Não baixar do estoque</option></select></label>'
+            . '<small data-ficha-livre hidden>Este insumo não controla quantidade.</small>' : '')
         . '</div></details>' . $err('codigo') . $err('descricao') . $err('insumo')
         . ($id !== ''
             ? '<label class="opcao-remover"><input type="checkbox" name="' . $n . '[remover]" value="1"' . (($l['remover'] ?? '') === '1' ? ' checked' : '') . '><span>Remover esta opção</span></label>'
