@@ -6,6 +6,7 @@ namespace Cardapim\Services\Ifood;
 
 use Cardapim\Modules\Integracoes\IntegracaoErro;
 use Cardapim\Modules\Inventory\DisponibilidadeProdutos;
+use Cardapim\Modules\Inventory\ControleInsumo;
 use Cardapim\Shared\Esquema;
 use PDO;
 
@@ -250,7 +251,12 @@ final class IfoodCatalogo
             // Produto por peso: so liga/desliga (o estoque do iFood conta unidades).
             $quantidade = !$somenteArquivados && $d['porcoes'] !== null && $item['ifood_produto_id'] !== null && ($d['unidade'] ?? 'un') === 'un' ? min((int) $d['porcoes'], 9999) : null;
             $pendente = (string) $item['pausa_insumo_versao'] !== (string) $item['pausa_insumo_confirmada'];
-            $mudouStatus = $forcar || $pendente || $item['enviado_status'] !== $status;
+            // Nao inventar saldo alto para representar estoque ilimitado. Remover o limite anterior
+            // antes de liberar o item. Se ainda esta pausado, manter o ultimo saldo conhecido.
+            $removerLimite = $novo && ControleInsumo::liberado($this->db) && !$somenteArquivados
+                && $status === 'AVAILABLE' && $d['porcoes'] === null && ($d['unidade'] ?? 'un') === 'un'
+                && $item['ifood_produto_id'] !== null && $item['enviado_estoque'] !== null;
+            $mudouStatus = $forcar || $pendente || $removerLimite || $item['enviado_status'] !== $status;
             $mudouQtd = $quantidade !== null && ($forcar || $item['enviado_estoque'] === null || (int) $item['enviado_estoque'] !== $quantidade);
             if (!$mudouStatus && !$mudouQtd) {
                 continue;
@@ -258,6 +264,9 @@ final class IfoodCatalogo
             try {
                 $token ??= $conta->token();
                 $erroQtd = null;
+                if ($removerLimite) {
+                    $conta->api()->removerEstoqueProduto($token, $loja, (string) $item['ifood_produto_id']);
+                }
                 if ($mudouQtd) {
                     try {
                         $conta->api()->estoqueProduto($token, $loja, (string) $item['ifood_produto_id'], (int) $quantidade);
@@ -273,7 +282,11 @@ final class IfoodCatalogo
                     $conta->api()->disponibilidadeItem($token, $loja, (string) $item['ifood_item_id'], $status === 'AVAILABLE');
                 }
                 // Confirma somente a versao efetivamente enviada. Uma nova pausa durante HTTP continua pendente.
-                $params = [$status, $somenteArquivados ? $item['enviado_estoque'] : $quantidade, $status, $agora, $erroQtd];
+                $estoqueEnviado = $somenteArquivados ? $item['enviado_estoque'] : $quantidade;
+                if ($novo && !$removerLimite && ($quantidade === null || $erroQtd !== null)) {
+                    $estoqueEnviado = $item['enviado_estoque'];
+                }
+                $params = [$status, $estoqueEnviado, $status, $agora, $erroQtd];
                 if ($novo) {
                     $params[] = $item['pausa_insumo_versao'];
                 }
