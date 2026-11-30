@@ -16,6 +16,8 @@ use Cardapim\Repositories\Estoque\InsumoRepository;
 use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Services\Gerencia\InsumoService;
 use Cardapim\Services\Gerencia\ProdutoService;
+use Cardapim\Services\Ifood\IfoodCatalogo;
+use Cardapim\Shared\Esquema;
 
 $db = Database::connect();
 $falhas = 0;
@@ -41,7 +43,7 @@ $limpar = static function () use ($db, $slug): void {
     if ($id === false) {
         return;
     }
-    foreach (['produto_insumos', 'produto_porcoes', 'produtos', 'insumos', 'categorias'] as $tabela) {
+    foreach (['ifood_itens', 'produto_insumos', 'produto_porcoes', 'produtos', 'insumos', 'categorias'] as $tabela) {
         $db->prepare("DELETE FROM $tabela WHERE id_restaurante = ?")->execute([(int) $id]);
     }
     $db->prepare('DELETE FROM restaurantes WHERE id = ?')->execute([(int) $id]);
@@ -131,6 +133,47 @@ try {
     $ok($res->ok && ($ic['unidade'] ?? '') === 'kg' && $estoque((int) $ic['id']) === '2.150', 'por quilo: 0,350 kg vendido deixa 2,150 kg');
 
     $ok($servico->excluir($idProduto)->ok && $insumos->doProduto($rest, $idProduto) === null, 'excluir o produto arquiva o estoque proprio');
+
+    if (Esquema::tem($db, 'insumo_sem_controle')) {
+        $env = getenv('INSUMO_SEM_CONTROLE_ATIVO');
+        putenv('INSUMO_SEM_CONTROLE_ATIVO=1');
+        try {
+            $sal = $insumoServico->salvar(null, ['nome' => 'Tempero sem controle', 'unidade' => 'kg', 'controla_estoque' => '0']);
+            $ok($sal->ok && $sal->id !== null, 'cadastro sem quantidade');
+            if (!$sal->ok) {
+                throw new RuntimeException($sal->mensagem);
+            }
+            $salId = (int) $sal->id;
+            $ok((int) ($insumos->buscar($rest, $salId)['controla_estoque'] ?? 1) === 0, 'flag de insumo persistida');
+            $ok(!$insumoServico->repor($salId, '1')->ok, 'nao permite repor insumo livre');
+            $ok(!$insumoServico->definirPausa((int) $ic['id'], true)->ok, 'estoque proprio protegido da pausa');
+            $livre = $servico->salvar(null, ['nome' => 'Lanche livre', 'preco' => '10,00', 'unidade_venda' => 'un', 'disponivel' => '1',
+                'controle' => 'estoque', 'ficha_insumo' => [(string) $salId], 'ficha_quantidade' => [''], 'ficha_controla' => ['0']]);
+            $ok($livre->ok && $livre->id !== null, 'produto com quantidade opcional cadastrado');
+            if (!$livre->ok) {
+                throw new RuntimeException($livre->mensagem);
+            }
+            $livreId = (int) $livre->id;
+            $ok($disp->verificar($rest, [$livreId])[$livreId]['disponivel'] && $baixa->baixar($rest, [$livreId => 1]) === [], 'vende sem baixa');
+            // Vinculo local de teste: nenhuma chamada real ao iFood.
+            $catalogo = new IfoodCatalogo($db, $rest);
+            $catalogo->guardar('ci-pausa-insumo', 'Lanche livre', null, 'ci-pausa-produto');
+            $itens = $catalogo->itens();
+            $ok($catalogo->ligar((int) $itens[0]['id'], $livreId), 'vincula item de teste ao produto');
+            $versao = static function () use ($db, $rest): int {
+                $q = $db->prepare('SELECT pausa_insumo_versao FROM ifood_itens WHERE id_restaurante = ? AND ifood_item_id = ?');
+                $q->execute([$rest, 'ci-pausa-insumo']);
+                return (int) $q->fetchColumn();
+            };
+            $ok($insumoServico->definirPausa($salId, true)->ok && !$disp->verificar($rest, [$livreId])[$livreId]['disponivel'] && $versao() === 1, 'pausa bloqueia venda e persiste intencao iFood');
+            $ok($insumoServico->definirPausa($salId, true)->ok && $versao() === 1, 'pausa repetida idempotente');
+            $ok($insumoServico->salvar($salId, ['nome' => 'Tempero editado', 'unidade' => 'kg', 'controla_estoque' => '0'])->ok
+                && (int) $insumos->buscar($rest, $salId)['ativo'] === 0, 'editar nao retoma insumo');
+            $ok($insumoServico->definirPausa($salId, false)->ok && $disp->verificar($rest, [$livreId])[$livreId]['disponivel'] && $versao() === 2, 'retoma e atualiza intencao');
+        } finally {
+            putenv($env === false ? 'INSUMO_SEM_CONTROLE_ATIVO' : 'INSUMO_SEM_CONTROLE_ATIVO=' . $env);
+        }
+    }
 } catch (Throwable $e) {
     echo '  FALHOU erro inesperado: ' . get_class($e) . ': ' . $e->getMessage() . "\n";
     $falhas++;
