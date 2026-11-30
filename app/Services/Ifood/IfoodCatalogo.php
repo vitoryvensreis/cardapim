@@ -226,12 +226,19 @@ final class IfoodCatalogo
         }
         // Pausa de insumo e arquivamento propagam mesmo com sincronizacao quantitativa desligada.
         $novo = Esquema::tem($this->db, 'insumo_sem_controle');
-        $sql = 'SELECT i.id, i.ifood_item_id, i.ifood_produto_id, i.id_produto, i.enviado_status, i.enviado_estoque'
-            . ($novo ? ', i.pausa_insumo_versao, i.pausa_insumo_confirmada' : ', 0 AS pausa_insumo_versao, 0 AS pausa_insumo_confirmada') . '
+        $liberado = ControleInsumo::liberado($this->db);
+        $temPausados = false;
+        if ($somenteArquivados && $liberado) {
+            $q = $this->db->prepare('SELECT 1 FROM insumos WHERE id_restaurante = ? AND ativo = 0 AND excluido_em IS NULL LIMIT 1');
+            $q->execute([$this->idRestaurante]);
+            $temPausados = $q->fetchColumn() !== false;
+        }
+        $sql = 'SELECT i.id, i.ifood_item_id, i.ifood_produto_id, i.id_produto, i.enviado_status, i.enviado_estoque, p.ativo AS produto_ativo'
+            . ($novo ? ', i.pausa_insumo_versao, i.pausa_insumo_confirmada, i.pausa_insumo_gerenciada' : ', 0 AS pausa_insumo_versao, 0 AS pausa_insumo_confirmada, 0 AS pausa_insumo_gerenciada') . '
             FROM ifood_itens i JOIN produtos p ON p.id = i.id_produto AND p.id_restaurante = i.id_restaurante
             WHERE i.id_restaurante = ? AND i.id_produto IS NOT NULL';
-        if ($somenteArquivados) {
-            $sql .= $novo ? ' AND (p.ativo = 0 OR i.pausa_insumo_versao <> i.pausa_insumo_confirmada)' : ' AND p.ativo = 0';
+        if ($somenteArquivados && !$temPausados) {
+            $sql .= $novo ? ' AND (p.ativo = 0 OR i.pausa_insumo_versao <> i.pausa_insumo_confirmada OR i.pausa_insumo_gerenciada = 1)' : ' AND p.ativo = 0';
         }
         $q = $this->db->prepare($sql . ' ORDER BY i.id');
         $q->execute([$this->idRestaurante]);
@@ -251,12 +258,18 @@ final class IfoodCatalogo
             // Produto por peso: so liga/desliga (o estoque do iFood conta unidades).
             $quantidade = !$somenteArquivados && $d['porcoes'] !== null && $item['ifood_produto_id'] !== null && ($d['unidade'] ?? 'un') === 'un' ? min((int) $d['porcoes'], 9999) : null;
             $pendente = (string) $item['pausa_insumo_versao'] !== (string) $item['pausa_insumo_confirmada'];
+            $pausaInsumo = $liberado && !empty($d['pausa_insumo']);
+            $gerenciada = (int) $item['pausa_insumo_gerenciada'] === 1;
+            if ($somenteArquivados && (int) $item['produto_ativo'] === 1 && !$pendente && !$pausaInsumo && !$gerenciada) {
+                continue; // respeitar a escolha de nao sincronizar os demais itens
+            }
+            $novaGerenciada = ($pendente || $pausaInsumo || $gerenciada) && $status === 'UNAVAILABLE';
             // Nao inventar saldo alto para representar estoque ilimitado. Remover o limite anterior
             // antes de liberar o item. Se ainda esta pausado, manter o ultimo saldo conhecido.
-            $removerLimite = $novo && ControleInsumo::liberado($this->db) && !$somenteArquivados
+            $removerLimite = $novo && $liberado && !$somenteArquivados
                 && $status === 'AVAILABLE' && $d['porcoes'] === null && ($d['unidade'] ?? 'un') === 'un'
                 && $item['ifood_produto_id'] !== null && $item['enviado_estoque'] !== null;
-            $mudouStatus = $forcar || $pendente || $removerLimite || $item['enviado_status'] !== $status;
+            $mudouStatus = $forcar || $pendente || $removerLimite || $gerenciada !== $novaGerenciada || $item['enviado_status'] !== $status;
             $mudouQtd = $quantidade !== null && ($forcar || $item['enviado_estoque'] === null || (int) $item['enviado_estoque'] !== $quantidade);
             if (!$mudouStatus && !$mudouQtd) {
                 continue;
@@ -289,9 +302,10 @@ final class IfoodCatalogo
                 $params = [$status, $estoqueEnviado, $status, $agora, $erroQtd];
                 if ($novo) {
                     $params[] = $item['pausa_insumo_versao'];
+                    $params[] = $novaGerenciada ? 1 : 0;
                 }
                 $this->db->prepare('UPDATE ifood_itens SET enviado_status = ?, enviado_estoque = ?, status_ifood = ?, sincronizado_em = ?, ultimo_erro = ?'
-                    . ($novo ? ', pausa_insumo_confirmada = ?' : '')
+                    . ($novo ? ', pausa_insumo_confirmada = ?, pausa_insumo_gerenciada = ?' : '')
                     . ' WHERE id = ? AND id_restaurante = ? AND id_produto = ?')
                     ->execute([...$params, (int) $item['id'], $this->idRestaurante, (int) $item['id_produto']]);
                 $enviados++;
