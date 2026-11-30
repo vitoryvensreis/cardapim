@@ -62,6 +62,17 @@ return static function (PDO $db): void {
         }
     }
 
+    // Controla apenas a indisponibilidade assumida por esta funcionalidade; nunca gerenciar
+    // todos os itens de uma loja que desativou a sincronizacao quantitativa.
+    if ($lerColuna('ifood_itens', 'pausa_insumo_gerenciada') === null) {
+        $db->exec('ALTER TABLE ifood_itens ADD COLUMN pausa_insumo_gerenciada TINYINT(1) NOT NULL DEFAULT 0');
+    }
+    $gerenciada = $lerColuna('ifood_itens', 'pausa_insumo_gerenciada');
+    if ($gerenciada === null || $gerenciada['COLUMN_TYPE'] !== 'tinyint(1)' || $gerenciada['IS_NULLABLE'] !== 'NO'
+        || (string) $gerenciada['COLUMN_DEFAULT'] !== '0') {
+        throw new RuntimeException('Schema inesperado em ifood_itens.pausa_insumo_gerenciada.');
+    }
+
     // Marcador final: todas as demais estruturas devem estar prontas.
     if ($lerColuna('insumos', 'controla_estoque') === null) {
         $db->exec('ALTER TABLE insumos
