@@ -1,5 +1,15 @@
 # iFood: pedidos, entregador e estoque sincronizado
 
+## Disponibilidade por insumo
+
+A ação POST `/{slug}/gerencia/estoque/insumos/{id}/pausar` recebe `pausado=0|1`, com CSRF e autorização da gerência. A disponibilidade é calculada a partir das dependências, sem sobrescrever a pausa manual de produtos. A mudança em `insumos.ativo` e a intenção de envio são persistidas na mesma transação; o evento `estoque.alterado` usa a outbox existente.
+
+`ifood_itens.pausa_insumo_versao` e `pausa_insumo_confirmada` identificam o último pedido de sincronização e a versão cujo envio foi aceito pela API. Com a sincronização quantitativa desligada, a rotina ainda seleciona itens com versões diferentes, além dos arquivados. Uma falha de envio não confirma a versão. O próximo ciclo tenta novamente. O status enviado é calculado pela disponibilidade atual, portanto retomar um insumo não libera um produto que continua bloqueado. O envio aceito não comprova disponibilidade imediata no aplicativo do iFood.
+
+Com a sincronização quantitativa ligada e a funcionalidade liberada, se o produto passa a ter porções sem limite e havia um limite enviado anteriormente, o Catalog v2.0 recebe `POST /inventory/batchDelete` com `productIds`. Sem inventar uma quantidade artificial. Contrato: [endpoints oficiais do Catalog](https://developer.ifood.com.br/en-US/docs/food/guides/modules/catalog/endpoints).
+
+
+
 Cada restaurante conecta a própria loja do iFood (aplicativo **distribuído** do Cardapim, ver
 [integracoes.md](integracoes.md)). Depois de conectado:
 
