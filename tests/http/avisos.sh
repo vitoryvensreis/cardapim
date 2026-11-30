@@ -216,8 +216,10 @@ esperar "pagina continua abrindo" "$(curl -s -o /dev/null -b "$gj" -w '%{http_co
 echo "Avisos da plataforma para as lojas (pop-up do gerente)"
 esperar "lista de avisos abre" "$(curl -s -o "$tmp/avisos.html" -b "$aj" -w '%{http_code}' "$base/painel/avisos")" "200"
 esperar "gerente nao acessa os avisos da plataforma" "$(curl -s -o /dev/null -b "$gj" -w '%{http_code}' "$base/painel/avisos")" "403"
-hoje="$(date '+%Y-%m-%d')"
-amanha="$(date -d '+1 day' '+%Y-%m-%d')"
+# O formulario interpreta as datas em America/Fortaleza (bootstrap/app.php).
+# Usar o mesmo fuso evita agendar o aviso para o futuro entre 00h e 03h UTC.
+hoje="$(TZ=America/Fortaleza date '+%Y-%m-%d')"
+amanha="$(TZ=America/Fortaleza date -d '+1 day' '+%Y-%m-%d')"
 esperar "aviso sem titulo recusado" "$(enviar "$aj" "$base/painel/avisos" "$base/painel/avisos/novo" titulo= "inicio=${hoje}T00:00" "fim=${amanha}T23:59" vezes_por_dia=1 | cut -d' ' -f1)" "422"
 r="$(enviar "$aj" "$base/painel/avisos" "$base/painel/avisos/novo" 'titulo=Reconecte o WhatsApp CI' 'texto=Toque no botão e leia o QR Code.' botao_destino=whatsapp 'botao_texto=Reconectar agora' "inicio=${hoje}T00:00" "fim=${amanha}T23:59" vezes_por_dia=1)"
 esperar "aviso criado" "$(cut -d' ' -f1 <<<"$r")" "303"
