@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Cardapim\Services\Gerencia;
 
 use Cardapim\Modules\Inventory\ControleInsumo;
+use Cardapim\Modules\Inventory\DisponibilidadeProdutos;
+use Cardapim\Realtime\TempoReal;
+use Cardapim\Services\Ifood\IfoodCatalogo;
 use Cardapim\Modules\Inventory\Quantidade;
 use Cardapim\Shared\Esquema;
 use Cardapim\Modules\Inventory\UnidadeMedida;
@@ -85,6 +88,74 @@ final class InsumoService
             }
             throw $exception;
         }
+    }
+
+    /** A pausa e independente da quantidade e nao altera pedidos anteriores. */
+    public function definirPausa(int $id, bool $pausado): Resultado
+    {
+        if (!ControleInsumo::liberado($this->db)) {
+            return Resultado::falha('Esta função ainda não está disponível.');
+        }
+        $this->db->beginTransaction();
+        try {
+            // Serializa as mudancas de pausa do mesmo restaurante, inclusive a propagacao derivada.
+            $r = $this->db->prepare('SELECT id FROM restaurantes WHERE id = ?' . self::paraAtualizar($this->db));
+            $r->execute([$this->idRestaurante]);
+            if ($r->fetchColumn() === false) {
+                $this->db->rollBack();
+                return Resultado::falha('Restaurante não encontrado.');
+            }
+            $trava = $this->db->prepare('SELECT id, nome, ativo FROM insumos WHERE id = ? AND id_restaurante = ? AND excluido_em IS NULL' . self::paraAtualizar($this->db));
+            $trava->execute([$id, $this->idRestaurante]);
+            $insumo = $trava->fetch(PDO::FETCH_ASSOC);
+            if ($insumo === false || $this->insumos->produtoDono($this->idRestaurante, $id) !== null) {
+                $this->db->rollBack();
+                return Resultado::falha('Insumo não encontrado ou indisponível para esta ação.');
+            }
+            $ativo = $pausado ? 0 : 1;
+            if ((int) $insumo['ativo'] === $ativo) {
+                $this->db->commit();
+                return Resultado::sucesso($pausado ? 'O insumo já está pausado.' : 'O insumo já está ativo.', $id);
+            }
+            $disp = new DisponibilidadeProdutos($this->db);
+            $antes = $disp->verificar($this->idRestaurante);
+            if (!$this->insumos->definirAtivo($this->idRestaurante, $id, $ativo)) {
+                $this->db->rollBack();
+                return Resultado::falha('O insumo foi alterado. Atualize a lista.');
+            }
+            $depois = $disp->verificar($this->idRestaurante);
+            $mudaram = [];
+            $afetados = [];
+            foreach ($depois as $produto => $d) {
+                if (($antes[$produto]['disponivel'] ?? false) !== $d['disponivel']) {
+                    $mudaram[] = (int) $produto;
+                }
+                if (($antes[$produto] ?? null) !== $d) {
+                    $afetados[] = (int) $produto;
+                }
+            }
+            // Fichas diretamente ligadas tambem devem ser reconciliadas quando ha outro bloqueio.
+            $q = $this->db->prepare('SELECT DISTINCT id_produto FROM produto_insumos WHERE id_restaurante = ? AND id_insumo = ?');
+            $q->execute([$this->idRestaurante, $id]);
+            $afetados = array_values(array_unique([...$afetados, ...array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN))]));
+            $pendentes = (new IfoodCatalogo($this->db, $this->idRestaurante))->marcarPausaInsumo($afetados);
+            TempoReal::registrar($this->db, $this->idRestaurante, 'estoque', 'estoque.alterado', [
+                'area' => 'insumo', 'acao' => $pausado ? 'pausado' : 'retomado', 'id' => $id,
+            ]);
+            $this->db->commit();
+        } catch (Throwable $erro) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $erro;
+        }
+        Auditoria::registrar($this->autor, $pausado ? 'Insumo pausado' : 'Insumo retomado', (string) $insumo['nome']);
+        $mensagem = $insumo['nome'] . ($pausado ? ' pausado.' : ' retomado.');
+        $mensagem .= ' ' . count($mudaram) . ' produto(s) tiveram a disponibilidade atualizada.';
+        if ($pendentes > 0) {
+            $mensagem .= ' A atualização do iFood será processada automaticamente.';
+        }
+        return Resultado::sucesso($mensagem, $id);
     }
 
     /** Soma a quantidade que chegou ao estoque atual (entrada rapida). */
