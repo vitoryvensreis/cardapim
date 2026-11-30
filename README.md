@@ -10,6 +10,10 @@ Produção: https://deliveryzim.com.br · Código interno: `Cardapim` (namespace
 
 ---
 
+## WhatsApp oficial (Meta) — códigos de acesso
+
+Em **Painel → Integrações → WhatsApp oficial — Meta**, o adm_master pode cadastrar o Phone Number ID, token de usuário do sistema e nome do modelo Authentication com botão Copiar código, idioma pt_BR. O token é cifrado em `configuracoes` e nunca volta ao navegador. Salvar desliga o novo canal; teste com um número próprio e confirme o recebimento antes de ativar. Quando ativo, o login do cliente final usa Meta e SMS de reserva; quando desligado, WAHA e SMS continuam como antes. Não altera o WhatsApp das lojas nem a autenticação da equipe. API v25.0; teste pode gerar cobrança. O aceite da API não confirma entrega; sem webhook de status nesta etapa, não há fallback automático após falha de entrega assíncrona. Sem migration.
+
 ## Insumos: controle de quantidade e pausa
 
 - Em **Gerência → Estoque → Insumos**, controlar a quantidade é opcional. A pausa bloqueia novas vendas dependentes independentemente da baixa.
