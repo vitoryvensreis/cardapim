@@ -51,6 +51,12 @@ $detalhe = static function (string $provedor, array $i) use ($e): string {
                 </a>
             </article>
         <?php endforeach; ?>
+        <article class="integracao-cartao">
+            <div class="integracao-topo"><span class="integracao-icone" aria-hidden="true"><?= Icon::svg('shield-check') ?></span><span class="etiqueta etiqueta-neutra">Homologação</span></div>
+            <h2>WhatsApp oficial — Meta</h2>
+            <p>Conexão oficial da conta comercial do restaurante. Disponível inicialmente em piloto.</p>
+            <a class="btn btn-outline btn-sm btn-block" href="<?= $e($base . '/integracoes/meta') ?>">Ver detalhes</a>
+        </article>
         <article class="integracao-cartao is-agent">
             <div class="integracao-topo">
                 <span class="integracao-icone" aria-hidden="true"><?= Icon::svg('monitor') ?></span>
