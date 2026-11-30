@@ -28,11 +28,12 @@ final class MetaOtpApi
     }
 
     /** Telefone nacional, sem DDI. Nunca registra corpo, token ou codigo. */
-    public function enviarCodigo(string $telefone, string $codigo): void
+    public function enviarCodigo(string $telefone, string $codigo, ?string $rastreio = null): string
     {
         if (!self::configuracaoValida($this->phoneId, $this->token, $this->modelo)
             || preg_match('/\A[0-9]{10,11}\z/', $telefone) !== 1
-            || preg_match('/\A[0-9]{6}\z/', $codigo) !== 1) {
+            || preg_match('/\A[0-9]{6}\z/', $codigo) !== 1
+            || ($rastreio !== null && preg_match('/\A[a-f0-9]{32}\z/', $rastreio) !== 1)) {
             throw new IntegracaoErro('Configuração ou dados de autenticação inválidos.');
         }
         $parametros = [['type' => 'text', 'text' => $codigo]];
@@ -42,6 +43,7 @@ final class MetaOtpApi
                 ['Authorization' => 'Bearer ' . $this->token],
                 [
                     'messaging_product' => 'whatsapp',
+                    ...($rastreio !== null ? ['biz_opaque_callback_data' => MetaWebhook::PREFIXO . $rastreio] : []),
                     'to' => '55' . $telefone,
                     'type' => 'template',
                     'template' => [
@@ -58,8 +60,9 @@ final class MetaOtpApi
             throw new IntegracaoErro('A Meta não respondeu. Confira a conexão do servidor.');
         }
         $id = $r->json()['messages'][0]['id'] ?? null;
-        if (!$r->ok() || !is_string($id) || $id === '') {
+        if (!$r->ok() || !is_string($id) || preg_match('/\A[\x21-\x7e]{1,512}\z/', $id) !== 1) {
             throw new IntegracaoErro('A Meta não confirmou o envio (HTTP ' . $r->status . '). Confira token, número, modelo e faturamento.');
         }
+        return $id;
     }
 }
