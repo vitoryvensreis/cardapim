@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Cardapim\Controllers;
+
+use Cardapim\Core\Database;
+use Cardapim\Core\Response;
+use Cardapim\Modules\Integracoes\MetaWebhook;
+use Cardapim\Repositories\Plataforma\MetaOtpEnvioRepository;
+use Cardapim\Repositories\Plataforma\MetaOtpRepository;
+use Cardapim\Repositories\Plataforma\MetaWebhookRepository;
+use Cardapim\Shared\Esquema;
+use Throwable;
+
+final class MetaWebhookController
+{
+    public function verificar(): Response
+    {
+        try {
+            $cfg = (new MetaWebhookRepository(Database::connect()))->buscar();
+            $desafio = MetaWebhook::desafio($_GET, (string) ($cfg['verify_token'] ?? ''));
+            return $desafio === null
+                ? Response::json(['erro' => 'Verificação inválida.'], 403)
+                : new Response($desafio, 200, ['Content-Type' => 'text/plain; charset=UTF-8', 'Cache-Control' => 'no-store']);
+        } catch (Throwable $e) {
+            return Response::json(['erro' => 'Serviço indisponível.'], 503);
+        }
+    }
+
+    public function receber(): Response
+    {
+        $corpo = file_get_contents('php://input', false, null, 0, 3145729);
+        if (!is_string($corpo) || strlen($corpo) > 3145728) {
+            return Response::json(['erro' => 'Payload inválido.'], 413);
+        }
+        try {
+            $db = Database::connect();
+            $cfg = (new MetaWebhookRepository($db))->buscar();
+            $assinatura = (string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '');
+            if (!MetaWebhook::assinaturaValida($corpo, $assinatura, (string) ($cfg['app_secret'] ?? ''))) {
+                return Response::json(['erro' => 'Assinatura inválida.'], 403);
+            }
+            $dados = json_decode($corpo, true, 64);
+            if (!is_array($dados)) {
+                return Response::json(['erro' => 'Payload inválido.'], 400);
+            }
+            if (!Esquema::tem($db, 'meta_otp_status')) {
+                return Response::json(['erro' => 'Monitoramento indisponível.'], 503);
+            }
+            $otp = (new MetaOtpRepository($db))->buscar();
+            $phoneId = (string) ($otp['phone_id'] ?? '');
+            $repo = new MetaOtpEnvioRepository($db);
+            foreach (MetaWebhook::extrair($dados, (string) ($cfg['waba_id'] ?? ''), $phoneId) as $evento) {
+                if ($evento['id'] !== null) {
+                    $repo->registrar($evento['id'], $phoneId, $evento['message_id'], $evento['situacao']);
+                } else {
+                    $repo->registrarPorMensagem($phoneId, $evento['message_id'], $evento['situacao']);
+                }
+            }
+            return Response::json(['ok' => true]);
+        } catch (Throwable $e) {
+            error_log('[Deliveryzim] Meta webhook indisponível: ' . get_class($e));
+            return Response::json(['erro' => 'Serviço indisponível.'], 503);
+        }
+    }
+}
