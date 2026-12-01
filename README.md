@@ -218,3 +218,5 @@ O WhatsApp também possui workers CLI de filas de pedidos e saudações, com con
 ### Roteamento de códigos de acesso
 
 No Superadmin, Integrações > WhatsApp > Autenticação dos clientes, é possível ativar a seleção de canais e definir percentual inicial do canal auxiliar (padrão sugerido 70%). Desativado por padrão para preservar a configuração existente. Quando ativado, consulta a sessão auxiliar antes de enviar, utiliza SMS primeiro se indisponível e oferece Meta oficial após SMS. Falhas confirmadas permitem fallback; resultados incertos aguardam reenvio. Um modelo de texto selecionado por vez, com aviso de segurança obrigatório. Métricas diárias agregadas de aceitação, falha e incerteza, sem OTP ou telefone. SMS aceito não confirma entrega. Não há rotação de textos para contornar restrições.
+
+O catálogo OTP permite cadastrar e excluir modelos separadamente da distribuição e selecionar um texto ativo para WhatsApp auxiliar e SMS. SMS mantém WebOTP e usa o padrão se o texto não couber em um segmento. Indicadores por modelo contam apenas solicitações aceitas, com último uso; não há histórico retroativo, dados pessoais ou rotação automática.

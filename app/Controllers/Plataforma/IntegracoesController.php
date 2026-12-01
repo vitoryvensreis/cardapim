@@ -160,27 +160,69 @@ final class IntegracoesController extends BasePlataforma
     {
         if ($r = $this->entrar(true)) return $r;
         $repo = new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db);
-        $config = $repo->buscar();
         $peso = filter_var($this->post('peso_waha'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 100]]);
         if ($peso === false) return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', 'Informe um percentual de 0 a 100.');
         $id = $this->post('modelo');
-        $texto = trim($this->post('texto_modelo'));
-        if ($texto !== '') {
-            if (!\Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository::modeloValido($texto)) return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', 'O modelo precisa conter {{codigo}} e {{marca}}, sem links ou HTML, com até 300 caracteres.');
-            if ($id === 'novo') {
-                if (count($config['modelos']) >= 100) return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', 'Limite de 100 modelos cadastrados.');
-                $id = bin2hex(random_bytes(8));
-            }
-            if ($id !== 'padrao' && preg_match('/\A[a-f0-9]{16}\z/', $id) !== 1) return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', 'Modelo inválido.');
-            $config['modelos'][$id] = $texto;
+        $texto = $this->post('texto_modelo');
+        try {
+            $repo->alterar(function (array $config) use ($peso, $id, $texto): array {
+                // Compatibilidade com formulários anteriores; a interface nova usa rotas independentes.
+                if ($texto !== '') {
+                    if (!\Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository::modeloValido($texto)) throw new \DomainException('Modelo inválido.');
+                    if ($id === 'novo') {
+                        if (count($config['modelos']) >= 100) throw new \DomainException('Limite de 100 modelos.');
+                        $id = bin2hex(random_bytes(8));
+                    }
+                    if (!isset($config['modelos'][$id]) && !preg_match('/\A[a-f0-9]{16}\z/', $id)) throw new \DomainException('Modelo inválido.');
+                    $config['modelos'][$id] = $texto;
+                }
+                if ($id !== '') {
+                    if (!isset($config['modelos'][$id])) throw new \DomainException('Modelo não encontrado.');
+                    $config['modelo'] = $id;
+                }
+                $config['ativo'] = $this->post('ativo') === '1';
+                $config['peso_waha'] = $peso;
+                return $config;
+            });
+        } catch (\DomainException $e) {
+            return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', $e->getMessage());
         }
-        if (!isset($config['modelos'][$id])) return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', 'Selecione um modelo válido ou cadastre um novo.');
-        $config['ativo'] = $this->post('ativo') === '1';
-        $config['peso_waha'] = $peso;
-        $config['modelo'] = $id;
-        $repo->salvar($config);
-        \Cardapim\Services\Auditoria::registrar($this->usuario, 'Autenticação: configuração salva', 'Canais e modelo selecionado atualizados.');
+        \Cardapim\Services\Auditoria::registrar($this->usuario, 'Autenticação: configuração salva', 'Distribuição atualizada.');
         return $this->voltar('/painel/integracoes/whatsapp#otp', 'sucesso', 'Configuração de autenticação salva.');
+    }
+
+    public function whatsappOtpModelo(): Response
+    {
+        if ($r = $this->entrar(true)) return $r;
+        $repo = new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db);
+        $acao = $this->post('acao');
+        $id = $this->post('id');
+        $texto = $this->post('texto_modelo');
+        $ajax = ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json';
+        try {
+            $repo->alterar(static function (array $config) use ($acao, $id, $texto): array {
+                if ($acao === 'adicionar') {
+                    if (!\Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository::modeloValido($texto)) throw new \DomainException('Use {{codigo}} e {{marca}}, uma vez cada, sem links ou HTML, com até 300 caracteres.');
+                    if (in_array($texto, $config['modelos'], true)) throw new \DomainException('Este modelo já está cadastrado.');
+                    if (count($config['modelos']) >= 100) throw new \DomainException('Limite de 100 modelos.');
+                    $config['modelos'][bin2hex(random_bytes(8))] = $texto;
+                } elseif ($acao === 'selecionar') {
+                    if (!isset($config['modelos'][$id])) throw new \DomainException('Modelo não encontrado.');
+                    $config['modelo'] = $id;
+                } elseif ($acao === 'excluir') {
+                    if (!isset($config['modelos'][$id])) throw new \DomainException('Modelo não encontrado.');
+                    if ($config['modelo'] === $id) throw new \DomainException('Selecione outro modelo antes de excluir o modelo ativo.');
+                    unset($config['modelos'][$id]);
+                } else {
+                    throw new \DomainException('Ação inválida.');
+                }
+                return $config;
+            });
+        } catch (\DomainException $e) {
+            return $ajax ? Response::json(['ok' => false, 'mensagem' => $e->getMessage()], 422) : $this->voltar('/painel/integracoes/whatsapp#modelos-otp', 'erro', $e->getMessage());
+        }
+        \Cardapim\Services\Auditoria::registrar($this->usuario, 'Autenticação: modelos atualizados', 'Alteração no catálogo de modelos.');
+        return $ajax ? Response::json(['ok' => true, 'mensagem' => 'Modelo atualizado.']) : $this->voltar('/painel/integracoes/whatsapp#modelos-otp', 'sucesso', 'Modelo atualizado.');
     }
 
     public function whatsappConectar(): Response
@@ -370,6 +412,7 @@ final class IntegracoesController extends BasePlataforma
             'pageStyles' => ['css/integracoes-comunicacao.css'],
             'otpConfig' => (new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db))->buscar(),
             'otpResumo' => (new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db))->resumo(),
+            'otpUso' => (new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db))->usoModelos(),
             'integracao' => (new IntegracaoRepository($this->db))->buscar(null, 'whatsapp'),
             'disponivel' => WhatsAppProvedores::algumDisponivel(),
             'erros' => $erros,
