@@ -57,9 +57,12 @@ final class MetaOtpApi
                 ]
             );
         } catch (ErroHttp) {
-            throw new IntegracaoErro('A Meta não respondeu. Confira a conexão do servidor.');
+            throw new IntegracaoErro('A Meta não confirmou o resultado do envio.', IntegracaoErro::ENVIO_INCERTO);
         }
         $id = $r->json()['messages'][0]['id'] ?? null;
+        if ($r->status >= 500 || $r->status === 408 || ($r->ok() && (!is_string($id) || $id === ''))) {
+            throw new IntegracaoErro('A Meta não confirmou o resultado do envio.', IntegracaoErro::ENVIO_INCERTO);
+        }
         if (!$r->ok() || !is_string($id) || preg_match('/\A[\x21-\x7e]{1,512}\z/', $id) !== 1) {
             throw new IntegracaoErro('A Meta não confirmou o envio (HTTP ' . $r->status . '). Confira token, número, modelo e faturamento.');
         }

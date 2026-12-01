@@ -269,6 +269,8 @@
     ir("codigo");
     contar(r.espera || 60);
     if (r.canal === "sms") lerCodigoDoSms();
+    const rotulo = reenviar.querySelector("[data-reenviar-rotulo]");
+    if (rotulo) rotulo.textContent = r.reenvio_canal === "whatsapp" ? "Tentar pelo WhatsApp" : "Reenviar código por SMS";
     return true;
   };
 

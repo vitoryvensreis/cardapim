@@ -67,9 +67,12 @@ class SmsGateApi
                 'ttl' => max(5, $validadeSegundos),
             ]);
         } catch (ErroHttp $erro) {
-            throw new IntegracaoErro('O servidor de SMS não respondeu: ' . $erro->getMessage());
+            throw new IntegracaoErro('O servidor de SMS não confirmou o resultado do envio.', IntegracaoErro::ENVIO_INCERTO);
         }
         $id = $r->json()['id'] ?? null;
+        if ($r->status >= 500 || $r->status === 408 || ($r->ok() && (!is_string($id) || $id === ''))) {
+            throw new IntegracaoErro('O servidor de SMS não confirmou o resultado do envio.', IntegracaoErro::ENVIO_INCERTO);
+        }
         if (!$r->ok() || !is_string($id) || $id === '') {
             throw new IntegracaoErro($r->status === 401 || $r->status === 403
                 ? 'O servidor de SMS recusou o acesso (usuário ou senha do SMSGate incorretos).'

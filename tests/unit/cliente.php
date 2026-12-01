@@ -44,6 +44,18 @@ $mensagem = CodigoVerificacao::mensagem('123456');
 $ok(str_starts_with($mensagem, '*123456*'), 'codigo em destaque na mensagem');
 $ok(str_contains($mensagem, '10 minutos'), 'validade informada');
 
+$r = \Cardapim\Services\Cliente\RoteamentoOtp::class;
+$ok($r::prioridades(true, null, 70, 70) === ['waha', 'meta', 'sms'], 'seleção inicial auxiliar');
+$ok($r::prioridades(true, null, 70, 71) === ['meta', 'waha', 'sms'], 'seleção inicial oficial');
+$ok($r::prioridades(false, null, 70, 1) === ['sms', 'meta'], 'auxiliar offline não recebe tentativa');
+$ok($r::prioridades(false, 'sms', 70, 1) === ['meta', 'sms'], 'reenvio após SMS prefere oficial');
+$ok($r::prioridades(true, 'waha', 70, 1) === ['sms', 'meta', 'waha'], 'reenvio após WhatsApp prefere SMS');
+$ok($r::prioridades(true, null, 0, 1)[0] === 'meta' && $r::prioridades(true, null, 100, 100)[0] === 'waha', 'limites do percentual');
+$m = \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository::class;
+$ok($m::modeloValido($m::PADRAO), 'modelo padrão válido');
+$ok(!$m::modeloValido('{{codigo}}') && !$m::modeloValido('{{codigo}} {{marca}} https://exemplo.com'), 'modelo sem identidade ou com link recusado');
+$ok(!$m::modeloValido('{{codigo}} {{codigo}} {{marca}}'), 'modelo não repete OTP');
+
 if ($falhas > 0) {
     fwrite(STDERR, "$falhas falha(s).\n");
     exit(1);

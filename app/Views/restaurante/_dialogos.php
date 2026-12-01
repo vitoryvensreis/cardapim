@@ -81,7 +81,7 @@ use Cardapim\Core\Icon;
 
             <form class="cd-login-etapa" data-etapa="codigo" novalidate hidden>
                 <h2>Digite o código</h2>
-                <p class="cd-login-texto">Enviamos um código de 6 números <span data-login-canal>para o WhatsApp</span> <strong data-login-numero></strong>.</p>
+                <p class="cd-login-texto">Solicitamos um código de 6 números <span data-login-canal>para o WhatsApp</span> <strong data-login-numero></strong>.</p>
                 <label class="cd-campo">
                     <span>Código de verificação</span>
                     <input class="cd-codigo" type="text" name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required
@@ -90,7 +90,7 @@ use Cardapim\Core\Icon;
                 <p class="cd-erro" id="erro-codigo" role="alert" data-erro hidden></p>
                 <button type="submit" class="btn btn-primary btn-block cd-login-btn" data-enviar><?= Icon::svg('check', 'icon-sm') ?><span>Confirmar</span></button>
                 <div class="cd-login-links">
-                    <button type="button" class="cd-link" data-reenviar disabled>Reenviar código <span data-reenviar-tempo></span></button>
+                    <button type="button" class="cd-link" data-reenviar disabled><span data-reenviar-rotulo>Reenviar código</span> <span data-reenviar-tempo></span></button>
                     <button type="button" class="cd-link" data-trocar-numero>Trocar número</button>
                 </div>
             </form>

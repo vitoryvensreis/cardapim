@@ -29,13 +29,14 @@ final class CodigoVerificacao
         private readonly CanalCodigo $whatsapp,
         private readonly ?\Closure $gerador = null,
         private readonly ?CanalCodigo $sms = null,
+        private readonly ?RoteamentoOtp $roteamento = null,
     ) {
     }
 
     /** Algum canal pode entregar o codigo agora? */
     public function disponivel(): bool
     {
-        return $this->whatsapp->disponivel() || ($this->sms?->disponivel() ?? false);
+        return $this->roteamento?->ativo() ? $this->roteamento->disponivel() : ($this->whatsapp->disponivel() || ($this->sms?->disponivel() ?? false));
     }
 
     /**
@@ -66,7 +67,10 @@ final class CodigoVerificacao
             && ($atual['tel'] ?? null) === $telefone && (int) ($atual['expira'] ?? 0) >= time()
             && is_string($atual['meta_envio'] ?? null) && $this->whatsapp->falhou($atual['meta_envio']);
         $ordem = $preferirSms ? [$this->sms, $this->whatsapp] : [$this->whatsapp, $this->sms];
-        $canais = array_values(array_filter($ordem, static fn (?CanalCodigo $c): bool => $c !== null && $c->disponivel()));
+        $novo = $this->roteamento?->ativo() ?? false;
+        $anterior = is_array($atual) && ($atual['tel'] ?? null) === $telefone && (int) ($atual['expira'] ?? 0) >= time()
+            ? ($atual['provedor'] ?? (($atual['canal'] ?? '') === 'sms' ? 'sms' : 'meta')) : null;
+        $canais = $novo ? $this->roteamento->canais($anterior) : array_values(array_filter($ordem, static fn (?CanalCodigo $c): bool => $c !== null && $c->disponivel()));
         if ($canais === []) {
             return ['ok' => false, 'status' => 503, 'mensagem' => 'O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.'];
         }
@@ -77,14 +81,28 @@ final class CodigoVerificacao
         $codigo = $this->gerador !== null ? (string) ($this->gerador)() : sprintf('%06d', random_int(0, 999999));
         $canal = null;
         $metaEnvio = null;
-        foreach ($canais as $c) {
+        $provedor = null;
+        $incerto = false;
+        foreach ($canais as $nome => $c) {
+            $nome = $novo ? (string) $nome : ($c instanceof MetaOtpPlataforma ? 'meta' : ($c->canal() === 'sms' ? 'sms' : 'waha'));
             try {
-                $c->enviarCodigo($telefone, $codigo);
+                if ($novo) $this->roteamento->enviar($nome, $c, $telefone, $codigo);
+                else $c->enviarCodigo($telefone, $codigo);
+                $provedor = $nome;
+                $this->roteamento?->contar($nome, 'aceito');
                 $canal = $c->canal();
                 $metaEnvio = $c instanceof MetaOtpPlataforma ? $c->ultimoEnvio() : null;
                 break;
             } catch (IntegracaoErro $erro) {
-                error_log('[Deliveryzim] Codigo do cliente: falha no canal ' . $c->canal() . ' (' . get_class($erro) . '), tentando o proximo.');
+                if ($erro->envioIncerto()) {
+                    $this->roteamento?->contar($nome, 'incerto');
+                    $canal = $c->canal();
+                    $provedor = $nome;
+                    $incerto = true;
+                    break;
+                }
+                $this->roteamento?->contar($nome, 'falha');
+                error_log('[Deliveryzim] Codigo do cliente: falha no canal ' . $nome . ', tentando alternativa disponível.');
             }
         }
         if ($canal === null) {
@@ -98,9 +116,12 @@ final class CodigoVerificacao
             'enviado_em' => time(),
             'canal' => $canal,
             'meta_envio' => $metaEnvio,
+            'provedor' => $provedor,
         ]);
         return ['ok' => true, 'espera' => self::ESPERA_REENVIO, 'telefone' => Documento::formatarTelefone($telefone), 'canal' => $canal,
-            'mensagem' => $canal === 'sms' ? 'Enviamos um código por SMS para o seu celular.' : 'Enviamos um código para o seu WhatsApp.'];
+            'reenvio_canal' => $novo && $canal === 'sms' ? 'whatsapp' : 'sms',
+            'mensagem' => $incerto ? 'Solicitamos o código, mas ainda não conseguimos confirmar o envio. Aguarde ou peça outro após 60 segundos.'
+                : ($canal === 'sms' ? 'Solicitamos um código por SMS para o seu celular.' : 'Solicitamos um código para o seu WhatsApp.')];
     }
 
     /** @return array{ok:bool, mensagem:string, telefone?:string, status?:int} telefone = digitos verificados */

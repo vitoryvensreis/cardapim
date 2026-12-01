@@ -80,6 +80,10 @@ sessao_wpp="$(ls -t "$(php -r 'echo sys_get_temp_dir();')/cardapim-fake-integrac
 curl -s "$fake/_teste/wpp-conectar/$sessao_wpp" >/dev/null
 curl -s -b "$aj" "$base/painel/integracoes/whatsapp/estado" | grep -q '"estado":"conectado"' && ok "WhatsApp da plataforma conectado" || falha "WhatsApp da plataforma nao conectou"
 
+echo "Ativar roteamento de OTP para exercitar o canal auxiliar no servidor falso"
+t="$(token "$aj" "$base/painel/integracoes/whatsapp")"
+esperar "ativar roteamento de OTP" "$(curl -s -o /dev/null -b "$aj" -w '%{http_code}' --data-urlencode "_csrf=$t" -d ativo=1 -d peso_waha=100 -d modelo=padrao "$base/painel/integracoes/whatsapp/otp")" "303"
+
 echo "Cadastro: numero -> codigo -> nome"
 csrf="$(sessao "$cj")"
 esperar "login disponivel" "$(json "$tmp/sessao.json" login_disponivel)" "true"
@@ -127,6 +131,8 @@ esperar "mesmo cliente" "$(json "$tmp/r.json" cliente.nome)" "Cliente Teste CI"
 contem "boas-vindas pelo nome" "$tmp/r.json" 'Cliente'
 
 echo "Limpeza"
+t="$(token "$aj" "$base/painel/integracoes/whatsapp")"
+esperar "restaurar roteamento legado" "$(curl -s -o /dev/null -b "$aj" -w '%{http_code}' --data-urlencode "_csrf=$t" -d peso_waha=70 -d modelo=padrao "$base/painel/integracoes/whatsapp/otp")" "303"
 t="$(token "$aj" "$base/painel/integracoes/whatsapp")"
 curl -s -o /dev/null -c "$aj" -b "$aj" --data-urlencode "_csrf=$t" "$base/painel/integracoes/whatsapp/desconectar"
 ok "WhatsApp da plataforma desconectado"

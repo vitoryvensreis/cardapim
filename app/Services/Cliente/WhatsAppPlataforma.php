@@ -38,6 +38,23 @@ final class WhatsAppPlataforma implements CanalCodigo
             && !WhatsAppProvedores::legado($integracao['dados']);
     }
 
+    /** Consulta real antes de selecionar o canal auxiliar; timeout limitado. */
+    public function disponivelAgora(): bool
+    {
+        try {
+            if (!$this->disponivel()) return false;
+            $repo = new IntegracaoRepository($this->db);
+            $i = $repo->buscar(null, 'whatsapp');
+            $sessao = $i['dados']['sessao'] ?? '';
+            $token = $repo->credenciais(null, 'whatsapp')['token'] ?? '';
+            if (!is_string($sessao) || !preg_match('/\Adeliveryzim_plataforma_[a-f0-9]{8}\z/', $sessao) || !is_string($token) || $token === '') return false;
+            $api = $this->api ?? new \Cardapim\Modules\Integracoes\WahaApi(new \Cardapim\Shared\Http\ClienteHttp(3));
+            return ($api->estado($sessao, $token)['status'] ?? null) === 'CONNECTED';
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     /** @param string $whatsapp DDD + numero (10 ou 11 digitos) */
     public function enviar(string $whatsapp, string $mensagem): void
     {
