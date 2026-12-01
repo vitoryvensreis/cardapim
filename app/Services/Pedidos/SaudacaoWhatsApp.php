@@ -15,6 +15,8 @@ use Cardapim\Repositories\Gerencia\PerfilRepository;
 use Cardapim\Services\Gerencia\Integracoes\BaseIntegracao;
 use Cardapim\Services\WhatsApp\DiagnosticoSaudacao;
 use Cardapim\Services\WhatsApp\FilaWhatsApp;
+use Cardapim\Services\WhatsApp\AtendimentoSaudacao;
+use Cardapim\Modules\Integracoes\WahaApi;
 use Cardapim\Shared\Validation\Documento;
 use DateTimeImmutable;
 use PDO;
@@ -169,14 +171,17 @@ final class SaudacaoWhatsApp
         if ($q->rowCount() !== 1) {
             if ($worker) {
                 $db->prepare("UPDATE whatsapp_saudacao_diaria
-                    SET proxima_tentativa_em = LEAST(?, DATE_ADD(criado_em, INTERVAL 5 SECOND))
+                    SET proxima_tentativa_em = LEAST(?, DATE_ADD(criado_em, INTERVAL " . FilaWhatsApp::limiteAgrupamento() . " SECOND))
                     WHERE id_restaurante = ? AND telefone = ? AND dia_local = ? AND status = 'pendente'
                     AND tentativas = 0 AND criado_em >= ? AND proxima_tentativa_em > ?")
                     ->execute([$prazo, $id, $telefone, $instante->format('Y-m-d'),
-                        date('Y-m-d H:i:s', $agora->getTimestamp() - FilaWhatsApp::LIMITE_AGRUPAMENTO), $agora->format('Y-m-d H:i:s')]);
+                        date('Y-m-d H:i:s', $agora->getTimestamp() - FilaWhatsApp::limiteAgrupamento()), $agora->format('Y-m-d H:i:s')]);
             }
             self::agendarEnvio($id); // se a de hoje ainda esta na fila (aguardando nova tentativa), aproveita para tentar
             return self::ignorado('ja_registrada_hoje', $evento);
+        }
+        if ($worker) {
+            AtendimentoSaudacao::guardar($id, (int) $db->lastInsertId(), $sessao, $evento);
         }
         DiagnosticoSaudacao::registrar($sessao, 'enfileirada', $telefone);
         self::agendarEnvio($id);
@@ -260,10 +265,20 @@ final class SaudacaoWhatsApp
             if ($claim->rowCount() !== 1) continue;
             $tentativa = (int) $a['tentativas'] + 1;
             try {
-                $api->enviarTexto($sessao, $token, (string) $a['telefone'], (string) $a['mensagem']);
+                // Apenas o CLI sinaliza presença/leitura; nunca acrescenta chamadas ao webhook.
+                $ref = PHP_SAPI === 'cli' && $api instanceof WahaApi
+                    ? AtendimentoSaudacao::buscar($restaurante, (int) $a['id'], $sessao) : null;
+                if ($ref !== null && $api instanceof WahaApi) {
+                    $api->enviarSaudacao($sessao, $token, (string) $a['telefone'], (string) $a['mensagem'], $ref);
+                } else {
+                    $api->enviarTexto($sessao, $token, (string) $a['telefone'], (string) $a['mensagem']);
+                }
                 $db->prepare("UPDATE whatsapp_saudacao_diaria SET status = 'enviado', enviado_em = ?, ultimo_erro = NULL
                     WHERE id = ? AND id_restaurante = ? AND status = 'enviando'")
                     ->execute([date('Y-m-d H:i:s'), (int) $a['id'], $restaurante]);
+                if ($ref !== null) {
+                    AtendimentoSaudacao::apagar($restaurante, (int) $a['id'], $sessao);
+                }
                 DiagnosticoSaudacao::registrar($sessao, 'enviada', (string) $a['telefone']);
                 $total++;
             } catch (Throwable $e) {

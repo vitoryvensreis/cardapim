@@ -181,6 +181,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # PHP usa America/Fortaleza; NOW() e DATETIME do MySQL devem usar o mesmo fuso no CI.
+          docker exec -e MYSQL_PWD=cardapim_ci_root_only "${{ job.services.mysql.id }}" mysql -uroot -e "SET GLOBAL time_zone = '-03:00'"
+          php -r 'require "bootstrap/app.php"; $db=\Cardapim\Core\Database::connect(); $sql=$db->query("SELECT @@session.time_zone")->fetchColumn(); if ($sql !== date("P")) { fwrite(STDERR, "Fuso MySQL diferente do PHP\n"); exit(1); }'
           php database/migrate.php --status | tee /tmp/cardapim-migrations-before.txt
           grep -q 'PENDENTE .*create_planos.php' /tmp/cardapim-migrations-before.txt
           grep -q 'PENDENTE .*create_restaurantes.php' /tmp/cardapim-migrations-before.txt
