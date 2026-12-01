@@ -3,7 +3,7 @@
    ========================================================================== */
 
 .page-painel { background: var(--c-cream); }
-.painel { min-height: 100dvh; }
+.painel { --painel-largura-max: 87rem; min-height: 100dvh; }
 
 /* ---------- Menu lateral ---------- */
 .painel-side {
@@ -111,7 +111,7 @@
   .tempo-real-aviso { flex-wrap: wrap; }
 }
 .painel-main { padding: clamp(1.25rem, 3vw, 2.25rem) var(--gutter) 4rem; }
-.painel-page { max-width: 64rem; margin-inline: auto; }
+.painel-page { max-width: var(--painel-largura-max); margin-inline: auto; }
 
 .painel-page-head {
   display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.1rem; align-items: center; margin-bottom: 1.25rem;
@@ -165,7 +165,7 @@
 
 /* Avisos (flash) */
 .painel-flash {
-  display: flex; align-items: flex-start; gap: .7rem; max-width: 64rem; margin: 0 auto 1.25rem; padding: .9rem 1rem;
+  display: flex; align-items: flex-start; gap: .7rem; max-width: var(--painel-largura-max); margin: 0 auto 1.25rem; padding: .9rem 1rem;
   border: 1px solid; border-radius: var(--r-md); font-weight: 400; animation: flash-in .4s var(--ease-out);
 }
 .painel-flash p { flex: 1 1 auto; }
@@ -400,7 +400,7 @@
 .confirmar-ok.is-perigo { --btn-bg: var(--c-danger); }
 
 /* Estoque: complementos */
-.painel-page-form { max-width: 52rem; }
+.painel-page-form { max-width: var(--painel-largura-max); }
 .voltar-link { display: inline-flex; align-items: center; gap: .35rem; margin-bottom: .35rem; color: var(--c-muted); font-weight: 700; font-size: .88rem; }
 .voltar-link:hover { color: var(--c-wine); }
 .texto-suave { color: var(--c-muted); font-size: .85rem; }

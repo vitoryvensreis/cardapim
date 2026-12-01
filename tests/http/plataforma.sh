@@ -37,6 +37,13 @@ esperar "administrador entra e vai para /painel" "$(login "$aj" ci_master)" "303
 login "$gj" ci_gerente >/dev/null
 login "$cj" ci_caixa >/dev/null
 
+echo "Largura padrão do painel"
+esperar "CSS do painel disponível" "$(curl -s -o "$tmp/painel.css" -w '%{http_code}' "$base/assets/css/painel.css")" "200"
+contem "limite global de 87rem" "$tmp/painel.css" '--painel-largura-max: 87rem'
+contem "páginas usam limite global" "$tmp/painel.css" 'max-width: var(--painel-largura-max)'
+esperar "CSS das integrações disponível" "$(curl -s -o "$tmp/comunicacao.css" -w '%{http_code}' "$base/assets/css/integracoes-comunicacao.css")" "200"
+nao_contem "integrações sem limite divergente" "$tmp/comunicacao.css" 'max-width: 68rem'
+
 echo "Menu e secoes"
 esperar "dashboard" "$(pagina "$aj" "$p")" "200"
 for item in 'Dashboard' 'Restaurantes' 'Planos' 'Faturas' 'Usuários' 'Logs de auditoria' 'Integrações' 'Configurações' 'Suporte' 'Minha conta'; do
