@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cardapim\Services\Cliente;
 
 use Cardapim\Modules\Integracoes\MetaOtpApi;
+use Cardapim\Modules\Integracoes\IntegracaoErro;
 use Cardapim\Repositories\Plataforma\MetaOtpEnvioRepository;
 use Cardapim\Shared\Esquema;
 use PDO;
@@ -32,7 +33,7 @@ final class MetaOtpRastreado
         try {
             $mensagem = $api->enviarCodigo($telefone, $codigo, $id);
         } catch (Throwable $e) {
-            if ($id !== null) {
+            if ($id !== null && $e instanceof IntegracaoErro && !$e->envioIncerto()) {
                 try {
                     $repo->falhaImediata($id);
                 } catch (Throwable $registro) {

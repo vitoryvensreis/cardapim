@@ -78,6 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           for file in public/assets/js/*.js; do node --check "$file"; done
+          node --test tests/js/caixa-ajax.test.js
           # Comportamento sem navegador: confirmacao ("Tem certeza?") + trava contra clique duplo.
           node tests/js/confirmar-trava.js
           node tests/js/rastreamento.js

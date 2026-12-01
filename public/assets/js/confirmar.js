@@ -46,12 +46,12 @@
   });
 
   /* Filtro instantaneo de listas: input[data-filtro="seletor da lista"] filtra linhas por texto. */
-  document.querySelectorAll("[data-filtro]").forEach((input) => {
+  const filtrarLista = (input) => {
     const lista = document.querySelector(input.dataset.filtro);
-    const vazio = document.querySelector(input.dataset.filtroVazio || "");
+    const vazio = input.dataset.filtroVazio ? document.querySelector(input.dataset.filtroVazio) : null;
     if (!lista) return;
     const normalizar = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-    input.addEventListener("input", () => {
+    {
       const busca = normalizar(input.value.trim());
       let visiveis = 0;
       lista.querySelectorAll("[data-filtro-item]").forEach((item) => {
@@ -60,6 +60,9 @@
         if (mostra) visiveis += 1;
       });
       if (vazio) vazio.hidden = visiveis > 0;
-    });
+    }
+  };
+  document.addEventListener("input", (event) => {
+    if (event.target.matches?.("[data-filtro]")) filtrarLista(event.target);
   });
 })();

@@ -162,7 +162,9 @@ enviar "$gj" "$c/comandas/$comanda2/cancelar" "$c/comandas/$comanda2" motivo='Te
 
 echo "Pausar a opcao"
 pagina "$gj" "$g/estoque/complementos" >/dev/null
-esperar "pausar a opcao" "$(enviar "$gj" "$g/estoque/complementos/opcoes/$cat_op/pausar" "$g/estoque/complementos" | cut -d' ' -f1)" "303"
+t="$(token "$gj" "$g/estoque/complementos")"
+esperar "pausar a opcao via AJAX" "$(curl -s -b "$gj" -o "$tmp/ajax-complemento.json" -w '%{http_code}' -H 'Accept: application/json' -H 'X-Estoque-Acao: 1' --data-urlencode "_csrf=$t" -d _estoque_aba=complementos "$g/estoque/complementos/opcoes/$cat_op/pausar")" "200"
+contem "complemento atualizado no fragmento" "$tmp/ajax-complemento.json" 'is-pausado'
 curl -s -o "$tmp/sacola.json" -H 'Content-Type: application/json' --data "{\"itens\":[{\"id\":$pizza,\"quantidade\":1}]}" "$base/api/v1/restaurantes/$slug/sacola"
 esperar "opcao pausada aparece indisponivel" "$(json "$tmp/sacola.json" itens.0.grupos.0.opcoes.0.disponivel)" "false"
 enviar "$gj" "$g/estoque/complementos/opcoes/$cat_op/pausar" "$g/estoque/complementos" >/dev/null

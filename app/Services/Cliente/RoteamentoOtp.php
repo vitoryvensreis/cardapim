@@ -58,24 +58,42 @@ final class RoteamentoOtp
 
     public function enviar(string $nome, CanalCodigo $canal, string $telefone, string $codigo): void
     {
-        $id = (string) ($this->config['modelo'] ?? 'padrao');
+        $id = OtpConfiguracaoRepository::modeloDoCanal($this->config, $nome);
         $modelo = $this->config['modelos'][$id] ?? null;
-        if ($nome === 'sms' && $canal instanceof SmsPlataforma && is_string($modelo) && OtpConfiguracaoRepository::modeloValido($modelo)) {
-            $mensagem = SmsPlataforma::renderizarModelo($modelo, $codigo);
+        $valido = is_string($modelo) && OtpConfiguracaoRepository::modeloValido($modelo);
+        if ($nome === 'sms' && $canal instanceof SmsPlataforma) {
+            $mensagem = $valido ? SmsPlataforma::renderizarModelo($modelo, $codigo) : null;
             if ($mensagem !== null) {
                 $canal->enviarModelo($telefone, $mensagem);
                 $this->repo->registrarModelo($id, 'sms');
                 return;
             }
+            $canal->enviarCodigo($telefone, $codigo);
+            $this->registrarPadrao('sms');
+            return;
         }
         if ($nome === 'waha' && $canal instanceof WhatsAppPlataforma) {
-            $modelo = $this->config['modelos'][$this->config['modelo'] ?? 'padrao'] ?? OtpConfiguracaoRepository::PADRAO;
-            if (!is_string($modelo) || !OtpConfiguracaoRepository::modeloValido($modelo)) { $modelo = OtpConfiguracaoRepository::PADRAO; $id = ''; }
-            $canal->enviar($telefone, strtr($modelo, ['{{codigo}}' => $codigo, '{{marca}}' => marca()]) . "\n\nVale por 10 minutos. Não compartilhe este código com ninguém.");
-            $this->repo->registrarModelo($id, 'waha');
+            if ($valido) {
+                $canal->enviar($telefone, strtr($modelo, ['{{codigo}}' => $codigo, '{{marca}}' => marca()]) . "\n\nVale por 10 minutos. Não compartilhe este código com ninguém.");
+                $this->repo->registrarModelo($id, 'waha');
+            } else {
+                $canal->enviarCodigo($telefone, $codigo);
+                $this->registrarPadrao('waha');
+            }
             return;
         }
         $canal->enviarCodigo($telefone, $codigo);
+    }
+
+    public function registrarPadrao(string $canal): void
+    {
+        $this->repo->registrarModelo(OtpConfiguracaoRepository::CONTINGENCIA, $canal);
+    }
+
+    public function reenvioCanal(string $anterior): string
+    {
+        if ($anterior === 'sms') return $this->meta?->disponivel() ? 'whatsapp' : 'sms';
+        return $this->sms->disponivel() ? 'sms' : 'whatsapp';
     }
 
     public function contar(string $canal, string $resultado): void { $this->repo->contar($canal, $resultado); }

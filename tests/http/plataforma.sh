@@ -164,6 +164,14 @@ contem "uso dos modelos" "$tmp/pagina.html" 'Uso dos modelos'
 esperar "cadastro independente" "$(enviar "$aj" "$p/integracoes/whatsapp/otp/modelos" acao=adicionar 'texto_modelo=Seu código {{codigo}} no {{marca}}' | cut -d' ' -f1)" "303"
 pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
 contem "novo modelo na lista" "$tmp/pagina.html" 'Seu código 482915 no'
+contem "seleção separada WhatsApp" "$tmp/pagina.html" 'Usar no WhatsApp'
+contem "seleção separada SMS" "$tmp/pagina.html" 'Usar no SMS'
+contem "contingência identificada no gráfico" "$tmp/pagina.html" 'Texto padrão do sistema'
+modelo_novo="$(php -r '$s=file_get_contents($argv[1]); if(preg_match("~<article class=\"comunicacao-modelo\">(?:(?!</article>).)*Seu código 482915 no(?:(?!</article>).)*name=\"id\" value=\"([a-f0-9]{16})\"~s",$s,$m))echo $m[1];' "$tmp/pagina.html")"
+[[ -n "$modelo_novo" ]] && ok "id do novo modelo" || falha "id do novo modelo"
+esperar "selecionar modelo somente SMS" "$(enviar "$aj" "$p/integracoes/whatsapp/otp/modelos" acao=selecionar canal=sms id="$modelo_novo" | cut -d' ' -f1)" "303"
+pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
+contem "modelo SMS selecionado" "$tmp/pagina.html" 'etiqueta-ok">SMS<'
 contem "exclusão disponível" "$tmp/pagina.html" 'Excluir'
 esperar "distribuição permanece inalterada" "$(php -r 'preg_match("/name=\"peso_waha\"[^>]*value=\"(\d+)\"/",file_get_contents($argv[1]),$m);echo $m[1]??"";' "$tmp/pagina.html")" "65"
 esperar "restaurar configuracao OTP" "$(enviar "$aj" "$p/integracoes/whatsapp/otp" peso_waha=70 modelo=padrao | cut -d' ' -f1)" "303"

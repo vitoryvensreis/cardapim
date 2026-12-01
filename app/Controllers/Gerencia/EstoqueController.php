@@ -27,6 +27,54 @@ use Cardapim\Shared\Numero;
  */
 final class EstoqueController extends BaseGerencia
 {
+    private ?Resultado $resultadoAjax = null;
+
+    private function pedidoAjax(): bool
+    {
+        return ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json'
+            && ($_SERVER['HTTP_X_ESTOQUE_ACAO'] ?? '') === '1';
+    }
+
+    protected function voltar(string $url, string $tipo, string $mensagem): Response
+    {
+        if ($this->pedidoAjax() && $tipo === 'erro') {
+            return Response::json(['ok' => false, 'mensagem' => $mensagem], 422);
+        }
+        return parent::voltar($url, $tipo, $mensagem);
+    }
+
+    protected function responder(Resultado $r, string $urlSucesso, ?string $urlErro = null): Response
+    {
+        if (!$this->pedidoAjax()) return parent::responder($r, $urlSucesso, $urlErro);
+        if (!$r->ok) return Response::json(['ok' => false, 'mensagem' => $r->mensagem, 'erros' => $r->erros], 422);
+        $this->resultadoAjax = $r;
+        // Somente as páginas de estoque conhecidas; o slug vem do acesso autorizado.
+        $aba = $this->post('_estoque_aba');
+        $slug = $this->restaurante['slug'];
+        return match ($aba) {
+            'resumo' => $this->resumo($slug),
+            'produtos' => $this->produtos($slug),
+            'insumos' => $this->insumos($slug),
+            'complementos' => $this->complementos($slug),
+            'categorias' => $this->categorias($slug),
+            default => Response::json(['ok' => true, 'mensagem' => $r->mensagem, 'atualizar' => true]),
+        };
+    }
+
+    private function telaLista(string $view, string $ativo, string $titulo, array $dados): Response
+    {
+        if ($this->resultadoAjax !== null || ($this->pedidoAjax() && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET')) {
+            $html = \Cardapim\Core\View::render($view, [
+                'base' => $this->url(), 'csrf' => \Cardapim\Core\Session::tokenCsrf(),
+                'estoqueFragmento' => true, ...$dados,
+            ], 'layouts/estoque-fragmento');
+            return Response::json(['ok' => true, 'mensagem' => $this->resultadoAjax?->mensagem ?? '', 'html' => $html]);
+        }
+        $dados['pageScripts'] = [...($dados['pageScripts'] ?? []), 'js/forms.js', 'js/estoque-ajax.js'];
+        $dados['pageStyles'] = [...($dados['pageStyles'] ?? []), 'css/estoque-ajax.css'];
+        return $this->tela($view, $ativo, $titulo, $dados);
+    }
+
     private const FILTROS_PRODUTO = ['todos', 'a-venda', 'indisponiveis'];
     private const FILTROS_INSUMO = ['todos', 'atencao', 'ok', 'pausados'];
 
@@ -34,14 +82,14 @@ final class EstoqueController extends BaseGerencia
 
     public function resumo(string $slug): Response
     {
-        if ($r = $this->entrar($slug)) {
+        if ($this->resultadoAjax === null && ($r = $this->entrar($slug))) {
             return $r;
         }
         $id = $this->restaurante['id'];
         $insumos = (new InsumoRepository($this->db))->listar($id, true); // inclui o estoque contado nos produtos
         $produtos = (new ProdutoRepository($this->db))->listar($id);
         $analise = AnaliseEstoque::analisar($insumos, $produtos, (new DisponibilidadeProdutos($this->db))->verificar($id));
-        return $this->tela('gerencia/estoque/resumo', 'estoque', 'Estoque', [
+        return $this->telaLista('gerencia/estoque/resumo', 'estoque', 'Estoque', [
             'analise' => $analise,
             'contagem' => $this->contagem(count($produtos), count($insumos)),
             'abaAtual' => 'resumo',
@@ -96,7 +144,7 @@ final class EstoqueController extends BaseGerencia
 
     public function produtos(string $slug): Response
     {
-        if ($r = $this->entrar($slug)) {
+        if ($this->resultadoAjax === null && ($r = $this->entrar($slug))) {
             return $r;
         }
         $id = $this->restaurante['id'];
@@ -107,7 +155,7 @@ final class EstoqueController extends BaseGerencia
         if ($filtro !== 'todos') {
             $produtos = array_values(array_filter($produtos, static fn (array $p): bool => ($disponibilidade[(int) $p['id']]['disponivel'] ?? false) === ($filtro === 'a-venda')));
         }
-        return $this->tela('gerencia/estoque/produtos', 'estoque', 'Produtos', [
+        return $this->telaLista('gerencia/estoque/produtos', 'estoque', 'Produtos', [
             'produtos' => $produtos,
             'disponibilidade' => $disponibilidade,
             'filtro' => $filtro,
@@ -203,7 +251,7 @@ final class EstoqueController extends BaseGerencia
 
     public function insumos(string $slug): Response
     {
-        if ($r = $this->entrar($slug)) {
+        if ($this->resultadoAjax === null && ($r = $this->entrar($slug))) {
             return $r;
         }
         $insumos = (new InsumoRepository($this->db))->listar($this->restaurante['id']);
@@ -224,7 +272,7 @@ final class EstoqueController extends BaseGerencia
                 true,
             )));
         }
-        return $this->tela('gerencia/estoque/insumos', 'estoque', 'Insumos', [
+        return $this->telaLista('gerencia/estoque/insumos', 'estoque', 'Insumos', [
             'insumos' => $insumos,
             'controleInsumoLiberado' => ControleInsumo::liberado($this->db),
             'filtro' => $filtro,
@@ -323,10 +371,10 @@ final class EstoqueController extends BaseGerencia
 
     public function categorias(string $slug): Response
     {
-        if ($r = $this->entrar($slug)) {
+        if ($this->resultadoAjax === null && ($r = $this->entrar($slug))) {
             return $r;
         }
-        return $this->tela('gerencia/estoque/categorias', 'estoque', 'Categorias', [
+        return $this->telaLista('gerencia/estoque/categorias', 'estoque', 'Categorias', [
             'categorias' => (new CategoriaRepository($this->db))->listar($this->restaurante['id']),
             'contagem' => $this->contagem(null, null),
             'abaAtual' => 'categorias',
@@ -425,11 +473,11 @@ final class EstoqueController extends BaseGerencia
 
     public function complementos(string $slug): Response
     {
-        if ($r = $this->entrar($slug)) {
+        if ($this->resultadoAjax === null && ($r = $this->entrar($slug))) {
             return $r;
         }
         $pronto = Esquema::tem($this->db, 'complementos');
-        return $this->tela('gerencia/estoque/complementos', 'estoque', 'Complementos', [
+        return $this->telaLista('gerencia/estoque/complementos', 'estoque', 'Complementos', [
             'pronto' => $pronto,
             'grupos' => $pronto ? (new ComplementoRepository($this->db))->grupos($this->restaurante['id']) : [],
             'contagem' => $this->contagem(null, null),

@@ -59,6 +59,12 @@ $ok(!$m::modeloValido('{{codigo}} {{codigo}} {{marca}}'), 'modelo não repete OT
 $smsModelo = \Cardapim\Services\Cliente\SmsPlataforma::renderizarModelo($m::PADRAO, '482915');
 $ok(is_string($smsModelo) && str_contains($smsModelo, '482915') && strlen($smsModelo) <= 160, 'modelo SMS curto mantém código');
 $ok(\Cardapim\Services\Cliente\SmsPlataforma::renderizarModelo(str_repeat('a', 200) . ' {{codigo}} {{marca}}', '482915') === null, 'modelo longo usa SMS padrão');
+$cfg = ['modelo' => 'padrao', 'modelos' => ['padrao' => $m::PADRAO, 'a123456789abcdef' => 'Código {{codigo}} de {{marca}}']];
+$ok($m::modeloDoCanal($cfg, 'waha') === 'padrao' && $m::modeloDoCanal($cfg, 'sms') === 'padrao', 'configuração antiga preserva modelo');
+$cfg['modelo_sms'] = 'a123456789abcdef';
+$ok($m::modeloDoCanal($cfg, 'waha') === 'padrao' && $m::modeloDoCanal($cfg, 'sms') === 'a123456789abcdef', 'seleção independente por canal');
+$cfg['modelo_sms'] = 'excluido';
+$ok($m::modeloDoCanal($cfg, 'sms') === $m::CONTINGENCIA, 'modelo ausente usa contingência identificada');
 if ($falhas > 0) {
     fwrite(STDERR, "$falhas falha(s).\n");
     exit(1);

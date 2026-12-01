@@ -89,7 +89,9 @@ contem "mensagem de nome repetido" "$tmp/resp.html" 'Já existe um insumo com es
 esperar "editar insumo" "$(enviar "$gj" "/estoque/insumos/$insumo" nome='CI Alface Crespa' unidade=kg estoque_atual='1,5' estoque_minimo='2' ativo=1)" "303 $g/estoque/insumos"
 pagina "$gj" "$g/estoque" >/dev/null
 contem "resumo mostra o insumo abaixo do minimo" "$tmp/pagina.html" 'CI Alface Crespa'
-esperar "repor estoque" "$(enviar "$gj" "/estoque/insumos/$insumo/repor" quantidade='3' | cut -d' ' -f1)" "303"
+t="$(token "$gj" "$g/estoque/insumos")"
+esperar "repor estoque por AJAX" "$(curl -s -b "$gj" -o "$tmp/ajax.json" -w '%{http_code}' -H 'Accept: application/json' -H 'X-Estoque-Acao: 1' --data-urlencode "_csrf=$t" -d _estoque_aba=insumos -d quantidade=3 "$g/estoque/insumos/$insumo/repor")" "200"
+contem "retorno da reposição" "$tmp/ajax.json" 'CI Alface Crespa'
 pagina "$gj" "$g/estoque/insumos/$insumo" >/dev/null
 contem "estoque somado (4,5)" "$tmp/pagina.html" 'value="4,5"'
 esperar "criar categoria" "$(enviar "$gj" /estoque/categorias nome='CI Saladas')" "303 $g/estoque/categorias"
@@ -98,6 +100,21 @@ pagina "$gj" "$g/estoque/produtos" >/dev/null
 contem "produto na lista com preco" "$tmp/pagina.html" 'R$ 19,90'
 produto="$(id_por_link "$tmp/pagina.html" '/estoque/produtos' 'CI Salada')"
 [[ -n "$produto" ]] && ok "id do produto: $produto" || falha "id do produto"
+t="$(token "$gj" "$g/estoque/produtos")"
+esperar "pausa AJAX retorna JSON" "$(curl -s -b "$gj" -o "$tmp/ajax.json" -w '%{http_code}' -H 'Accept: application/json' -H 'X-Estoque-Acao: 1' --data-urlencode "_csrf=$t" -d _estoque_aba=produtos "$g/estoque/produtos/$produto/pausar?filtro=indisponiveis")" "200"
+contem "fragmento da lista sem layout" "$tmp/ajax.json" 'data-estoque-regiao'
+nao_contem "fragmento sem menu" "$tmp/ajax.json" 'painel-sidebar'
+contem "produto pausado no fragmento" "$tmp/ajax.json" 'CI Salada'
+esperar "reativar AJAX" "$(curl -s -b "$gj" -o "$tmp/ajax.json" -w '%{http_code}' -H 'Accept: application/json' -H 'X-Estoque-Acao: 1' --data-urlencode "_csrf=$t" -d _estoque_aba=produtos "$g/estoque/produtos/$produto/pausar?filtro=a-venda")" "200"
+esperar "AJAX exige CSRF" "$(curl -s -b "$gj" -o "$tmp/ajax.json" -w '%{http_code}' -H 'Accept: application/json' -H 'X-Estoque-Acao: 1' -d _estoque_aba=produtos "$g/estoque/produtos/$produto/pausar")" "422"
+esperar "AJAX bloqueia outro restaurante" "$(curl -s -b "$oj" -o /dev/null -w '%{http_code}' -H 'Accept: application/json' -H 'X-Estoque-Acao: 1' -d _estoque_aba=produtos "$g/estoque/produtos/$produto/pausar")" "403"
+esperar "pausar insumo por AJAX" "$(curl -s -b "$gj" -o "$tmp/ajax.json" -w '%{http_code}' -H 'Accept: application/json' -H 'X-Estoque-Acao: 1' --data-urlencode "_csrf=$t" -d _estoque_aba=insumos -d pausado=1 "$g/estoque/insumos/$insumo/pausar?filtro=pausados")" "200"
+contem "insumo pausado no fragmento" "$tmp/ajax.json" 'CI Alface Crespa'
+pagina "$gj" "$g/estoque/produtos?filtro=indisponiveis" >/dev/null
+contem "produto dependente indisponível" "$tmp/pagina.html" 'CI Salada'
+esperar "retomar insumo por AJAX" "$(curl -s -b "$gj" -o "$tmp/ajax.json" -w '%{http_code}' -H 'Accept: application/json' -H 'X-Estoque-Acao: 1' --data-urlencode "_csrf=$t" -d _estoque_aba=insumos -d pausado=0 "$g/estoque/insumos/$insumo/pausar?filtro=ok")" "200"
+esperar "criar categoria por AJAX" "$(curl -s -b "$gj" -o "$tmp/ajax.json" -w '%{http_code}' -H 'Accept: application/json' -H 'X-Estoque-Acao: 1' --data-urlencode "_csrf=$t" -d _estoque_aba=categorias --data-urlencode 'nome=CI Categoria AJAX' "$g/estoque/categorias")" "200"
+contem "categoria no fragmento" "$tmp/ajax.json" 'CI Categoria AJAX'
 esperar "produto sem ficha com controle de estoque recusado" "$(enviar "$gj" /estoque/produtos nome='CI Vazio' preco='5' controle=estoque | cut -d' ' -f1)" "422"
 pagina "$gj" "$g/estoque/insumos" >/dev/null
 contem "insumo usado exibe botao excluir" "$tmp/pagina.html" "/estoque/insumos/$insumo/excluir"

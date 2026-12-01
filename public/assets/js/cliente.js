@@ -244,7 +244,9 @@
     }, 1000);
   };
 
+  let pedindoCodigo = false;
   const pedirCodigo = async () => {
+    if (pedindoCodigo) return false;
     const form = etapas.telefone;
     const digitos = campoTel.value.replace(/\D/g, "");
     if (digitos.length < 10) {
@@ -253,9 +255,13 @@
       return false;
     }
     mostrarErro(form, "");
+    pedindoCodigo = true;
+    const estavaDesabilitado = reenviar.disabled;
+    reenviar.disabled = true;
     ocupado(form, true);
-    const r = await chamar("/api/v1/cliente/codigo", { telefone: digitos });
-    ocupado(form, false);
+    let r;
+    try { r = await chamar("/api/v1/cliente/codigo", { telefone: digitos }); }
+    finally { pedindoCodigo = false; ocupado(form, false); reenviar.disabled = estavaDesabilitado; }
     if (!r.ok) {
       if (etapaAtual === "codigo") mostrarErro(etapas.codigo, r.mensagem);
       else mostrarErro(form, r.mensagem);

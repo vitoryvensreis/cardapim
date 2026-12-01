@@ -179,6 +179,8 @@ final class IntegracoesController extends BasePlataforma
                 if ($id !== '') {
                     if (!isset($config['modelos'][$id])) throw new \DomainException('Modelo não encontrado.');
                     $config['modelo'] = $id;
+                    $config['modelo_waha'] = $id;
+                    $config['modelo_sms'] = $id;
                 }
                 $config['ativo'] = $this->post('ativo') === '1';
                 $config['peso_waha'] = $peso;
@@ -198,9 +200,10 @@ final class IntegracoesController extends BasePlataforma
         $acao = $this->post('acao');
         $id = $this->post('id');
         $texto = $this->post('texto_modelo');
+        $canal = $this->post('canal');
         $ajax = ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json';
         try {
-            $repo->alterar(static function (array $config) use ($acao, $id, $texto): array {
+            $repo->alterar(static function (array $config) use ($acao, $id, $texto, $canal): array {
                 if ($acao === 'adicionar') {
                     if (!\Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository::modeloValido($texto)) throw new \DomainException('Use {{codigo}} e {{marca}}, uma vez cada, sem links ou HTML, com até 300 caracteres.');
                     if (in_array($texto, $config['modelos'], true)) throw new \DomainException('Este modelo já está cadastrado.');
@@ -208,10 +211,20 @@ final class IntegracoesController extends BasePlataforma
                     $config['modelos'][bin2hex(random_bytes(8))] = $texto;
                 } elseif ($acao === 'selecionar') {
                     if (!isset($config['modelos'][$id])) throw new \DomainException('Modelo não encontrado.');
-                    $config['modelo'] = $id;
+                    if (!in_array($canal, ['waha', 'sms'], true)) throw new \DomainException('Selecione o canal do modelo.');
+                    if ($canal === 'sms' && \Cardapim\Services\Cliente\SmsPlataforma::renderizarModelo($config['modelos'][$id], '482915') === null) throw new \DomainException('Este texto não cabe em um SMS curto.');
+                    // Materializa os dois valores antes de mudar o legado, sem trocar o outro canal.
+                    foreach (['waha', 'sms'] as $c) {
+                        $config['modelo_' . $c] = \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository::modeloDoCanal($config, $c);
+                    }
+                    $config['modelo_' . $canal] = $id;
+                    if ($canal === 'waha') $config['modelo'] = $id;
                 } elseif ($acao === 'excluir') {
                     if (!isset($config['modelos'][$id])) throw new \DomainException('Modelo não encontrado.');
-                    if ($config['modelo'] === $id) throw new \DomainException('Selecione outro modelo antes de excluir o modelo ativo.');
+                    foreach (['waha', 'sms'] as $c) {
+                        if (\Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository::modeloDoCanal($config, $c) === $id) throw new \DomainException('Selecione outro modelo para o canal que está usando este texto.');
+                    }
+                    if ($config['modelo'] === $id) $config['modelo'] = $config['modelo_waha'] ?? 'padrao';
                     unset($config['modelos'][$id]);
                 } else {
                     throw new \DomainException('Ação inválida.');
