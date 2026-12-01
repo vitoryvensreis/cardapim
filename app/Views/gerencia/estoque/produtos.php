@@ -10,7 +10,8 @@ use Cardapim\Shared\MidiaUrl;
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $filtros = ['todos' => 'Todos', 'a-venda' => 'À venda', 'indisponiveis' => 'Fora de venda'];
 ?>
-<div class="painel-page">
+<div class="painel-page" data-estoque-lista="produtos">
+    <?php if (empty($estoqueFragmento)): ?>
     <header class="painel-cabecalho">
         <div>
             <h1>Estoque</h1>
@@ -21,7 +22,10 @@ $filtros = ['todos' => 'Todos', 'a-venda' => 'À venda', 'indisponiveis' => 'For
         </div>
     </header>
 
+    <?php endif; ?>
     <?php require __DIR__ . '/_abas.php'; ?>
+    <?php if (empty($estoqueFragmento)): ?><p class="estoque-ajax-aviso" data-estoque-aviso role="status" aria-live="polite" hidden></p><?php endif; ?>
+    <div data-estoque-regiao>
 
     <?php if ($contagem['produtos'] === 0): ?>
         <section class="bloco">
@@ -90,7 +94,7 @@ $filtros = ['todos' => 'Todos', 'a-venda' => 'À venda', 'indisponiveis' => 'For
                                 Dá para vender <?= $e(\Cardapim\Modules\Inventory\QuantidadeVenda::quanto((int) ($d['restante'] ?? (int) $d['porcoes'] * 1000), (string) ($d['unidade'] ?? 'un'))) ?>
                             <?php endif; ?>
                             <?php if (!empty($p['id_insumo_proprio'])): $siglaProprio = ['un' => 'un', 'kg' => 'kg', 'l' => 'L'][(string) ($p['unidade_venda'] ?? 'un')] ?? 'un'; ?>
-                                <form class="repor repor-produto" method="post" action="<?= $e($base . '/estoque/insumos/' . (int) $p['id_insumo_proprio'] . '/repor') ?>">
+                                <form data-estoque-acao class="repor repor-produto" method="post" action="<?= $e($base . '/estoque/insumos/' . (int) $p['id_insumo_proprio'] . '/repor') ?>">
                                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                                     <label class="sr-only" for="chegou-<?= $id ?>">Quanto chegou de <?= $e((string) $p['nome']) ?></label>
                                     <span class="repor-campo">
@@ -102,14 +106,14 @@ $filtros = ['todos' => 'Todos', 'a-venda' => 'À venda', 'indisponiveis' => 'For
                             <?php endif; ?>
                         </span>
                         <div class="lista-acoes">
-                            <form method="post" action="<?= $e($base . '/estoque/produtos/' . $id . '/pausar') ?>">
+                            <form data-estoque-acao method="post" action="<?= $e($base . '/estoque/produtos/' . $id . '/pausar') ?>">
                                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                                 <button class="btn-icone" type="submit" title="<?= $pausado ? 'Voltar a vender' : 'Pausar a venda' ?>">
                                     <?= Icon::svg($pausado ? 'rotate-ccw' : 'power', 'icon-sm') ?><span><?= $pausado ? 'Vender' : 'Pausar' ?></span>
                                 </button>
                             </form>
                             <a class="btn-icone" href="<?= $e($base . '/estoque/produtos/' . $id) ?>"><?= Icon::svg('pencil', 'icon-sm') ?><span>Editar</span></a>
-                            <form method="post" action="<?= $e($base . '/estoque/produtos/' . $id . '/excluir') ?>"
+                            <form data-estoque-acao method="post" action="<?= $e($base . '/estoque/produtos/' . $id . '/excluir') ?>"
                                   data-confirm="O produto deixará de aparecer no cardápio. Se tiver pedidos ou vínculo com o iFood, será arquivado para preservar o histórico. Se foi publicado pelo Deliveryzim no iFood, a exclusão será sincronizada; itens apenas vinculados serão pausados."
                                   data-confirm-titulo="Excluir &quot;<?= $e((string) $p['nome']) ?>&quot;?" data-confirm-acao="Excluir produto" data-confirm-perigo="1">
                                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -122,4 +126,5 @@ $filtros = ['todos' => 'Todos', 'a-venda' => 'À venda', 'indisponiveis' => 'For
             <p class="lista-vazia" id="produtos-nenhum" hidden>Nenhum produto encontrado com essa busca.</p>
         <?php endif; ?>
     <?php endif; ?>
+    </div>
 </div>

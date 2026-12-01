@@ -102,16 +102,19 @@
     // Partes trocadas: quem guarda estado na tela (ex.: aba Entrega do balcao) religa.
     document.dispatchEvent(new CustomEvent("cardapim:regioes-trocadas"));
   };
+  let enviandoAjax = false;
   let atualizando = false;
   let pendente = false;
   const atualizarTela = async () => {
     if (!$("[data-regiao]")) return;
-    if (atualizando || ocupado()) { pendente = true; return; }
+    if (atualizando || enviandoAjax || ocupado()) { pendente = true; return; }
     atualizando = true;
     try {
       const r = await fetch(window.location.href, { headers: { Accept: "text/html" }, credentials: "same-origin", cache: "no-store" });
       if (r.ok && new URL(r.url).pathname === window.location.pathname) {
-        trocar(new DOMParser().parseFromString(await r.text(), "text/html"));
+        const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+        if (enviandoAjax || ocupado()) pendente = true;
+        else trocar(doc);
       }
     } catch (e) { /* sem conexao: tenta no proximo aviso */ }
     atualizando = false;
@@ -168,12 +171,16 @@
 
   /* ---------- Formularios sem recarregar ---------- */
   const enviarAjax = async (form, submitter) => {
+    if (enviandoAjax) return;
+    enviandoAjax = true;
     const botoes = $$('button[type="submit"]', form);
-    botoes.forEach((b) => { b.disabled = true; });
+    const estados = botoes.map(b => b.disabled);
     form.setAttribute("aria-busy", "true");
     try {
       const dados = new FormData(form, submitter || undefined);
+      botoes.forEach((b) => { b.disabled = true; });
       const r = await fetch(form.action, { method: "POST", body: dados, credentials: "same-origin", headers: { Accept: "text/html" } });
+      if (!r.ok) throw new Error("Resposta não confirmada");
       const destino = new URL(r.url);
       if (destino.pathname !== window.location.pathname) {
         window.location.assign(r.url);
@@ -181,6 +188,7 @@
       }
       const doc = new DOMParser().parseFromString(await r.text(), "text/html");
       const flash = $("[data-flash]", doc);
+      if (!doc.querySelector("[data-regiao]")) throw new Error("Região ausente");
       const dialogo = form.closest("dialog");
       if (dialogo) dialogo.close();
       trocar(doc);
@@ -190,16 +198,42 @@
       }
       form.reset();
     } catch (e) {
-      form.submit(); // sem conexao com o fetch: envia do jeito normal
+      // O POST pode ter sido confirmado no banco antes da perda da resposta.
+      // Nunca repetir automaticamente. Consultar apenas o estado atual.
+      try {
+        const atual = await fetch(window.location.href, {method: "GET", credentials: "same-origin", cache: "no-store", headers: {Accept: "text/html"}});
+        if (atual.ok && new URL(atual.url).pathname === window.location.pathname) {
+          const doc = new DOMParser().parseFromString(await atual.text(), "text/html");
+          if (!doc.querySelector("[data-regiao]")) throw new Error("Região ausente");
+          trocar(doc);
+          const dialogo = form.closest("dialog");
+          if (dialogo?.open) dialogo.close();
+          avisar("Confira a comanda antes de tentar novamente.", "erro");
+        } else {
+          avisar("Confira a comanda antes de tentar novamente.", "erro");
+        }
+      } catch (_) {
+        avisar("Sem confirmação. Confira a comanda antes de tentar novamente.", "erro");
+      }
     } finally {
-      botoes.forEach((b) => { b.disabled = false; });
+      enviandoAjax = false;
+      botoes.forEach((b, i) => { b.disabled = estados[i]; b.classList.remove("is-loading"); const label = b.querySelector("span"); if (label?.dataset.original) label.textContent = label.dataset.original; });
       form.removeAttribute("aria-busy");
+      if (pendente) { pendente = false; atualizarTela(); }
     }
   };
   document.addEventListener("submit", (ev) => {
     const form = ev.target;
     if (!(form instanceof HTMLFormElement) || !form.matches("[data-ajax]") || ev.defaultPrevented) return;
     ev.preventDefault();
+    if (enviandoAjax) {
+      if (form.getAttribute("aria-busy") !== "true" && ev.submitter) {
+        ev.submitter.classList.remove("is-loading");
+        const label = ev.submitter.querySelector("span");
+        if (label?.dataset.original) label.textContent = label.dataset.original;
+      }
+      return;
+    }
     enviarAjax(form, ev.submitter);
   });
 

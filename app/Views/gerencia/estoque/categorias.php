@@ -5,7 +5,8 @@ use Cardapim\Core\Icon;
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $pageStyles = [...($pageStyles ?? []), 'css/impressoras.css'];
 ?>
-<div class="painel-page">
+<div class="painel-page" data-estoque-lista="categorias">
+    <?php if (empty($estoqueFragmento)): ?>
     <header class="painel-cabecalho">
         <div>
             <h1>Estoque</h1>
@@ -13,12 +14,15 @@ $pageStyles = [...($pageStyles ?? []), 'css/impressoras.css'];
         </div>
     </header>
 
+    <?php endif; ?>
     <?php require __DIR__ . '/_abas.php'; ?>
+    <?php if (empty($estoqueFragmento)): ?><p class="estoque-ajax-aviso" data-estoque-aviso role="status" aria-live="polite" hidden></p><?php endif; ?>
+    <div data-estoque-regiao>
     <p><a class="btn btn-outline btn-sm" href="<?= $e($base . '/estoque/organizar') ?>"><?= Icon::svg('move', 'icon-sm') ?>Organizar cardápio</a></p>
 
     <section class="bloco" aria-labelledby="titulo-nova-categoria">
         <div class="bloco-cabecalho"><h2 id="titulo-nova-categoria"><?= Icon::svg('plus') ?>Nova categoria</h2></div>
-        <form class="linha-form" method="post" action="<?= $e($base . '/estoque/categorias') ?>">
+        <form data-estoque-acao class="linha-form" method="post" action="<?= $e($base . '/estoque/categorias') ?>">
             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
             <label class="sr-only" for="nova-categoria">Nome da nova categoria</label>
             <input class="campo-simples" id="nova-categoria" name="nome" maxlength="80" required placeholder="Exemplo: Lanches" autocomplete="off">
@@ -39,7 +43,7 @@ $pageStyles = [...($pageStyles ?? []), 'css/impressoras.css'];
             <li class="lista-cabecalho" aria-hidden="true"><span>Nome (toque para renomear)</span><span>Produtos</span><span class="lista-cab-acoes">Ações</span></li>
             <?php foreach ($categorias as $c): $id = (int) $c['id']; ?>
                 <li class="lista-item">
-                    <form class="linha-form" method="post" action="<?= $e($base . '/estoque/categorias/' . $id) ?>" id="renomear-<?= $id ?>">
+                    <form data-estoque-acao class="linha-form" method="post" action="<?= $e($base . '/estoque/categorias/' . $id) ?>" id="renomear-<?= $id ?>">
                         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                         <label class="sr-only" for="categoria-<?= $id ?>">Nome da categoria</label>
                         <input class="campo-simples" id="categoria-<?= $id ?>" name="nome" value="<?= $e($c['nome']) ?>" maxlength="80" required autocomplete="off">
@@ -54,7 +58,7 @@ $pageStyles = [...($pageStyles ?? []), 'css/impressoras.css'];
                     </span>
                     <div class="lista-acoes">
                         <a class="btn-icone" href="<?= $e($base . '/estoque/produtos/novo?categoria=' . $id) ?>"><?= Icon::svg('plus', 'icon-sm') ?><span>Produto</span></a>
-                        <form method="post" action="<?= $e($base . '/estoque/categorias/' . $id . '/excluir') ?>"
+                        <form data-estoque-acao method="post" action="<?= $e($base . '/estoque/categorias/' . $id . '/excluir') ?>"
                               data-confirm="<?= $c['produtos'] > 0 ? $e('Os ' . $c['produtos'] . ' produto(s) desta categoria continuam no cardápio, mas ficam sem categoria.') : 'A categoria será apagada.' ?>"
                               data-confirm-titulo="Excluir a categoria &quot;<?= $e($c['nome']) ?>&quot;?" data-confirm-acao="Excluir categoria" data-confirm-perigo="1">
                             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -99,4 +103,5 @@ $pageStyles = [...($pageStyles ?? []), 'css/impressoras.css'];
             </section>
         <?php endif; ?>
     <?php endif; ?>
+    </div>
 </div>

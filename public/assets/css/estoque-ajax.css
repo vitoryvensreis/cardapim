@@ -1,0 +1,3 @@
+[data-estoque-lista] [data-estoque-acao][aria-busy="true"] button[type="submit"] { opacity:.65; cursor:wait; }
+.estoque-ajax-aviso { position:fixed; z-index:30; inset:auto 1rem 1rem auto; max-width:min(30rem,calc(100vw - 2rem)); padding:.8rem 1rem; background:var(--c-wine); color:#fff; border-radius:var(--r-md); box-shadow:0 4px 18px #0002; }
+.estoque-ajax-aviso[data-tipo="erro"] { background:#8b301d; }

@@ -87,7 +87,12 @@ final class CodigoVerificacao
             $nome = $novo ? (string) $nome : ($c instanceof MetaOtpPlataforma ? 'meta' : ($c->canal() === 'sms' ? 'sms' : 'waha'));
             try {
                 if ($novo) $this->roteamento->enviar($nome, $c, $telefone, $codigo);
-                else $c->enviarCodigo($telefone, $codigo);
+                else {
+                    $c->enviarCodigo($telefone, $codigo);
+                    if ($c instanceof SmsPlataforma || $c instanceof WhatsAppPlataforma) {
+                        $this->roteamento?->registrarPadrao($nome);
+                    }
+                }
                 $provedor = $nome;
                 $this->roteamento?->contar($nome, 'aceito');
                 $canal = $c->canal();
@@ -103,6 +108,15 @@ final class CodigoVerificacao
                 }
                 $this->roteamento?->contar($nome, 'falha');
                 error_log('[Deliveryzim] Codigo do cliente: falha no canal ' . $nome . ', tentando alternativa disponível.');
+            } catch (\Throwable $erro) {
+                // Um erro inesperado pode ocorrer após o provedor aceitar a solicitação.
+                // Preserva o código e a espera, sem disparar por outro canal automaticamente.
+                $this->roteamento?->contar($nome, 'incerto');
+                error_log('[Deliveryzim] Codigo do cliente: resultado incerto em ' . $nome . ' (' . get_class($erro) . ').');
+                $canal = $c->canal();
+                $provedor = $nome;
+                $incerto = true;
+                break;
             }
         }
         if ($canal === null) {
@@ -119,7 +133,7 @@ final class CodigoVerificacao
             'provedor' => $provedor,
         ]);
         return ['ok' => true, 'espera' => self::ESPERA_REENVIO, 'telefone' => Documento::formatarTelefone($telefone), 'canal' => $canal,
-            'reenvio_canal' => $novo && $canal === 'sms' ? 'whatsapp' : 'sms',
+            'reenvio_canal' => $novo ? $this->roteamento->reenvioCanal((string) $provedor) : 'sms',
             'mensagem' => $incerto ? 'Solicitamos o código, mas ainda não conseguimos confirmar o envio. Aguarde ou peça outro após 60 segundos.'
                 : ($canal === 'sms' ? 'Solicitamos um código por SMS para o seu celular.' : 'Solicitamos um código para o seu WhatsApp.')];
     }

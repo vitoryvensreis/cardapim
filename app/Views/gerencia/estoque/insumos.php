@@ -19,7 +19,8 @@ $etiquetas = [
     AnaliseEstoque::SEM_CONTROLE => ['etiqueta-neutra', 'infinity', 'Sem controle'],
 ];
 ?>
-<div class="painel-page">
+<div class="painel-page" data-estoque-lista="insumos">
+    <?php if (empty($estoqueFragmento)): ?>
     <header class="painel-cabecalho">
         <div>
             <h1>Estoque</h1>
@@ -30,7 +31,10 @@ $etiquetas = [
         </div>
     </header>
 
+    <?php endif; ?>
     <?php require __DIR__ . '/_abas.php'; ?>
+    <?php if (empty($estoqueFragmento)): ?><p class="estoque-ajax-aviso" data-estoque-aviso role="status" aria-live="polite" hidden></p><?php endif; ?>
+    <div data-estoque-regiao>
 
     <?php if ($contagem['insumos'] === 0): ?>
         <section class="bloco">
@@ -85,19 +89,27 @@ $etiquetas = [
                                     <small>Sem controle de quantidade</small>
                                 <?php endif; ?>
                             </span>
+                            <?php if ($controla): ?>
+                                <form data-estoque-acao class="repor repor-produto" method="post" action="<?= $e($base . '/estoque/insumos/' . $id . '/repor') ?>">
+                                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                                    <label class="sr-only" for="repor-insumo-<?= $id ?>">Quanto chegou de <?= $e((string) $i['nome']) ?></label>
+                                    <span class="repor-campo"><input id="repor-insumo-<?= $id ?>" name="quantidade" inputmode="decimal" autocomplete="off" placeholder="Chegou mais" data-mask="quantity" required><span aria-hidden="true"><?= $e($u->sigla()) ?></span></span>
+                                    <button class="btn btn-outline btn-sm" type="submit"><?= Icon::svg('plus', 'icon-sm') ?>Somar</button>
+                                </form>
+                            <?php endif; ?>
                         </span>
                         <span class="lista-dado" data-rotulo="Mínimo"><?= !$controla ? '<span class="texto-suave">Sem controle</span>' : ($a['minimo'] > 0 ? $e($u->formatar($a['minimo'])) : '<span class="texto-suave">Não definido</span>') ?></span>
                         <span class="lista-dado" data-rotulo="Custo"><?= $i['custo_unitario'] !== null ? $e('R$ ' . Numero::decimalCampo((string) $i['custo_unitario']) . ' / ' . $u->sigla()) : '<span class="texto-suave">Não informado</span>' ?></span>
                         <div class="lista-acoes">
                             <a class="btn-icone" href="<?= $e($base . '/estoque/insumos/' . $id) ?>"><?= Icon::svg('pencil', 'icon-sm') ?><span>Editar</span></a>
                             <?php if ($controleLiberado): ?>
-                                <form method="post" action="<?= $e($base . '/estoque/insumos/' . $id . '/pausar') ?>">
+                                <form data-estoque-acao method="post" action="<?= $e($base . '/estoque/insumos/' . $id . '/pausar') ?>">
                                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                                     <input type="hidden" name="pausado" value="<?= $pausado ? '0' : '1' ?>">
                                     <button type="submit" class="btn-icone" aria-label="<?= $e(($pausado ? 'Retomar ' : 'Pausar ') . $i['nome']) ?>"><?= Icon::svg($pausado ? 'play' : 'pause', 'icon-sm') ?><span><?= $pausado ? 'Retomar' : 'Pausar' ?></span></button>
                                 </form>
                             <?php endif; ?>
-                            <form method="post" action="<?= $e($base . '/estoque/insumos/' . $id . '/excluir') ?>"
+                            <form data-estoque-acao method="post" action="<?= $e($base . '/estoque/insumos/' . $id . '/excluir') ?>"
                                   data-confirm="O insumo será removido da lista sem apagar o histórico. Se estiver em fichas técnicas, produtos e complementos afetados ficarão indisponíveis até você substituir o insumo."
                                   data-confirm-titulo="Excluir &quot;<?= $e((string) $i['nome']) ?>&quot;?" data-confirm-acao="Excluir insumo" data-confirm-perigo="1">
                                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -110,4 +122,5 @@ $etiquetas = [
             <p class="lista-vazia" id="insumos-nenhum" hidden>Nenhum insumo encontrado com essa busca.</p>
         <?php endif; ?>
     <?php endif; ?>
+    </div>
 </div>

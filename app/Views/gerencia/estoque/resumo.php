@@ -12,7 +12,8 @@ $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBS
 $comprar = [...$analise['emFalta'], ...$analise['baixos']];
 $vazio = $analise['totalInsumos'] === 0 && $analise['totalProdutos'] === 0;
 ?>
-<div class="painel-page">
+<div class="painel-page" data-estoque-lista="resumo">
+    <?php if (empty($estoqueFragmento)): ?>
     <header class="painel-cabecalho">
         <div>
             <h1>Estoque</h1>
@@ -24,7 +25,10 @@ $vazio = $analise['totalInsumos'] === 0 && $analise['totalProdutos'] === 0;
         </div>
     </header>
 
+    <?php endif; ?>
     <?php require __DIR__ . '/_abas.php'; ?>
+    <?php if (empty($estoqueFragmento)): ?><p class="estoque-ajax-aviso" data-estoque-aviso role="status" aria-live="polite" hidden></p><?php endif; ?>
+    <div data-estoque-regiao>
 
     <?php if ($vazio): ?>
         <section class="bloco">
@@ -91,7 +95,7 @@ $vazio = $analise['totalInsumos'] === 0 && $analise['totalProdutos'] === 0;
                                 <span class="nivel-barra" aria-hidden="true"><span class="n-<?= (int) $a['nivel'] ?>"></span></span>
                                 <small class="nivel-legenda">Mínimo: <?= $e($u->formatar($a['minimo'])) ?></small>
                             </div>
-                            <form class="repor" method="post" action="<?= $e($base . '/estoque/insumos/' . (int) $insumo['id'] . '/repor') ?>">
+                            <form data-estoque-acao class="repor" method="post" action="<?= $e($base . '/estoque/insumos/' . (int) $insumo['id'] . '/repor') ?>">
                                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                                 <label class="sr-only" for="repor-<?= (int) $insumo['id'] ?>">Quanto chegou de <?= $e((string) $insumo['nome']) ?></label>
                                 <span class="repor-campo">
@@ -152,4 +156,5 @@ $vazio = $analise['totalInsumos'] === 0 && $analise['totalProdutos'] === 0;
             </section>
         </div>
     <?php endif; ?>
+    </div>
 </div>
