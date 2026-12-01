@@ -367,13 +367,14 @@ final class IntegracoesController extends BasePlataforma
         return $this->tela('gerencia/integracoes/whatsapp', 'integracoes', 'WhatsApp', [
             'plataforma' => true,
             'filaWhatsApp' => \Cardapim\Services\WhatsApp\FilaWhatsApp::resumo($this->db),
+            'pageStyles' => ['css/integracoes-comunicacao.css'],
             'otpConfig' => (new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db))->buscar(),
             'otpResumo' => (new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db))->resumo(),
             'integracao' => (new IntegracaoRepository($this->db))->buscar(null, 'whatsapp'),
             'disponivel' => WhatsAppProvedores::algumDisponivel(),
             'erros' => $erros,
             'valores' => $valores,
-            'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
+            'pageScripts' => ['js/forms.js', 'js/integracoes.js', 'js/integracoes-comunicacao.js'],
         ], $status);
     }
 

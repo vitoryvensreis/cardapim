@@ -143,6 +143,11 @@ echo "Monitoramento passivo das lojas"
 pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
 contem "monitoramento passivo no painel" "$tmp/pagina.html" 'Monitoramento de conexão'
 contem "central OTP visível na plataforma" "$tmp/pagina.html" 'Autenticação dos clientes'
+contem "estilos específicos externos" "$tmp/pagina.html" 'integracoes-comunicacao.css'
+contem "script de prévia externo" "$tmp/pagina.html" 'integracoes-comunicacao.js'
+contem "campo de telefone com máscara" "$tmp/pagina.html" 'data-mask="phone"'
+contem "distribuição visual" "$tmp/pagina.html" 'data-otp-barra'
+contem "monitoramento por canal" "$tmp/pagina.html" 'Solicitações aceitas'
 esperar "configuracao OTP exige CSRF" "$(curl -s -o /dev/null -b "$aj" -w '%{http_code}' -X POST -d peso_waha=70 "$p/integracoes/whatsapp/otp")" "303"
 esperar "salvar configuracao OTP sem ativar" "$(enviar "$aj" "$p/integracoes/whatsapp/otp" peso_waha=65 modelo=novo 'texto_modelo=Código {{codigo}} para {{marca}}' | cut -d' ' -f1)" "303"
 pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
