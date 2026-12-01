@@ -98,6 +98,7 @@ final class ClienteController
 
     private function codigos(): CodigoVerificacao
     {
-        return new CodigoVerificacao(MetaOtpPlataforma::canalDaPlataforma(Database::connect()), null, SmsPlataforma::daPlataforma(Database::connect()));
+        $db = Database::connect();
+        return new CodigoVerificacao(MetaOtpPlataforma::canalDaPlataforma($db), null, SmsPlataforma::daPlataforma($db), \Cardapim\Services\Cliente\RoteamentoOtp::criar($db));
     }
 }

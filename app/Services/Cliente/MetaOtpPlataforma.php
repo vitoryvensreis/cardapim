@@ -22,6 +22,11 @@ final class MetaOtpPlataforma implements CanalCodigo
 
     public static function canalDaPlataforma(PDO $db): CanalCodigo
     {
+        return self::oficial($db) ?? new WhatsAppPlataforma($db);
+    }
+
+    public static function oficial(PDO $db): ?self
+    {
         try {
             $dados = (new MetaOtpRepository($db))->buscar();
             if (($dados['ativo'] ?? false) === true
@@ -31,7 +36,7 @@ final class MetaOtpPlataforma implements CanalCodigo
         } catch (Throwable $erro) {
             error_log('[Deliveryzim] Configuração Meta OTP indisponível: ' . get_class($erro));
         }
-        return new WhatsAppPlataforma($db);
+        return null;
     }
 
     public function canal(): string

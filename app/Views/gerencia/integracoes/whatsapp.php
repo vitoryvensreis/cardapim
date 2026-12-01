@@ -26,6 +26,38 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
         <?php require __DIR__ . '/_status.php'; ?>
     </header>
 
+    <?php if ($plataforma && isset($otpConfig, $otpResumo)): ?>
+        <section class="bloco" id="otp" aria-labelledby="titulo-otp">
+            <div class="bloco-cabecalho">
+                <h2 id="titulo-otp"><?= Icon::svg('shield-check') ?>Autenticação dos clientes</h2>
+                <p>Escolha a distribuição dos códigos solicitados pelos clientes. SMS é contingência. A Meta continua com seu modelo aprovado.</p>
+            </div>
+            <form method="post" action="<?= $e($base . '/integracoes/whatsapp/otp') ?>">
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <label><input type="checkbox" name="ativo" value="1"<?= !empty($otpConfig['ativo']) ? ' checked' : '' ?>> Ativar distribuição de canais</label>
+                <?= Campo::texto(['nome' => 'peso_waha', 'rotulo' => 'Percentual inicial pelo WhatsApp auxiliar (0 a 100)', 'valor' => (string) $otpConfig['peso_waha'], 'attrs' => ['inputmode' => 'numeric', 'required' => true], 'dica' => 'O restante segue pela Meta. Se o WhatsApp auxiliar estiver offline, SMS primeiro.']) ?>
+                <label for="otp-modelo">Modelo utilizado no WhatsApp auxiliar</label>
+                <select id="otp-modelo" name="modelo">
+                    <?php foreach ($otpConfig['modelos'] as $id => $texto): ?>
+                        <option value="<?= $e((string) $id) ?>"<?= $id === $otpConfig['modelo'] ? ' selected' : '' ?>><?= $e(mb_substr($texto, 0, 90)) ?></option>
+                    <?php endforeach; ?>
+                    <option value="novo">Cadastrar novo modelo</option>
+                </select>
+                <?= Campo::areaTexto(['nome' => 'texto_modelo', 'rotulo' => 'Novo texto ou edição do modelo escolhido', 'valor' => '', 'attrs' => ['maxlength' => 300, 'rows' => 3], 'dica' => 'Use {{codigo}} e {{marca}}. Deixe vazio para manter o texto. A validade e o aviso de segurança são acrescentados automaticamente.']) ?>
+                <p class="texto-suave">Um modelo ativo por vez. Não use a integração auxiliar para contornar restrições da conta.</p>
+                <div class="bloco-rodape"><button class="btn btn-primary" type="submit">Salvar autenticação</button></div>
+            </form>
+            <h3 class="avisos-titulo">Solicitações de hoje</h3>
+            <dl>
+                <?php foreach (['waha' => 'WhatsApp auxiliar', 'meta' => 'Meta oficial', 'sms' => 'SMS'] as $nome => $rotulo): ?>
+                    <dt><?= $e($rotulo) ?></dt>
+                    <dd><?= (int) $otpResumo[$nome]['aceito'] ?> aceitas · <?= (int) $otpResumo[$nome]['falha'] ?> falhas · <?= (int) $otpResumo[$nome]['incerto'] ?> incertas</dd>
+                <?php endforeach; ?>
+            </dl>
+            <p class="texto-suave">Aceitação pelo provedor não confirma entrega ao aparelho. O SMS não possui confirmação de entrega nesta integração.</p>
+        </section>
+    <?php endif; ?>
+
     <?php if (!$disponivel): ?>
         <section class="bloco">
             <div class="lista-vazia">

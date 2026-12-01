@@ -156,6 +156,33 @@ final class IntegracoesController extends BasePlataforma
         return $this->telaWhatsapp([], ['mensagem' => 'Olá! Esta é uma mensagem de teste do WhatsApp da plataforma ' . marca() . '.']);
     }
 
+    public function whatsappOtpSalvar(): Response
+    {
+        if ($r = $this->entrar(true)) return $r;
+        $repo = new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db);
+        $config = $repo->buscar();
+        $peso = filter_var($this->post('peso_waha'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 100]]);
+        if ($peso === false) return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', 'Informe um percentual de 0 a 100.');
+        $id = $this->post('modelo');
+        $texto = trim($this->post('texto_modelo'));
+        if ($texto !== '') {
+            if (!\Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository::modeloValido($texto)) return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', 'O modelo precisa conter {{codigo}} e {{marca}}, sem links ou HTML, com até 300 caracteres.');
+            if ($id === 'novo') {
+                if (count($config['modelos']) >= 100) return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', 'Limite de 100 modelos cadastrados.');
+                $id = bin2hex(random_bytes(8));
+            }
+            if ($id !== 'padrao' && preg_match('/\A[a-f0-9]{16}\z/', $id) !== 1) return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', 'Modelo inválido.');
+            $config['modelos'][$id] = $texto;
+        }
+        if (!isset($config['modelos'][$id])) return $this->voltar('/painel/integracoes/whatsapp#otp', 'erro', 'Selecione um modelo válido ou cadastre um novo.');
+        $config['ativo'] = $this->post('ativo') === '1';
+        $config['peso_waha'] = $peso;
+        $config['modelo'] = $id;
+        $repo->salvar($config);
+        \Cardapim\Services\Auditoria::registrar($this->usuario, 'Autenticação: configuração salva', 'Canais e modelo selecionado atualizados.');
+        return $this->voltar('/painel/integracoes/whatsapp#otp', 'sucesso', 'Configuração de autenticação salva.');
+    }
+
     public function whatsappConectar(): Response
     {
         return $this->acao(fn (): Resultado => $this->whatsappServico()->conectar(), '/painel/integracoes/whatsapp');
@@ -340,6 +367,8 @@ final class IntegracoesController extends BasePlataforma
         return $this->tela('gerencia/integracoes/whatsapp', 'integracoes', 'WhatsApp', [
             'plataforma' => true,
             'filaWhatsApp' => \Cardapim\Services\WhatsApp\FilaWhatsApp::resumo($this->db),
+            'otpConfig' => (new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db))->buscar(),
+            'otpResumo' => (new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db))->resumo(),
             'integracao' => (new IntegracaoRepository($this->db))->buscar(null, 'whatsapp'),
             'disponivel' => WhatsAppProvedores::algumDisponivel(),
             'erros' => $erros,

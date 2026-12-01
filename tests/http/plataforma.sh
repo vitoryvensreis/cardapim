@@ -142,6 +142,12 @@ contem "visao geral mostra o numero" "$tmp/pagina.html" 'Número: '
 echo "Monitoramento passivo das lojas"
 pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
 contem "monitoramento passivo no painel" "$tmp/pagina.html" 'Monitoramento de conexão'
+contem "central OTP visível na plataforma" "$tmp/pagina.html" 'Autenticação dos clientes'
+esperar "configuracao OTP exige CSRF" "$(curl -s -o /dev/null -b "$aj" -w '%{http_code}' -X POST -d peso_waha=70 "$p/integracoes/whatsapp/otp")" "303"
+esperar "salvar configuracao OTP sem ativar" "$(enviar "$aj" "$p/integracoes/whatsapp/otp" peso_waha=65 modelo=novo 'texto_modelo=Código {{codigo}} para {{marca}}' | cut -d' ' -f1)" "303"
+pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
+contem "modelo cadastrado e persistido" "$tmp/pagina.html" 'Código {{codigo}} para {{marca}}'
+esperar "restaurar configuracao OTP" "$(enviar "$aj" "$p/integracoes/whatsapp/otp" peso_waha=70 modelo=padrao | cut -d' ' -f1)" "303"
 nao_contem "formulario de teste automatico removido" "$tmp/pagina.html" '/integracoes/whatsapp/teste-automatico'
 nao_contem "controle de intervalo removido" "$tmp/pagina.html" 'name="intervalo"'
 pagina "$gj" "$g/integracoes/whatsapp" >/dev/null
