@@ -14,47 +14,88 @@ $numero = (string) ($integracao['dados']['numero'] ?? '');
 $plataforma = !empty($plataforma);
 $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
 ?>
-<div class="painel-page painel-page-form">
+<div class="painel-page painel-page-form<?= $plataforma ? ' integracoes-comunicacao' : '' ?>">
     <header class="painel-cabecalho">
         <div>
             <a class="voltar-link" href="<?= $e($base . '/integracoes') ?>"><?= Icon::svg('arrow-left', 'icon-sm') ?>Integrações</a>
-            <h1>WhatsApp</h1>
+            <h1><?= $plataforma ? 'WhatsApp auxiliar' : 'WhatsApp' ?></h1>
             <p><?= $plataforma
-                ? 'Número da plataforma ' . marca() . ': envia os códigos de verificação para os clientes entrarem só com o telefone. É separado do WhatsApp de cada restaurante.'
+                ? 'Gerencie o número auxiliar da plataforma, os códigos de acesso e a saúde das filas. As conexões das lojas são independentes.'
                 : 'Conecte o WhatsApp do restaurante para enviar avisos aos clientes e, depois, atender por ele.' ?></p>
         </div>
         <?php require __DIR__ . '/_status.php'; ?>
     </header>
 
     <?php if ($plataforma && isset($otpConfig, $otpResumo)): ?>
-        <section class="bloco" id="otp" aria-labelledby="titulo-otp">
+        <nav class="comunicacao-nav" aria-label="Seções da integração">
+            <a href="#otp"><?= Icon::svg('shield-check', 'icon-sm') ?>Autenticação</a>
+            <?php if ($disponivel): ?><a href="#conexao"><?= Icon::svg('message-circle', 'icon-sm') ?>Conexão</a><?php endif; ?>
+            <a href="#monitoramento-whatsapp"><?= Icon::svg('activity', 'icon-sm') ?>Monitoramento</a>
+            <a href="<?= $e($base . '/integracoes/meta') ?>">Meta oficial</a>
+            <a href="<?= $e($base . '/integracoes/sms') ?>">SMS</a>
+        </nav>
+        <section class="bloco" id="otp" aria-labelledby="titulo-otp" data-otp-config data-otp-marca="<?= $e(marca()) ?>">
             <div class="bloco-cabecalho">
                 <h2 id="titulo-otp"><?= Icon::svg('shield-check') ?>Autenticação dos clientes</h2>
-                <p>Escolha a distribuição dos códigos solicitados pelos clientes. SMS é contingência. A Meta continua com seu modelo aprovado.</p>
+                <span class="etiqueta <?= !empty($otpConfig['ativo']) ? 'etiqueta-ok' : 'etiqueta-neutra' ?>"><?= !empty($otpConfig['ativo']) ? 'Distribuição ativa' : 'Distribuição desligada' ?></span>
+                <p>Defina como os códigos de acesso são enviados. O SMS fica como contingência.</p>
             </div>
-            <form method="post" action="<?= $e($base . '/integracoes/whatsapp/otp') ?>">
+            <form method="post" action="<?= $e($base . '/integracoes/whatsapp/otp') ?>" data-validate-form>
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                <label><input type="checkbox" name="ativo" value="1"<?= !empty($otpConfig['ativo']) ? ' checked' : '' ?>> Ativar distribuição de canais</label>
-                <?= Campo::texto(['nome' => 'peso_waha', 'rotulo' => 'Percentual inicial pelo WhatsApp auxiliar (0 a 100)', 'valor' => (string) $otpConfig['peso_waha'], 'attrs' => ['inputmode' => 'numeric', 'required' => true], 'dica' => 'O restante segue pela Meta. Se o WhatsApp auxiliar estiver offline, SMS primeiro.']) ?>
-                <label for="otp-modelo">Modelo utilizado no WhatsApp auxiliar</label>
-                <select id="otp-modelo" name="modelo">
-                    <?php foreach ($otpConfig['modelos'] as $id => $texto): ?>
-                        <option value="<?= $e((string) $id) ?>"<?= $id === $otpConfig['modelo'] ? ' selected' : '' ?>><?= $e(mb_substr($texto, 0, 90)) ?></option>
-                    <?php endforeach; ?>
-                    <option value="novo">Cadastrar novo modelo</option>
-                </select>
-                <?= Campo::areaTexto(['nome' => 'texto_modelo', 'rotulo' => 'Novo texto ou edição do modelo escolhido', 'valor' => '', 'attrs' => ['maxlength' => 300, 'rows' => 3], 'dica' => 'Use {{codigo}} e {{marca}}. Deixe vazio para manter o texto. A validade e o aviso de segurança são acrescentados automaticamente.']) ?>
-                <p class="texto-suave">Um modelo ativo por vez. Não use a integração auxiliar para contornar restrições da conta.</p>
-                <div class="bloco-rodape"><button class="btn btn-primary" type="submit">Salvar autenticação</button></div>
+                <?= Campo::alternador('ativo', 'Distribuir códigos entre os canais', 'Desligado mantém o fluxo anterior de autenticação.', !empty($otpConfig['ativo'])) ?>
+                <?php $pesoOtp = max(0, min(100, (int) $otpConfig['peso_waha'])); ?>
+                <div class="comunicacao-subsecao">
+                    <h3>Distribuição inicial</h3>
+                    <div class="comunicacao-distribuicao">
+                        <div class="comunicacao-percentual"><span>WhatsApp auxiliar</span><strong data-otp-waha><?= $pesoOtp ?>%</strong></div>
+                        <div class="comunicacao-percentual comunicacao-percentual-meta"><span>Meta oficial</span><strong data-otp-meta><?= 100 - $pesoOtp ?>%</strong></div>
+                        <progress class="comunicacao-barra" max="100" value="<?= $pesoOtp ?>" data-otp-barra aria-label="Percentual de códigos pelo WhatsApp auxiliar"></progress>
+                    </div>
+                    <?= Campo::texto(['nome' => 'peso_waha', 'rotulo' => 'Percentual pelo WhatsApp auxiliar', 'tipo' => 'number', 'valor' => (string) $pesoOtp, 'sufixo' => '%', 'attrs' => ['inputmode' => 'numeric', 'min' => 0, 'max' => 100, 'step' => 1, 'required' => true, 'data-otp-peso' => true], 'dica' => 'Informe um número de 0 a 100. O restante segue pela Meta.']) ?>
+                    <div class="comunicacao-nota"><?= Icon::svg('info', 'icon-sm') ?><span>Se o WhatsApp auxiliar estiver offline, o sistema tenta SMS primeiro. Após SMS, o reenvio prioriza a Meta.</span></div>
+                </div>
+                <div class="comunicacao-subsecao">
+                    <h3>Modelo de autenticação</h3>
+                    <p class="texto-suave">Escolha o texto usado pelo número auxiliar ou cadastre um novo. A Meta mantém o próprio modelo aprovado.</p>
+                    <?php
+                    $opcoesOtp = [];
+                    foreach ($otpConfig['modelos'] as $id => $texto) {
+                        $opcoesOtp[$id] = mb_strimwidth($texto, 0, 90, '…');
+                    }
+                    $opcoesOtp['novo'] = 'Cadastrar novo modelo';
+                    ?>
+                    <div data-otp-modelos>
+                        <?php foreach ($otpConfig['modelos'] as $id => $texto): ?>
+                            <span hidden data-otp-modelo-id="<?= $e((string) $id) ?>"><?= $e($texto) ?></span>
+                        <?php endforeach; ?>
+                    </div>
+                    <?= Campo::selecao(['nome' => 'modelo', 'id' => 'otp-modelo', 'rotulo' => 'Modelo utilizado', 'valor' => (string) $otpConfig['modelo'], 'attrs' => ['data-otp-selecao' => true]], $opcoesOtp) ?>
+                    <div class="comunicacao-editor">
+                        <?= Campo::areaTexto(['nome' => 'texto_modelo', 'rotulo' => 'Texto do modelo', 'valor' => '', 'attrs' => ['maxlength' => 300, 'rows' => 4, 'data-otp-texto' => true], 'dica' => 'Use {{codigo}} e {{marca}}. Deixe vazio para manter o modelo selecionado.']) ?>
+                        <div class="comunicacao-preview">
+                            <span class="comunicacao-kicker">Prévia da mensagem</span>
+                            <p data-otp-preview><?= $e(strtr((string) ($otpConfig['modelos'][$otpConfig['modelo']] ?? ''), ['{{codigo}}' => '482915', '{{marca}}' => marca()])) ?></p>
+                            <small>Vale por 10 minutos. Não compartilhe este código com ninguém.</small>
+                            <span class="texto-suave">Código de exemplo</span>
+                        </div>
+                    </div>
+                    <p class="texto-suave">Um modelo ativo por vez. Não use a integração auxiliar para contornar restrições da conta.</p>
+                </div>
+                <div class="bloco-rodape"><button class="btn btn-primary" type="submit" data-submit-label="Salvando..."><?= Icon::svg('save', 'icon-sm') ?>Salvar autenticação</button></div>
             </form>
-            <h3 class="avisos-titulo">Solicitações de hoje</h3>
-            <dl>
-                <?php foreach (['waha' => 'WhatsApp auxiliar', 'meta' => 'Meta oficial', 'sms' => 'SMS'] as $nome => $rotulo): ?>
-                    <dt><?= $e($rotulo) ?></dt>
-                    <dd><?= (int) $otpResumo[$nome]['aceito'] ?> aceitas · <?= (int) $otpResumo[$nome]['falha'] ?> falhas · <?= (int) $otpResumo[$nome]['incerto'] ?> incertas</dd>
+        </section>
+        <section class="bloco" aria-labelledby="titulo-otp-resumo">
+            <div class="bloco-cabecalho"><h2 id="titulo-otp-resumo"><?= Icon::svg('activity') ?>Solicitações de hoje</h2><p>Acompanhe o retorno de cada provedor, sem expor números ou códigos.</p></div>
+            <div class="comunicacao-canais">
+                <?php foreach (['waha' => ['WhatsApp auxiliar', 'message-circle'], 'meta' => ['Meta oficial', 'shield-check'], 'sms' => ['SMS', 'smartphone']] as $nome => [$rotulo, $icone]): ?>
+                    <article class="comunicacao-canal">
+                        <h3><?= Icon::svg($icone, 'icon-sm') ?><?= $e($rotulo) ?></h3>
+                        <strong class="comunicacao-numero"><?= (int) $otpResumo[$nome]['aceito'] ?></strong><span class="texto-suave">Solicitações aceitas</span>
+                        <div class="comunicacao-canal-rodape"><span>Falhas <strong><?= (int) $otpResumo[$nome]['falha'] ?></strong></span><span>Incertas <strong><?= (int) $otpResumo[$nome]['incerto'] ?></strong></span></div>
+                    </article>
                 <?php endforeach; ?>
-            </dl>
-            <p class="texto-suave">Aceitação pelo provedor não confirma entrega ao aparelho. O SMS não possui confirmação de entrega nesta integração.</p>
+            </div>
+            <p class="comunicacao-nota"><?= Icon::svg('info', 'icon-sm') ?> <span>Aceito pelo provedor não significa entregue ao aparelho. O SMS não possui confirmação de entrega nesta integração.</span></p>
         </section>
     <?php endif; ?>
 
@@ -67,7 +108,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
             </div>
         </section>
     <?php elseif ($statusIntegracao === 'desconectado'): ?>
-        <section class="bloco" aria-labelledby="titulo-como">
+        <section class="bloco" id="conexao" aria-labelledby="titulo-como">
             <div class="bloco-cabecalho"><h2 id="titulo-como"><?= Icon::svg('info') ?>Como funciona</h2></div>
             <ol class="passos-2fa">
                 <li><strong>Toque em "Conectar WhatsApp".</strong> Vai aparecer um QR Code.</li>
@@ -83,7 +124,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
             </form>
         </section>
     <?php else: ?>
-        <section class="bloco whatsapp-conexao" aria-labelledby="titulo-conexao" aria-live="polite"
+        <section class="bloco whatsapp-conexao" id="conexao" aria-labelledby="titulo-conexao" aria-live="polite"
                  data-whatsapp-estado="<?= $e($base . '/integracoes/whatsapp/estado') ?>" data-estado-inicial="<?= $e($statusIntegracao) ?>">
             <div class="bloco-cabecalho"><h2 id="titulo-conexao"><?= Icon::svg('message-circle') ?>Conexão</h2></div>
 
@@ -109,7 +150,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                         <?= Campo::texto(['nome' => 'telefone', 'id' => 'whatsapp-codigo-telefone', 'rotulo' => 'Número do WhatsApp que vai conectar', 'icone' => 'phone',
                             'dica' => 'O mesmo número do celular onde você vai digitar o código.',
-                            'attrs' => ['inputmode' => 'tel', 'data-mask' => 'phone', 'autocomplete' => 'off', 'placeholder' => '(00) 00000-0000']]) ?>
+                            'attrs' => ['inputmode' => 'tel', 'data-mask' => 'phone', 'autocomplete' => 'tel-national', 'maxlength' => 15, 'placeholder' => '(85) 99999-0000']]) ?>
                         <button class="btn btn-primary btn-sm" type="submit" data-codigo-enviar><?= Icon::svg('hash', 'icon-sm') ?>Gerar código</button>
                     </form>
                     <div class="whatsapp-codigo-resultado" data-codigo-resultado hidden>
@@ -292,27 +333,6 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
         <?php endif; ?>
         <?php endif; ?>
 
-        <?php if ($plataforma): ?>
-            <section class="bloco" aria-labelledby="titulo-monitoramento-whatsapp">
-                <div class="bloco-cabecalho">
-                    <h2 id="titulo-monitoramento-whatsapp"><?= Icon::svg('shield-check') ?>Monitoramento de conexão</h2>
-                    <p>O vigia confere as sessões sem enviar mensagens de teste automáticas. Cada loja pode consultar a configuração do webhook e a atividade real na tela de boas-vindas.</p>
-                    <?php if (isset($filaWhatsApp)): ?>
-                        <?php if (!empty($filaWhatsApp['indisponivel'])): ?>
-                            <p>Não foi possível consultar as filas agora.</p>
-                        <?php else: ?>
-                            <p><strong><?= (int) $filaWhatsApp['workers'] ?> de 4 workers ativos</strong> — <?= $filaWhatsApp['workers'] === 4 ? 'Processamento dedicado' : 'Contingência disponível' ?></p>
-                            <dl>
-                                <dt>Avisos de pedidos pendentes</dt><dd><?= (int) $filaWhatsApp['pedidos'] ?></dd>
-                                <dt>Saudações pendentes</dt><dd><?= (int) $filaWhatsApp['saudacoes'] ?></dd>
-                                <dt>Falhas em mensagens criadas nas últimas 24 horas</dt><dd><?= (int) $filaWhatsApp['falhas'] ?></dd>
-                            </dl>
-                        <?php endif; ?>
-                    <?php endif; ?>
-                </div>
-            </section>
-        <?php endif; ?>
-
         <section class="bloco" id="teste" aria-labelledby="titulo-teste" data-so-conectado<?= $statusIntegracao === 'conectado' ? '' : ' hidden' ?>>
             <div class="bloco-cabecalho">
                 <h2 id="titulo-teste"><?= Icon::svg('send') ?>Enviar mensagem de teste</h2>
@@ -322,13 +342,33 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
             <form method="post" action="<?= $e($base . '/integracoes/whatsapp/teste') ?>" novalidate data-validate-form>
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                 <?= Campo::texto(['nome' => 'telefone', 'rotulo' => 'Número que vai receber', 'valor' => $valores['telefone'] ?? '', 'icone' => 'phone', 'erro' => $erros['telefone'] ?? null,
-                    'dica' => 'Com DDD. Exemplo: (85) 99999-0000', 'attrs' => ['inputmode' => 'tel', 'data-mask' => 'phone', 'data-validate' => 'phone', 'autocomplete' => 'off', 'placeholder' => '(00) 00000-0000']]) ?>
+                    'dica' => 'Com DDD. Exemplo: (85) 99999-0000', 'attrs' => ['inputmode' => 'tel', 'data-mask' => 'phone', 'data-validate' => 'phone', 'autocomplete' => 'tel-national', 'maxlength' => 15, 'placeholder' => '(85) 99999-0000']]) ?>
                 <?= Campo::areaTexto(['nome' => 'mensagem', 'rotulo' => 'Mensagem', 'valor' => $valores['mensagem'] ?? '', 'erro' => $erros['mensagem'] ?? null,
                     'attrs' => ['maxlength' => 1000, 'rows' => 3, 'required' => true]]) ?>
                 <div class="bloco-rodape">
                     <button class="btn btn-primary" type="submit" data-submit-label="Enviando..."><?= Icon::svg('send', 'icon-sm') ?>Enviar teste</button>
                 </div>
             </form>
+        </section>
+    <?php endif; ?>
+    <?php if ($plataforma && isset($filaWhatsApp)): ?>
+        <section class="bloco" id="monitoramento-whatsapp" aria-labelledby="titulo-monitoramento-whatsapp">
+            <div class="bloco-cabecalho"><h2 id="titulo-monitoramento-whatsapp"><?= Icon::svg('shield-check') ?>Monitoramento de conexão</h2><p>O sistema acompanha as sessões sem enviar mensagens de teste automáticas.</p></div>
+            <?php if (!empty($filaWhatsApp['indisponivel'])): ?>
+                <div class="notice notice-warning"><?= Icon::svg('info') ?><p>Não foi possível consultar as filas agora.</p></div>
+            <?php else: ?>
+                <div class="comunicacao-worker">
+                    <div><span class="comunicacao-kicker">Processamento das mensagens</span><strong><?= (int) $filaWhatsApp['workers'] ?> de 4 workers ativos</strong><span class="texto-suave"><?= $filaWhatsApp['workers'] === 4 ? 'Processamento dedicado' : 'Contingência disponível' ?></span></div>
+                    <span class="etiqueta <?= $filaWhatsApp['workers'] === 4 ? 'etiqueta-ok' : 'etiqueta-atencao' ?>"><?= $filaWhatsApp['workers'] === 4 ? 'Operacional' : 'Atenção' ?></span>
+                    <progress max="4" value="<?= (int) $filaWhatsApp['workers'] ?>" aria-label="Workers ativos"></progress>
+                </div>
+                <div class="comunicacao-canais">
+                    <?php foreach (['pedidos' => ['Avisos de pedidos pendentes', 'bell'], 'saudacoes' => ['Saudações pendentes', 'message-circle'], 'falhas' => ['Falhas nas últimas 24 horas', 'circle-x']] as $chave => [$rotulo, $icone]): ?>
+                        <article class="comunicacao-canal"><h3><?= Icon::svg($icone, 'icon-sm') ?><?= $rotulo ?></h3><strong class="comunicacao-numero"><?= (int) $filaWhatsApp[$chave] ?></strong></article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+            <div class="comunicacao-acoes"><a class="btn btn-outline btn-sm" href="<?= $e($base . '/integracoes/whatsapp#monitoramento-whatsapp') ?>"><?= Icon::svg('refresh-cw', 'icon-sm') ?>Atualizar indicadores</a></div>
         </section>
     <?php endif; ?>
 </div>

@@ -141,6 +141,7 @@ jobs:
           php tests/unit/fiscal-importacao.php
           php tests/unit/fiscal-emissao.php
           php tests/unit/fiscal-danfe.php
+          node --check public/assets/js/integracoes-comunicacao.js
           node --check public/assets/js/caixa-fiscal.js
           node --check public/assets/js/faixas-mapa.js
           node --check public/assets/js/entrega-pagamento.js

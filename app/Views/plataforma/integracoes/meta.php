@@ -5,7 +5,7 @@ use Cardapim\Shared\Html\Campo;
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $url = $base . '/integracoes/meta';
 ?>
-<div class="painel-page painel-page-form">
+<div class="painel-page painel-page-form integracoes-comunicacao">
     <header class="painel-cabecalho">
         <div>
             <a class="voltar-link" href="<?= $e($base . '/integracoes') ?>"><?= Icon::svg('arrow-left', 'icon-sm') ?>Integrações</a>
@@ -14,29 +14,67 @@ $url = $base . '/integracoes/meta';
         </div>
         <span class="etiqueta <?= $meta['ativo'] ? 'etiqueta-ok' : 'etiqueta-neutra' ?>"><?= $meta['ativo'] ? 'Ativo' : 'Desligado' ?></span>
     </header>
-    <section class="bloco">
+    <nav class="comunicacao-nav" aria-label="Seções da integração">
+        <a href="#credenciais">Credenciais</a>
+        <?php if ($meta['configurado']): ?><a href="#teste">Teste e ativação</a><?php endif; ?>
+        <?php if ($webhook['historico'] !== null): ?><a href="#monitoramento">Monitoramento</a><?php endif; ?>
+        <a href="#webhook">Webhook</a><a href="#restaurantes">Piloto</a>
+        <a href="<?= $e($base . '/integracoes/whatsapp') ?>">WhatsApp auxiliar</a>
+    </nav>
+    <?php if ($webhook['historico'] !== null): ?>
+        <section class="bloco" id="monitoramento">
+            <div class="bloco-cabecalho"><h2><?= Icon::svg('message-circle') ?>Monitoramento de códigos</h2><p>Últimos sete dias, por status mais recente. Inclui testes. Envio aceito não garante entrega.</p></div>
+            <div class="comunicacao-metricas">
+                <?php foreach ([4, 5, 3, 0, 1, 2] as $estado):
+                    $rotulo = \Cardapim\Repositories\Plataforma\MetaOtpEnvioRepository::SITUACOES[$estado];
+                    [$icone, $classe] = match ($estado) {4 => ['circle-check', 'ok'], 5 => ['eye', 'ok'], 3 => ['circle-x', 'erro'], 0 => ['clock', 'atencao'], default => ['send', 'neutro']};
+                    ?>
+                    <article class="comunicacao-canal comunicacao-metrica-<?= $classe ?>"><h3><?= Icon::svg($icone, 'icon-sm') ?><?= $e($rotulo) ?></h3><strong class="comunicacao-numero"><?= (int) ($webhook['historico']['contagens'][$estado] ?? 0) ?></strong></article>
+                <?php endforeach; ?>
+            </div>
+            <div class="comunicacao-subsecao">
+                <h3>Últimos envios</h3>
+                <?php if ($webhook['historico']['recentes'] === []): ?>
+                    <p class="texto-suave">Nenhum envio registrado. Envie um código de teste após configurar o webhook.</p>
+                <?php else: ?>
+                    <ul class="comunicacao-historico">
+                        <?php foreach ($webhook['historico']['recentes'] as $envio):
+                            $estado = (int) $envio['situacao'];
+                            $classe = match ($estado) {4, 5 => 'etiqueta-ok', 3 => 'etiqueta-alerta', 0 => 'etiqueta-atencao', default => 'etiqueta-neutra'};
+                            ?>
+                            <li><div><strong><?= $e($envio['tipo'] === 'teste' ? 'Teste' : 'Login') ?></strong><time datetime="<?= $e(str_replace(' ', 'T', (string) $envio['criado_em'])) ?>"><?= $e(date('d/m/Y H:i:s', strtotime((string) $envio['criado_em']))) ?></time></div><span class="etiqueta <?= $classe ?>"><?= $e(\Cardapim\Repositories\Plataforma\MetaOtpEnvioRepository::SITUACOES[$estado] ?? 'Desconhecido') ?></span></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </div>
+            <p class="comunicacao-nota"><?= Icon::svg('shield-check', 'icon-sm') ?><span>O histórico não guarda telefones nem códigos. O próximo pedido segue as regras de contingência configuradas na central de autenticação.</span></p>
+            <div class="comunicacao-acoes"><a class="btn btn-outline" href="<?= $e($url . '#monitoramento') ?>"><?= Icon::svg('refresh-cw', 'icon-sm') ?>Atualizar histórico</a></div>
+        </section>
+    <?php endif; ?>
+    <section class="bloco" id="credenciais">
         <div class="bloco-cabecalho"><h2><?= Icon::svg('key-round') ?>Credenciais</h2><p>Use um modelo de autenticação aprovado em português (Brasil), com botão de copiar código e validade de 10 minutos.</p></div>
-        <form method="post" action="<?= $e($url) ?>" autocomplete="off">
+        <form method="post" action="<?= $e($url) ?>" autocomplete="off" data-validate-form novalidate>
             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
             <?= Campo::texto(['nome' => 'phone_id', 'rotulo' => 'Phone Number ID', 'valor' => $meta['phone_id'], 'attrs' => ['required' => true, 'maxlength' => 32, 'inputmode' => 'numeric']]) ?>
             <?= Campo::texto(['nome' => 'modelo', 'rotulo' => 'Nome do modelo de autenticação', 'valor' => $meta['modelo'], 'attrs' => ['required' => true, 'maxlength' => 512]]) ?>
             <?= Campo::texto(['nome' => 'token', 'rotulo' => 'Token de acesso', 'tipo' => 'password', 'senha' => true, 'opcional' => $meta['configurado'], 'dica' => $meta['configurado'] ? 'Em branco mantém o token protegido.' : 'O token será armazenado criptografado.', 'attrs' => ['autocomplete' => 'new-password', 'maxlength' => 4096]]) ?>
-            <p class="texto-suave">Salvar desativa a integração até um novo teste. API v25.0; idioma pt_BR.</p>
+            <div class="notice notice-warning"><?= Icon::svg('info') ?><p>Salvar as credenciais desativa a integração até um novo teste. API v25.0; idioma pt_BR.</p></div>
             <div class="bloco-rodape"><button class="btn btn-primary" type="submit"><?= Icon::svg('save', 'icon-sm') ?>Salvar configuração</button></div>
         </form>
     </section>
     <?php if ($meta['configurado']): ?>
-        <section class="bloco">
+        <section class="bloco" id="teste">
             <div class="bloco-cabecalho"><h2><?= Icon::svg('message-circle') ?>Enviar código de teste</h2><p>O teste envia uma mensagem real, que pode gerar cobrança. O código de teste não permite acessar contas.</p></div>
-            <form method="post" action="<?= $e($url . '/testar') ?>">
+            <form method="post" action="<?= $e($url . '/testar') ?>" data-validate-form novalidate>
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                <?= Campo::texto(['nome' => 'telefone', 'rotulo' => 'Celular com DDD', 'tipo' => 'tel', 'attrs' => ['required' => true, 'maxlength' => 20, 'autocomplete' => 'tel-national']]) ?>
-                <div class="bloco-rodape"><button class="btn btn-outline" type="submit">Enviar teste</button></div>
+                <?= Campo::texto(['nome' => 'telefone', 'rotulo' => 'Celular com DDD', 'icone' => 'phone', 'dica' => 'Digite o DDD e o número. Exemplo: (85) 99999-0000.', 'attrs' => ['required' => true, 'maxlength' => 15, 'inputmode' => 'tel', 'data-mask' => 'phone', 'data-validate' => 'phone', 'autocomplete' => 'tel-national', 'placeholder' => '(85) 99999-0000']]) ?>
+                <div class="bloco-rodape"><button class="btn btn-primary" type="submit" data-submit-label="Enviando..."><?= Icon::svg('send', 'icon-sm') ?>Enviar teste</button></div>
             </form>
-            <p class="texto-suave">Último envio aceito: <?= $e($meta['testado_em'] ?: 'Ainda não testado') ?>.</p>
+            <div class="comunicacao-nota"><?= Icon::svg('clock', 'icon-sm') ?><span>Último envio aceito: <strong><?= $meta['testado_em'] ? $e(date('d/m/Y H:i', strtotime($meta['testado_em']))) : 'Ainda não testado' ?></strong></span></div>
         </section>
         <section class="bloco">
-            <div class="bloco-cabecalho"><h2><?= Icon::svg('shield-check') ?>Canal de autenticação</h2><p>Ativado: Meta primeiro, SMS como reserva em caso de falha no envio. Desligado: WhatsApp da plataforma e SMS como antes.</p></div>
+            <div class="bloco-cabecalho"><h2><?= Icon::svg('shield-check') ?>Canal de autenticação</h2><p>Ative a Meta para disponibilizar o canal oficial de autenticação. A distribuição entre canais é configurada no WhatsApp auxiliar.</p></div>
+            <div class="comunicacao-acoes"><a class="btn btn-outline btn-sm" href="<?= $e($base . '/integracoes/whatsapp#otp') ?>">Configurar distribuição</a></div>
             <form method="post" action="<?= $e($url . ($meta['ativo'] ? '/desativar' : '/ativar')) ?>">
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                 <button class="btn <?= $meta['ativo'] ? 'btn-outline' : 'btn-primary' ?>" type="submit" <?= !$meta['ativo'] && $meta['testado_em'] === '' ? 'disabled' : '' ?>><?= $meta['ativo'] ? 'Desativar Meta' : 'Ativar Meta' ?></button>
@@ -71,28 +109,6 @@ $url = $base . '/integracoes/meta';
             <?php endif; ?>
         <?php endif; ?>
     </section>
-    <?php if ($webhook['historico'] !== null): ?>
-        <section class="bloco" id="monitoramento">
-            <div class="bloco-cabecalho"><h2><?= Icon::svg('message-circle') ?>Monitoramento de códigos</h2><p>Últimos sete dias, por status mais recente. Inclui testes. Envio aceito não garante entrega.</p></div>
-            <div class="resumo-assinatura">
-                <?php foreach (\Cardapim\Repositories\Plataforma\MetaOtpEnvioRepository::SITUACOES as $estado => $rotulo): ?>
-                    <div class="resumo-linha"><span><?= $e($rotulo) ?></span><strong><?= (int) ($webhook['historico']['contagens'][$estado] ?? 0) ?></strong></div>
-                <?php endforeach; ?>
-            </div>
-            <h3>Últimos envios</h3>
-            <?php if ($webhook['historico']['recentes'] === []): ?>
-                <p class="texto-suave">Nenhum envio registrado. Envie um código de teste após configurar o webhook.</p>
-            <?php else: ?>
-                <div class="resumo-assinatura">
-                    <?php foreach ($webhook['historico']['recentes'] as $envio): ?>
-                        <div class="resumo-linha"><span><?= $e($envio['tipo'] === 'teste' ? 'Teste' : 'Login') ?> · <?= $e((string) $envio['criado_em']) ?></span><strong><?= $e(\Cardapim\Repositories\Plataforma\MetaOtpEnvioRepository::SITUACOES[(int) $envio['situacao']] ?? 'Desconhecido') ?></strong></div>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
-            <p class="texto-suave">Não guardamos o código de acesso ou o telefone neste histórico. Se a Meta confirmar uma falha de entrega, o próximo pedido de código na mesma sessão prioriza SMS, quando disponível.</p>
-            <a class="btn btn-outline" href="<?= $e($url . '#monitoramento') ?>">Atualizar histórico</a>
-        </section>
-    <?php endif; ?>
     <section class="bloco" id="restaurantes">
         <div class="bloco-cabecalho"><h2><?= Icon::svg('store') ?>WhatsApp oficial dos restaurantes</h2><p>Embedded Signup v5. Piloto restrito a uma loja para homologação. O canal de códigos de acesso não é alterado.</p></div>
         <form method="post" action="<?= $e($url . '/piloto') ?>">

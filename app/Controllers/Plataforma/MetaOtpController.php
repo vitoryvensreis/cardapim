@@ -23,6 +23,7 @@ final class MetaOtpController extends BasePlataforma
             'meta' => $this->servico()->estado(),
             'webhook' => (new MetaWebhookService($this->db, $this->usuario))->estado(),
             'piloto' => (new MetaRestaurantesConfig($this->db))->estado(),
+            'pageStyles' => ['css/integracoes-comunicacao.css'],
             'pageScripts' => ['js/forms.js'],
         ]);
     }
