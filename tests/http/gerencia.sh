@@ -20,7 +20,8 @@ contem() { if grep -q -- "$3" "$2"; then ok "$1"; else falha "$1 (texto ausente:
 nao_contem() { if grep -q -- "$3" "$2"; then falha "$1 (texto presente: $3)"; else ok "$1"; fi; }
 
 token() { # jar url
-  curl -s -c "$1" -b "$1" "$2" | grep -o 'name="_csrf" value="[a-f0-9]*"' | head -1 | sed 's/.*value="//; s/"$//'
+  # Consome toda a resposta: head encerra o pipe cedo em listas com muitos formulários.
+  curl -s -c "$1" -b "$1" "$2" | grep -o 'name="_csrf" value="[a-f0-9]*"' | sed -n '1{s/.*value="//; s/"$//; p;}'
 }
 login() { # jar usuario [senha] -> "codigo location"
   local t
