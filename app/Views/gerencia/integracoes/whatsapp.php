@@ -43,7 +43,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
             </div>
             <form method="post" action="<?= $e($base . '/integracoes/whatsapp/otp') ?>" data-validate-form>
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                <?= Campo::alternador('ativo', 'Distribuir códigos entre os canais', 'Desligado mantém o fluxo anterior de autenticação.', !empty($otpConfig['ativo'])) ?>
+                <?= Campo::alternador('ativo', 'Distribuir códigos entre os canais', 'Desligado mantém a ordem anterior dos canais. O sorteio de textos continua.', !empty($otpConfig['ativo'])) ?>
                 <?php $pesoOtp = max(0, min(100, (int) $otpConfig['peso_waha'])); ?>
                 <div class="comunicacao-subsecao">
                     <h3>Distribuição inicial</h3>
@@ -59,7 +59,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
             </form>
         </section>
         <section class="bloco" id="modelos-otp" aria-labelledby="titulo-modelos-otp" data-otp-catalogo data-otp-marca="<?= $e(marca()) ?>">
-            <div class="bloco-cabecalho"><h2 id="titulo-modelos-otp"><?= Icon::svg('message-circle') ?>Modelos de autenticação</h2><p>Cadastre textos e escolha um modelo fixo para cada canal. A Meta mantém seu modelo aprovado.</p></div>
+            <div class="bloco-cabecalho"><h2 id="titulo-modelos-otp"><?= Icon::svg('message-circle') ?>Modelos de autenticação</h2><p>A cada pedido de código, um texto elegível é escolhido automaticamente. A Meta mantém seu modelo aprovado.</p></div>
             <div class="comunicacao-editor">
                 <form method="post" action="<?= $e($base . '/integracoes/whatsapp/otp/modelos') ?>" data-otp-adicionar>
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="acao" value="adicionar">
@@ -70,26 +70,17 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                 </form>
                 <div data-otp-lista>
                     <div class="comunicacao-lista-titulo"><h3>Modelos cadastrados</h3><span class="etiqueta etiqueta-neutra"><?= count($otpConfig['modelos']) ?> / 100</span></div>
+                    <?php if ($otpConfig['modelos'] === []): ?><p class="texto-suave">Nenhum modelo cadastrado. O texto padrão será usado até você adicionar um.</p><?php endif; ?>
                     <div class="comunicacao-modelos" tabindex="0" aria-label="Modelos, do mais recente ao mais antigo">
                         <?php foreach (array_reverse($otpConfig['modelos'], true) as $id => $texto):
-                            $ativoWaha = $id === \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository::modeloDoCanal($otpConfig, 'waha');
-                            $ativoSms = $id === \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository::modeloDoCanal($otpConfig, 'sms');
-                            $ativoModelo = $ativoWaha || $ativoSms;
                             $smsValido = \Cardapim\Services\Cliente\SmsPlataforma::renderizarModelo($texto, '482915') !== null;
                         ?>
                             <article class="comunicacao-modelo">
-                                <div class="comunicacao-lista-titulo"><strong><?= $ativoModelo ? 'Modelo ativo' : 'Modelo disponível' ?></strong><?php if ($ativoWaha): ?><span class="etiqueta etiqueta-ok">WhatsApp</span><?php endif; ?><?php if ($ativoSms): ?><span class="etiqueta etiqueta-ok">SMS</span><?php endif; ?></div>
+                                <div class="comunicacao-lista-titulo"><strong>Modelo disponível</strong><span class="etiqueta etiqueta-ok">WhatsApp</span><?php if ($smsValido): ?><span class="etiqueta etiqueta-ok">SMS</span><?php endif; ?></div>
                                 <p><?= $e(strtr($texto, ['{{codigo}}' => '482915', '{{marca}}' => marca()])) ?></p>
-                                <small class="texto-suave"><?= $smsValido ? 'Compatível com SMS curto' : 'SMS usa o texto padrão (modelo excede o limite)' ?></small>
+                                <small class="texto-suave"><?= $smsValido ? 'Elegível para WhatsApp e SMS' : 'Elegível apenas para WhatsApp (SMS excede o limite)' ?></small>
                                 <div class="comunicacao-acoes">
-                                    <?php foreach (['waha' => 'Usar no WhatsApp', 'sms' => 'Usar no SMS'] as $canalModelo => $rotuloModelo): ?>
-                                        <?php if (($canalModelo === 'waha' && !$ativoWaha) || ($canalModelo === 'sms' && !$ativoSms && $smsValido)): ?>
-                                            <form method="post" action="<?= $e($base . '/integracoes/whatsapp/otp/modelos') ?>" data-otp-acao><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="acao" value="selecionar"><input type="hidden" name="canal" value="<?= $e($canalModelo) ?>"><input type="hidden" name="id" value="<?= $e((string) $id) ?>"><button class="btn btn-outline btn-sm" type="submit"><?= $rotuloModelo ?></button></form>
-                                        <?php endif; ?>
-                                    <?php endforeach; ?>
-                                    <?php if (!$ativoModelo): ?>
-                                        <form method="post" action="<?= $e($base . '/integracoes/whatsapp/otp/modelos') ?>" data-otp-acao><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="acao" value="excluir"><input type="hidden" name="id" value="<?= $e((string) $id) ?>"><button class="btn btn-outline btn-sm link-perigo" type="submit"><?= Icon::svg('trash', 'icon-sm') ?>Excluir</button></form>
-                                    <?php else: ?><small class="texto-suave">Selecione outro para excluir.</small><?php endif; ?>
+                                    <form method="post" action="<?= $e($base . '/integracoes/whatsapp/otp/modelos') ?>" data-otp-acao><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="acao" value="excluir"><input type="hidden" name="id" value="<?= $e((string) $id) ?>"><button class="btn btn-outline btn-sm link-perigo" type="submit"><?= Icon::svg('trash', 'icon-sm') ?>Excluir</button></form>
                                 </div>
                             </article>
                         <?php endforeach; ?>
@@ -98,7 +89,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
             </div>
             <div class="comunicacao-subsecao" data-otp-uso>
                 <h3>Uso dos modelos</h3><p class="texto-suave">Solicitações aceitas por canal desde a implantação deste monitoramento, não confirmações de entrega.</p>
-                <?php $modelosUso = $otpConfig['modelos'] + ['fallback' => 'Texto padrão do sistema (contingência ou fluxo anterior)']; $maxUso = 1; foreach ($modelosUso as $id => $_) { $maxUso = max($maxUso, (int) ($otpUso[$id]['waha']['total'] ?? 0), (int) ($otpUso[$id]['sms']['total'] ?? 0)); } ?>
+                <?php $modelosUso = $otpConfig['modelos'] + ['fallback' => 'Texto padrão do sistema (sem modelo elegível)']; $maxUso = 1; foreach ($modelosUso as $id => $_) { $maxUso = max($maxUso, (int) ($otpUso[$id]['waha']['total'] ?? 0), (int) ($otpUso[$id]['sms']['total'] ?? 0)); } ?>
                 <div class="comunicacao-uso">
                     <?php foreach (array_reverse($modelosUso, true) as $id => $texto): ?>
                         <article class="comunicacao-modelo">

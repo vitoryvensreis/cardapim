@@ -56,32 +56,48 @@ final class RoteamentoOtp
         return $saida;
     }
 
+    /** Renderiza somente textos elegíveis para o canal, mantendo a identidade e a validade do OTP.
+     * @return array<string,string>
+     */
+    public static function modelosElegiveis(array $config, string $canal, string $codigo): array
+    {
+        if (!in_array($canal, ['waha', 'sms'], true) || !is_array($config['modelos'] ?? null)) return [];
+        $saida = [];
+        foreach ($config['modelos'] as $id => $texto) {
+            if (!is_string($id) || !preg_match('/\A(?:padrao|[a-f0-9]{16})\z/', $id)
+                || !is_string($texto) || !OtpConfiguracaoRepository::modeloValido($texto)) continue;
+            $mensagem = $canal === 'sms' ? SmsPlataforma::renderizarModelo($texto, $codigo)
+                : strtr($texto, ['{{codigo}}' => $codigo, '{{marca}}' => marca()]) . "\n\nVale por 10 minutos. Não compartilhe este código com ninguém.";
+            if ($mensagem !== null) $saida[$id] = $mensagem;
+        }
+        return $saida;
+    }
+
+    /** Uma escolha uniforme por tentativa legítima, sem estado ou histórico de destinatário. */
+    public static function sortearModelo(array $config, string $canal, string $codigo): ?array
+    {
+        $elegiveis = self::modelosElegiveis($config, $canal, $codigo);
+        if ($elegiveis === []) return null;
+        $ids = array_keys($elegiveis);
+        $id = $ids[count($ids) === 1 ? 0 : random_int(0, count($ids) - 1)];
+        return ['id' => $id, 'mensagem' => $elegiveis[$id]];
+    }
+
     public function enviar(string $nome, CanalCodigo $canal, string $telefone, string $codigo): void
     {
-        $id = OtpConfiguracaoRepository::modeloDoCanal($this->config, $nome);
-        $modelo = $this->config['modelos'][$id] ?? null;
-        $valido = is_string($modelo) && OtpConfiguracaoRepository::modeloValido($modelo);
-        if ($nome === 'sms' && $canal instanceof SmsPlataforma) {
-            $mensagem = $valido ? SmsPlataforma::renderizarModelo($modelo, $codigo) : null;
-            if ($mensagem !== null) {
-                $canal->enviarModelo($telefone, $mensagem);
-                $this->repo->registrarModelo($id, 'sms');
+        if (($nome === 'sms' && $canal instanceof SmsPlataforma) || ($nome === 'waha' && $canal instanceof WhatsAppPlataforma)) {
+            $modelo = self::sortearModelo($this->config, $nome, $codigo);
+            if ($modelo !== null) {
+                if ($canal instanceof SmsPlataforma) $canal->enviarModelo($telefone, $modelo['mensagem']);
+                else $canal->enviar($telefone, $modelo['mensagem']);
+                $this->repo->registrarModelo($modelo['id'], $nome);
                 return;
             }
             $canal->enviarCodigo($telefone, $codigo);
-            $this->registrarPadrao('sms');
+            $this->registrarPadrao($nome);
             return;
         }
-        if ($nome === 'waha' && $canal instanceof WhatsAppPlataforma) {
-            if ($valido) {
-                $canal->enviar($telefone, strtr($modelo, ['{{codigo}}' => $codigo, '{{marca}}' => marca()]) . "\n\nVale por 10 minutos. Não compartilhe este código com ninguém.");
-                $this->repo->registrarModelo($id, 'waha');
-            } else {
-                $canal->enviarCodigo($telefone, $codigo);
-                $this->registrarPadrao('waha');
-            }
-            return;
-        }
+        // A API oficial mantém exclusivamente o template aprovado.
         $canal->enviarCodigo($telefone, $codigo);
     }
 

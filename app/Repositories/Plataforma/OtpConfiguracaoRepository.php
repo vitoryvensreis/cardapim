@@ -22,7 +22,7 @@ final class OtpConfiguracaoRepository
         $q->execute([self::CHAVE]);
         $r = $q->fetchColumn();
         $d = is_string($r) ? json_decode($r, true) : null;
-        return is_array($d) ? $d : ['ativo' => false, 'peso_waha' => 70, 'modelo' => 'padrao', 'modelos' => ['padrao' => self::PADRAO]];
+        return is_array($d) ? $d : ['ativo' => false, 'peso_waha' => 70, 'modelos' => ['padrao' => self::PADRAO]];
     }
 
     public function salvar(array $d): void
@@ -30,13 +30,6 @@ final class OtpConfiguracaoRepository
         $json = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $this->db->prepare("INSERT INTO configuracoes (chave, valor, tipo, descricao) VALUES (?, ?, 'texto', 'Roteamento de códigos de acesso') ON DUPLICATE KEY UPDATE valor = VALUES(valor)")
             ->execute([self::CHAVE, $json]);
-    }
-
-    /** Configurações antigas permanecem válidas: cada canal herda o modelo compartilhado. */
-    public static function modeloDoCanal(array $config, string $canal): string
-    {
-        $id = $config['modelo_' . $canal] ?? $config['modelo'] ?? 'padrao';
-        return is_string($id) && isset($config['modelos'][$id]) ? $id : self::CONTINGENCIA;
     }
 
     /** Serializa alterações administrativas para não perder modelos nem sobrescrever a distribuição. */
@@ -48,10 +41,12 @@ final class OtpConfiguracaoRepository
             $q = $this->db->prepare('SELECT valor FROM configuracoes WHERE chave = ? FOR UPDATE');
             $q->execute([self::CHAVE]);
             $d = $this->buscar();
-            if (!isset($d['modelos'], $d['modelo'], $d['peso_waha'])) {
-                $d = ['ativo' => false, 'peso_waha' => 70, 'modelo' => 'padrao', 'modelos' => ['padrao' => self::PADRAO]];
+            if (!isset($d['modelos'], $d['peso_waha']) || !is_array($d['modelos'])) {
+                $d = ['ativo' => false, 'peso_waha' => 70, 'modelos' => ['padrao' => self::PADRAO]];
             }
             $d = $fn($d);
+            // Elimina seleções fixas antigas sem alterar o catálogo nem o percentual.
+            unset($d['modelo'], $d['modelo_waha'], $d['modelo_sms']);
             $this->salvar($d);
             $this->db->commit();
             return $d;
