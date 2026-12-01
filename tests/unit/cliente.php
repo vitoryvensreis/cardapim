@@ -59,12 +59,26 @@ $ok(!$m::modeloValido('{{codigo}} {{codigo}} {{marca}}'), 'modelo não repete OT
 $smsModelo = \Cardapim\Services\Cliente\SmsPlataforma::renderizarModelo($m::PADRAO, '482915');
 $ok(is_string($smsModelo) && str_contains($smsModelo, '482915') && strlen($smsModelo) <= 160, 'modelo SMS curto mantém código');
 $ok(\Cardapim\Services\Cliente\SmsPlataforma::renderizarModelo(str_repeat('a', 200) . ' {{codigo}} {{marca}}', '482915') === null, 'modelo longo usa SMS padrão');
-$cfg = ['modelo' => 'padrao', 'modelos' => ['padrao' => $m::PADRAO, 'a123456789abcdef' => 'Código {{codigo}} de {{marca}}']];
-$ok($m::modeloDoCanal($cfg, 'waha') === 'padrao' && $m::modeloDoCanal($cfg, 'sms') === 'padrao', 'configuração antiga preserva modelo');
-$cfg['modelo_sms'] = 'a123456789abcdef';
-$ok($m::modeloDoCanal($cfg, 'waha') === 'padrao' && $m::modeloDoCanal($cfg, 'sms') === 'a123456789abcdef', 'seleção independente por canal');
-$cfg['modelo_sms'] = 'excluido';
-$ok($m::modeloDoCanal($cfg, 'sms') === $m::CONTINGENCIA, 'modelo ausente usa contingência identificada');
+$curto = 'a123456789abcdef';
+$longo = 'b123456789abcdef';
+$cfg = ['modelo' => 'inexistente', 'modelo_sms' => $longo, 'modelos' => [
+    'padrao' => $m::PADRAO, $curto => 'Código {{codigo}} de {{marca}}',
+    $longo => str_repeat('a', 200) . ' {{codigo}} {{marca}}',
+    'c123456789abcdef' => 'inválido',
+]];
+$ok(array_keys($r::modelosElegiveis($cfg, 'waha', '482915')) === ['padrao', $curto, $longo], 'todos os modelos válidos participam do sorteio WAHA');
+$ok(array_keys($r::modelosElegiveis($cfg, 'sms', '482915')) === ['padrao', $curto], 'SMS exclui textos longos antes do sorteio');
+$ok($r::sortearModelo($cfg, 'meta', '482915') === null, 'Meta não participa do catálogo');
+$ok($r::sortearModelo(['modelos' => []], 'sms', '482915') === null, 'catálogo vazio aciona contingência');
+$unico = $r::sortearModelo(['modelos' => [$curto => $cfg['modelos'][$curto], $longo => $cfg['modelos'][$longo]]], 'sms', '482915');
+$ok($unico['id'] === $curto && str_contains($unico['mensagem'], '482915'), 'único elegível selecionado e renderizado');
+foreach (['waha', 'sms'] as $canal) {
+    $elegiveis = $r::modelosElegiveis($cfg, $canal, '482915');
+    for ($i = 0; $i < 20; $i++) {
+        $sorteado = $r::sortearModelo($cfg, $canal, '482915');
+        $ok(isset($elegiveis[$sorteado['id']]) && $elegiveis[$sorteado['id']] === $sorteado['mensagem'], 'sorteio retorna texto de modelo elegível');
+    }
+}
 if ($falhas > 0) {
     fwrite(STDERR, "$falhas falha(s).\n");
     exit(1);

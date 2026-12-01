@@ -131,7 +131,8 @@ esperar "mesmo cliente" "$(json "$tmp/r.json" cliente.nome)" "Cliente Teste CI"
 contem "boas-vindas pelo nome" "$tmp/r.json" 'Cliente'
 
 curl -s -b "$aj" "$base/painel/integracoes/whatsapp" -o "$tmp/otp-modelos.html"
-contem "uso registrado do modelo pelo WhatsApp" "$tmp/otp-modelos.html" 'aria-label="WhatsApp auxiliar: 2"'
+# O contador é agregado: outras suítes podem ter solicitado códigos no fluxo tradicional.
+php -r '$s=file_get_contents($argv[1]); preg_match_all("/aria-label=\"WhatsApp auxiliar: (\d+)\"/",$s,$m); exit(array_sum(array_map("intval",$m[1]))>=2?0:1);' "$tmp/otp-modelos.html" && ok "uso registrado dos modelos pelo WhatsApp" || falha "uso dos modelos pelo WhatsApp"
 
 echo "Limpeza"
 t="$(token "$aj" "$base/painel/integracoes/whatsapp")"

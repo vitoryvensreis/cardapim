@@ -86,13 +86,9 @@ final class CodigoVerificacao
         foreach ($canais as $nome => $c) {
             $nome = $novo ? (string) $nome : ($c instanceof MetaOtpPlataforma ? 'meta' : ($c->canal() === 'sms' ? 'sms' : 'waha'));
             try {
-                if ($novo) $this->roteamento->enviar($nome, $c, $telefone, $codigo);
-                else {
-                    $c->enviarCodigo($telefone, $codigo);
-                    if ($c instanceof SmsPlataforma || $c instanceof WhatsAppPlataforma) {
-                        $this->roteamento?->registrarPadrao($nome);
-                    }
-                }
+                // O catálogo vale também no fluxo tradicional; a opção ativo só muda a ordem dos canais.
+                if ($this->roteamento !== null) $this->roteamento->enviar($nome, $c, $telefone, $codigo);
+                else $c->enviarCodigo($telefone, $codigo);
                 $provedor = $nome;
                 $this->roteamento?->contar($nome, 'aceito');
                 $canal = $c->canal();
