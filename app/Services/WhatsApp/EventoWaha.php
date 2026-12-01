@@ -28,6 +28,7 @@ final class EventoWaha
         if (!is_string($origem) || $origem === '') {
             return null;
         }
+        $referencia = AtendimentoSaudacao::referencia($origem, $p['id'] ?? null);
         if (str_ends_with($origem, '@lid')) {
             $origem = self::numeroReal($p) ?? $origem;
         }
@@ -42,7 +43,7 @@ final class EventoWaha
             't' => self::instante($p['timestamp'] ?? null),
             // Texto apenas para reconhecer testes legados; nunca é gravado.
             'body' => is_string($p['body'] ?? null) ? mb_substr($p['body'], 0, 500) : null,
-        ];
+        ] + ($referencia !== null ? ['chatOriginal' => $referencia['chat'], 'messageId' => $referencia['id']] : []);
     }
 
     /** Numero real de um contato com LID, quando o evento traz (varia conforme o motor do WAHA). */

@@ -374,6 +374,18 @@ if (str_starts_with($caminho, '/waha/')) {
         $fone = preg_replace('/\D+/', '', (string) ($_GET['phone'] ?? '')) ?? '';
         $responder(200, ['numberExists' => strlen($fone) >= 12, 'chatId' => $fone . '@c.us']);
     }
+    if (in_array($rota, ['/api/startTyping', '/api/stopTyping', '/api/sendSeen'], true) && $metodo === 'POST') {
+        $nome = (string) ($json['session'] ?? '');
+        $e = $ler('wpp-' . $nome . '.json');
+        if (($e['state'] ?? '') !== 'open' || !is_string($json['chatId'] ?? null)) {
+            $responder(400, ['message' => 'Bad Request']);
+        }
+        if ($rota === '/api/sendSeen' && (count($json['messageIds'] ?? []) !== 1 || !str_starts_with($json['messageIds'][0], 'false_' . $json['chatId'] . '_'))) {
+            $responder(400, ['message' => 'Invalid message']);
+        }
+        file_put_contents($pasta . '/wpp-sinais.log', json_encode(['rota' => $rota, 'dados' => $json], JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
+        $responder(200, ['ok' => true]);
+    }
     if ($rota === '/api/sendText' && $metodo === 'POST') {
         $nome = (string) ($json['session'] ?? '');
         $e = $ler('wpp-' . $nome . '.json');
@@ -400,6 +412,9 @@ if (preg_match('~\A/_teste/wpp-conectar/([A-Za-z0-9_-]+)\z~', $caminho, $m)) {
 if (preg_match('~\A/_teste/wpp-token/([A-Za-z0-9_-]+)\z~', $caminho, $m)) {
     $e = $ler('wpp-' . $m[1] . '.json') ?? [];
     $responder(200, ['token' => (string) ($e['config']['webhooks'][0]['hmac']['key'] ?? '')]);
+}
+if ($caminho === '/_teste/wpp-sinais') {
+    $responder(200, ['linhas' => is_file($pasta . '/wpp-sinais.log') ? file($pasta . '/wpp-sinais.log', FILE_IGNORE_NEW_LINES) : []]);
 }
 if ($caminho === '/_teste/wpp-mensagens') {
     $responder(200, ['linhas' => is_file($pasta . '/wpp-mensagens.log') ? file($pasta . '/wpp-mensagens.log', FILE_IGNORE_NEW_LINES) : []]);

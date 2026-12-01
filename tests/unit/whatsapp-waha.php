@@ -172,11 +172,47 @@ $ok($erro(fn () => (new WahaApi($falso(new RespostaHttp(200, '{"numberExists":tr
 $ok(\Cardapim\Services\WhatsApp\FilaWhatsApp::slot(9) === 1, 'loja sempre pertence ao mesmo worker');
 $ok(\Cardapim\Services\WhatsApp\FilaWhatsApp::prazoSaudacao(100, 100) === 102, 'janela curta de agrupamento');
 $ok(\Cardapim\Services\WhatsApp\FilaWhatsApp::prazoSaudacao(104, 100) === 105, 'agrupamento nunca ultrapassa limite');
+putenv('WHATSAPP_SAUDACAO_JANELA=3');
+putenv('WHATSAPP_SAUDACAO_LIMITE=8');
+$ok(\Cardapim\Services\WhatsApp\FilaWhatsApp::prazoSaudacao(104, 100) === 107, 'janela configurável acompanha novas mensagens');
+$ok(\Cardapim\Services\WhatsApp\FilaWhatsApp::prazoSaudacao(107, 100) === 108, 'limite configurável evita adiamento infinito');
+putenv('WHATSAPP_SAUDACAO_JANELA=999');
+putenv('WHATSAPP_SAUDACAO_LIMITE=999');
+$ok(\Cardapim\Services\WhatsApp\FilaWhatsApp::janelaAgrupamento() === 5 && \Cardapim\Services\WhatsApp\FilaWhatsApp::limiteAgrupamento() === 10, 'limites seguros de configuração');
+putenv('WHATSAPP_SAUDACAO_JANELA');
+putenv('WHATSAPP_SAUDACAO_LIMITE');
 $h = $falso(new RespostaHttp(200, '{"numberExists":true,"chatId":"558588811631@c.us"}'), new RespostaHttp(201, '{}'), new RespostaHttp(201, '{}'));
 $w = new WahaApi($h);
 $w->enviarTexto('x_sessao', $token, '5585988811631', 'Oi');
 $w->enviarTexto('x_sessao', $token, '5585988811631', 'Pedido recebido');
 $ok(count($h->pedidos) === 3, 'cache de conversa evita consulta repetida na mesma sessao');
+
+/* ---------- Presença e leitura da saudação ---------- */
+putenv('WHATSAPP_SAUDACAO_DIGITACAO=1');
+putenv('WHATSAPP_SAUDACAO_LEITURA=1');
+$chat = '123456789012345@lid';
+$ref = ['chat' => $chat, 'id' => 'false_' . $chat . '_ABC123'];
+$h = $falso(new RespostaHttp(201, '{}'));
+$sinais = $falso(new RespostaHttp(200, '{}'), new RespostaHttp(200, '{}'), new RespostaHttp(200, '{}'));
+(new WahaApi($h, $sinais))->enviarSaudacao('deliveryzim_r6_ab12cd34', $token, $chat, 'Oi', $ref);
+$ok(count($h->pedidos) === 1 && count($sinais->pedidos) === 3, 'saudacao envia texto e sinaliza atendimento');
+$ok(array_column($sinais->pedidos, 'url') === ['https://waha.exemplo/api/startTyping', 'https://waha.exemplo/api/stopTyping', 'https://waha.exemplo/api/sendSeen'], 'indicador encerrado e leitura depois do envio');
+$ok($sinais->pedidos[2]['corpo'] === ['session' => 'deliveryzim_r6_ab12cd34', 'chatId' => $chat, 'messageIds' => [$ref['id']]], 'confirma somente mensagem atendida');
+$h = $falso(new RespostaHttp(500, '{}'));
+$sinais = $falso(new RespostaHttp(503, '{}'), new RespostaHttp(503, '{}'));
+$ok($erro(fn () => (new WahaApi($h, $sinais))->enviarSaudacao('deliveryzim_r6_ab12cd34', $token, $chat, 'Oi', $ref)) !== null && count($sinais->pedidos) === 2, 'falha de envio encerra indicador sem marcar leitura');
+$h = $falso(new RespostaHttp(201, '{}'));
+$sinais = $falso();
+(new WahaApi($h, $sinais))->enviarSaudacao('deliveryzim_r6_ab12cd34', $token, $chat, 'Oi', ['chat' => $chat, 'id' => 'false_999999@lid_X']);
+$ok($sinais->pedidos === [], 'ID de outro chat nunca aciona sinais');
+$h = $falso(new RespostaHttp(201, '{}'));
+$sinais = $falso();
+putenv('WHATSAPP_SAUDACAO_DIGITACAO=0');
+putenv('WHATSAPP_SAUDACAO_LEITURA=0');
+(new WahaApi($h, $sinais))->enviarSaudacao('deliveryzim_r6_ab12cd34', $token, $chat, 'Oi', $ref);
+$ok($sinais->pedidos === [], 'desativacao independente preserva envio');
+putenv('WHATSAPP_SAUDACAO_DIGITACAO');
+putenv('WHATSAPP_SAUDACAO_LEITURA');
 
 /* ---------- Webhook da sessao ---------- */
 $url = 'https://deliveryzim.com.br/webhooks/waha/' . str_repeat('b', 40);
@@ -206,6 +242,8 @@ $msg = static fn (array $payload, string $evento = 'message'): array => ['id' =>
 $c = E::paraSaudacao($msg(['from' => '5585988811631@c.us', 'fromMe' => false, 'timestamp' => 1795864000]));
 $ok($c === ['event' => 'onmessage', 'session' => 'deliveryzim_r6_ab12cd34', 'from' => '5585988811631@c.us', 'fromMe' => false, 'isGroupMsg' => false, 'isStatus' => false, 't' => 1795864000, 'body' => null], 'mensagem recebida convertida');
 $ok(E::paraSaudacao($msg(['from' => '5585988811631@c.us', 'fromMe' => false, 'timestamp' => 1, 'body' => 'Oi']))['body'] === 'Oi', 'texto da mensagem disponivel para compatibilidade');
+$referencia = E::paraSaudacao($msg(['from' => '123456789012345@lid', 'fromMe' => false, 'timestamp' => 1, 'id' => 'false_123456789012345@lid_ABC', 'fromAlt' => '5585988811631@c.us']));
+$ok($referencia['from'] === '5585988811631@c.us' && $referencia['chatOriginal'] === '123456789012345@lid' && $referencia['messageId'] === 'false_123456789012345@lid_ABC', 'preserva chat original para confirmação exata');
 $ok(SaudacaoWhatsApp::destinatarioDireto($c) === '5585988811631', 'saudacao aceita o numero do WAHA');
 $ok(SaudacaoWhatsApp::destinatarioDireto(E::paraSaudacao($msg(['from' => '5585988811631@c.us', 'timestamp' => 1]))) === null, 'fromMe ausente nao dispara saudacao');
 $ok(E::paraSaudacao($msg(['from' => '5585988811631@c.us', 'fromMe' => false, 'timestamp' => 1795864000123]))['t'] === 1795864000, 'timestamp em milissegundos vira segundos');

@@ -47,10 +47,22 @@ final class FilaWhatsApp
         return is_int($em) && $em <= time() && $em >= time() - self::HEARTBEAT_SEGUNDOS;
     }
 
-    /** Agrupa mensagens consecutivas do mesmo atendimento, sem atrasar avisos de pedido. */
+    public static function janelaAgrupamento(): int
+    {
+        $valor = Config::get('WHATSAPP_SAUDACAO_JANELA', (string) self::AGRUPAMENTO_SEGUNDOS);
+        return ctype_digit($valor) ? max(1, min(5, (int) $valor)) : self::AGRUPAMENTO_SEGUNDOS;
+    }
+
+    public static function limiteAgrupamento(): int
+    {
+        $valor = Config::get('WHATSAPP_SAUDACAO_LIMITE', (string) self::LIMITE_AGRUPAMENTO);
+        return max(self::janelaAgrupamento(), ctype_digit($valor) ? min(10, (int) $valor) : self::LIMITE_AGRUPAMENTO);
+    }
+
+    /** A espera varia conforme a chegada de novas mensagens, com limite de atendimento. */
     public static function prazoSaudacao(int $agora, int $criado): int
     {
-        return min($agora + self::AGRUPAMENTO_SEGUNDOS, $criado + self::LIMITE_AGRUPAMENTO);
+        return min($agora + self::janelaAgrupamento(), $criado + self::limiteAgrupamento());
     }
 
     /** Mesmo lock para os consumidores de pedidos e saudações, inclusive na contingência. */

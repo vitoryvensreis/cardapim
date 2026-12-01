@@ -9,6 +9,7 @@ use Cardapim\Services\Gerencia\Integracoes\BaseIntegracao;
 use Cardapim\Shared\Http\ClienteHttp;
 use Cardapim\Shared\Http\ErroHttp;
 use Cardapim\Shared\Http\RespostaHttp;
+use Cardapim\Services\WhatsApp\AtendimentoSaudacao;
 
 /**
  * WAHA (WhatsApp HTTP API, motor GOWS/whatsmeow) na VPS de mensageria do Deliveryzim (docs/deploy/waha.md).
@@ -35,7 +36,7 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
     /** Cache apenas no processo atual, segregado pela sessão; nunca persiste telefone em disco. */
     private array $conversas = [];
 
-    public function __construct(private readonly ClienteHttp $http = new ClienteHttp(20))
+    public function __construct(private readonly ClienteHttp $http = new ClienteHttp(20), private readonly ClienteHttp $sinais = new ClienteHttp(2))
     {
     }
 
@@ -173,6 +174,47 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
         }
         if (!$r->ok()) {
             throw new IntegracaoErro('O WhatsApp não conseguiu enviar a mensagem (código ' . $r->status . '). Confira se o número tem WhatsApp e se o celular está conectado.');
+        }
+    }
+
+    /**
+     * Indicador de processamento enquanto a resposta é realmente enviada.
+     * Confirma leitura somente da mensagem atendida, após o envio bem-sucedido.
+     * Sinais auxiliares têm timeout curto e nunca alteram o resultado do envio.
+     */
+    public function enviarSaudacao(string $sessao, string $token, string $telefone, string $mensagem, array $referencia): void
+    {
+        $ref = AtendimentoSaudacao::referencia($referencia['chat'] ?? null, $referencia['id'] ?? null);
+        if ($ref === null || WhatsAppProvedores::restauranteDaSessao($sessao) === null) {
+            $this->enviarTexto($sessao, $token, $telefone, $mensagem);
+            return;
+        }
+        $corpo = ['session' => $sessao, 'chatId' => $ref['chat']];
+        $digitacao = AtendimentoSaudacao::digitacao();
+        if ($digitacao) {
+            $this->sinal('/api/startTyping', $corpo);
+        }
+        try {
+            $this->enviarTexto($sessao, $token, $telefone, $mensagem);
+        } finally {
+            if ($digitacao) {
+                $this->sinal('/api/stopTyping', $corpo);
+            }
+        }
+        if (AtendimentoSaudacao::leitura()) {
+            $this->sinal('/api/sendSeen', $corpo + ['messageIds' => [$ref['id']]]);
+        }
+    }
+
+    private function sinal(string $caminho, array $corpo): void
+    {
+        if (!$this->configurado()) {
+            return;
+        }
+        try {
+            $this->sinais->enviar('POST', self::urlBase() . $caminho, ['X-Api-Key' => Config::get('WAHA_API_KEY')], $corpo);
+        } catch (\Throwable) {
+            // Presença e confirmação de leitura são opcionais; não repetir nem bloquear o texto.
         }
     }
 
