@@ -46,3 +46,16 @@
 
 .integracoes-comunicacao .field input[type=number] { font-variant-numeric: tabular-nums; }
 .integracoes-comunicacao .comunicacao-nav a:focus-visible { outline: 2px solid var(--c-wine); outline-offset: 2px; }
+
+.comunicacao-lista-titulo { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin-bottom:.65rem; }
+.comunicacao-modelos { display:grid; gap:.65rem; max-height:26rem; overflow-y:auto; padding:.1rem .35rem .25rem .1rem; overscroll-behavior:contain; }
+.comunicacao-modelo { border:1px solid var(--c-line); border-radius:var(--r-lg); padding:.85rem; min-width:0; overflow-wrap:anywhere; }
+.comunicacao-modelo p { white-space:pre-wrap; margin:.4rem 0; }
+.comunicacao-modelo .comunicacao-acoes { margin-top:.55rem; }
+.comunicacao-modelo .comunicacao-acoes form { margin:0; }
+.comunicacao-uso { display:grid; gap:.65rem; max-height:29rem; overflow-y:auto; }
+.comunicacao-uso-linha { display:grid; grid-template-columns:minmax(0,8rem) minmax(0,1fr) auto; align-items:center; gap:.4rem; font-size:.82rem; margin:.55rem 0; }
+.comunicacao-uso-linha progress { width:100%; height:.65rem; accent-color:var(--c-wine); }
+.comunicacao-uso-linha .comunicacao-uso-sms { accent-color:var(--c-orange); }
+.comunicacao-uso-linha small { grid-column:1/-1; color:var(--c-muted); }
+@media(max-width:32rem) { .comunicacao-uso-linha { grid-template-columns:minmax(0,1fr) auto; } .comunicacao-uso-linha progress { grid-column:1/-1; grid-row:2; } }

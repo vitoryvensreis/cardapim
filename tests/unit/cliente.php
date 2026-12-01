@@ -56,6 +56,9 @@ $ok($m::modeloValido($m::PADRAO), 'modelo padrão válido');
 $ok(!$m::modeloValido('{{codigo}}') && !$m::modeloValido('{{codigo}} {{marca}} https://exemplo.com'), 'modelo sem identidade ou com link recusado');
 $ok(!$m::modeloValido('{{codigo}} {{codigo}} {{marca}}'), 'modelo não repete OTP');
 
+$smsModelo = \Cardapim\Services\Cliente\SmsPlataforma::renderizarModelo($m::PADRAO, '482915');
+$ok(is_string($smsModelo) && str_contains($smsModelo, '482915') && strlen($smsModelo) <= 160, 'modelo SMS curto mantém código');
+$ok(\Cardapim\Services\Cliente\SmsPlataforma::renderizarModelo(str_repeat('a', 200) . ' {{codigo}} {{marca}}', '482915') === null, 'modelo longo usa SMS padrão');
 if ($falhas > 0) {
     fwrite(STDERR, "$falhas falha(s).\n");
     exit(1);

@@ -151,7 +151,14 @@ contem "monitoramento por canal" "$tmp/pagina.html" 'Solicitações aceitas'
 esperar "configuracao OTP exige CSRF" "$(curl -s -o /dev/null -b "$aj" -w '%{http_code}' -X POST -d peso_waha=70 "$p/integracoes/whatsapp/otp")" "303"
 esperar "salvar configuracao OTP sem ativar" "$(enviar "$aj" "$p/integracoes/whatsapp/otp" peso_waha=65 modelo=novo 'texto_modelo=Código {{codigo}} para {{marca}}' | cut -d' ' -f1)" "303"
 pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
-contem "modelo cadastrado e persistido" "$tmp/pagina.html" 'Código {{codigo}} para {{marca}}'
+contem "modelo cadastrado e persistido" "$tmp/pagina.html" 'Código 482915 para'
+contem "catalogo separado" "$tmp/pagina.html" 'data-otp-catalogo'
+contem "uso dos modelos" "$tmp/pagina.html" 'Uso dos modelos'
+esperar "cadastro independente" "$(enviar "$aj" "$p/integracoes/whatsapp/otp/modelos" acao=adicionar 'texto_modelo=Seu código {{codigo}} no {{marca}}' | cut -d' ' -f1)" "303"
+pagina "$aj" "$p/integracoes/whatsapp" >/dev/null
+contem "novo modelo na lista" "$tmp/pagina.html" 'Seu código 482915 no'
+contem "exclusão disponível" "$tmp/pagina.html" 'Excluir'
+esperar "distribuição permanece inalterada" "$(php -r 'preg_match("/name=\"peso_waha\"[^>]*value=\"(\d+)\"/",file_get_contents($argv[1]),$m);echo $m[1]??"";' "$tmp/pagina.html")" "65"
 esperar "restaurar configuracao OTP" "$(enviar "$aj" "$p/integracoes/whatsapp/otp" peso_waha=70 modelo=padrao | cut -d' ' -f1)" "303"
 nao_contem "formulario de teste automatico removido" "$tmp/pagina.html" '/integracoes/whatsapp/teste-automatico'
 nao_contem "controle de intervalo removido" "$tmp/pagina.html" 'name="intervalo"'

@@ -130,6 +130,9 @@ esperar "conta existente entra direto" "$(json "$tmp/r.json" etapa)" "pronto"
 esperar "mesmo cliente" "$(json "$tmp/r.json" cliente.nome)" "Cliente Teste CI"
 contem "boas-vindas pelo nome" "$tmp/r.json" 'Cliente'
 
+curl -s -b "$aj" "$base/painel/integracoes/whatsapp" -o "$tmp/otp-modelos.html"
+contem "uso registrado do modelo pelo WhatsApp" "$tmp/otp-modelos.html" 'aria-label="WhatsApp auxiliar: 2"'
+
 echo "Limpeza"
 t="$(token "$aj" "$base/painel/integracoes/whatsapp")"
 esperar "restaurar roteamento legado" "$(curl -s -o /dev/null -b "$aj" -w '%{http_code}' --data-urlencode "_csrf=$t" -d peso_waha=70 -d modelo=padrao "$base/painel/integracoes/whatsapp/otp")" "303"

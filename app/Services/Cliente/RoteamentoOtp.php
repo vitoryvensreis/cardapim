@@ -58,10 +58,21 @@ final class RoteamentoOtp
 
     public function enviar(string $nome, CanalCodigo $canal, string $telefone, string $codigo): void
     {
+        $id = (string) ($this->config['modelo'] ?? 'padrao');
+        $modelo = $this->config['modelos'][$id] ?? null;
+        if ($nome === 'sms' && $canal instanceof SmsPlataforma && is_string($modelo) && OtpConfiguracaoRepository::modeloValido($modelo)) {
+            $mensagem = SmsPlataforma::renderizarModelo($modelo, $codigo);
+            if ($mensagem !== null) {
+                $canal->enviarModelo($telefone, $mensagem);
+                $this->repo->registrarModelo($id, 'sms');
+                return;
+            }
+        }
         if ($nome === 'waha' && $canal instanceof WhatsAppPlataforma) {
             $modelo = $this->config['modelos'][$this->config['modelo'] ?? 'padrao'] ?? OtpConfiguracaoRepository::PADRAO;
-            if (!is_string($modelo) || !OtpConfiguracaoRepository::modeloValido($modelo)) $modelo = OtpConfiguracaoRepository::PADRAO;
+            if (!is_string($modelo) || !OtpConfiguracaoRepository::modeloValido($modelo)) { $modelo = OtpConfiguracaoRepository::PADRAO; $id = ''; }
             $canal->enviar($telefone, strtr($modelo, ['{{codigo}}' => $codigo, '{{marca}}' => marca()]) . "\n\nVale por 10 minutos. Não compartilhe este código com ninguém.");
+            $this->repo->registrarModelo($id, 'waha');
             return;
         }
         $canal->enviarCodigo($telefone, $codigo);

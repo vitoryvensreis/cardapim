@@ -47,6 +47,21 @@ final class SmsPlataforma implements CanalCodigo
         $this->api->enviar('55' . $telefone, self::mensagem($codigo), CodigoVerificacao::VALIDADE);
     }
 
+    /** Modelo compartilhado, sem comprometer WebOTP nem aumentar o número de segmentos. */
+    public function enviarModelo(string $telefone, string $mensagem): void
+    {
+        $this->api->enviar('55' . $telefone, $mensagem, CodigoVerificacao::VALIDADE);
+    }
+
+    public static function renderizarModelo(string $modelo, string $codigo): ?string
+    {
+        $texto = self::semAcento(strtr($modelo, ['{{codigo}}' => $codigo, '{{marca}}' => marca()]));
+        $texto = trim($texto) . ' Vale por 10 minutos. Nao compartilhe.';
+        $host = (string) parse_url(Config::get('APP_URL'), PHP_URL_HOST);
+        if (preg_match('/\A[a-z0-9.-]+\z/i', $host) === 1) $texto .= "\n\n@" . strtolower($host) . ' #' . $codigo;
+        return strlen($texto) <= 160 && str_contains($texto, $codigo) ? $texto : null;
+    }
+
     /**
      * Texto curto (1 SMS, sem acentos que dobram o tamanho e sem formatacao do WhatsApp).
      * A ultima linha no formato "@dominio #codigo" deixa o Chrome no Android preencher o codigo sozinho (WebOTP).

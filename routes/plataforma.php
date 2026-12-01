@@ -61,6 +61,7 @@ return static function (Router $router): void {
     $router->post('/painel/integracoes/asaas/cobranca', [IntegracoesController::class, 'asaasCobranca']);
     $router->get('/painel/integracoes/whatsapp', [IntegracoesController::class, 'whatsapp']);
     $router->post('/painel/integracoes/whatsapp/otp', [IntegracoesController::class, 'whatsappOtpSalvar']);
+    $router->post('/painel/integracoes/whatsapp/otp/modelos', [IntegracoesController::class, 'whatsappOtpModelo']);
     $router->post('/painel/integracoes/whatsapp/conectar', [IntegracoesController::class, 'whatsappConectar']);
     $router->get('/painel/integracoes/whatsapp/estado', [IntegracoesController::class, 'whatsappEstado']);
     $router->post('/painel/integracoes/whatsapp/codigo', [IntegracoesController::class, 'whatsappCodigo']);
