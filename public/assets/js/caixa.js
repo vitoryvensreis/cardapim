@@ -413,7 +413,7 @@
       const ativa = !agendaArea.hidden && agendaOpcao.checked;
       agendaValor.value = ativa ? "1" : "0";
       agendaDados.hidden = !ativa;
-      $("input", agendaDados).forEach(c => { c.disabled = !ativa; c.required = ativa; });
+      $$("input", agendaDados).forEach(c => { c.disabled = !ativa; c.required = ativa; });
       try {
         const futuro = ativa ? JSON.parse(botaoProduto.dataset.agendaCatalogo || "{}") : {};
         grupos = ativa ? (futuro.grupos || []) : JSON.parse(botaoProduto.dataset.produtoGrupos || "[]");
@@ -437,7 +437,7 @@
         agendaArea.hidden = b.dataset.agendavel !== '1';
         agendaOpcao.checked = !agendaArea.hidden && b.dataset.agendaObrigatoria === '1';
         agendaOpcao.disabled = b.dataset.agendaObrigatoria === '1';
-        $('input', agendaDados).forEach(c => { c.value = ''; });
+        $$('input', agendaDados).forEach(c => { c.value = ''; });
         atualizarAgenda();
       } else { desenharGrupos(); }
       const porPeso = unidade === "kg" || unidade === "l";
