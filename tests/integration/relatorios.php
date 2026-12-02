@@ -62,7 +62,29 @@ try {
     $ff=F::daRequisicao($f->periodo->parametros()+['busca'=>$nome,'situacao'=>'aberto','visao'=>'hora','hora_de'=>'19:00','hora_ate'=>'19:59']);
     $l=$r->linhas($ff)['linhas'];relCheck(count($l)===1&&$l[0]['rotulo']==='19:00');
     $ff=F::daRequisicao($f->periodo->parametros()+['busca'=>$nome,'situacao'=>'vendido']);relCheck($r->linhas($ff)['linhas']===[]);
-    $ff=F::daRequisicao($f->periodo->parametros()+['busca'=>$nome,'visao'=>'pedido']);relCheck(count($r->linhas($ff)['linhas'])===2);
+    $db->prepare('UPDATE pedidos SET numero_dia=7,dia_operacional=?,cliente_nome=? WHERE id=? AND id_restaurante=?')->execute([$dia,'Cliente Histórico',$pedidos[0],$ids[0]]);
+    $ff=F::daRequisicao($f->periodo->parametros()+['busca'=>$nome,'visao'=>'pedido']);
+    $l=$r->linhas($ff)['linhas'];
+    relCheck(count($l)===1&&(int)$l[0]['id']===$pedidos[0]&&(int)$l[0]['numero_dia']===7&&(int)$l[0]['numero']===1);
+    relCheck($l[0]['cliente_nome']==='Cliente Histórico'&&(float)$l[0]['total']===20.0&&(float)$l[0]['valor_itens']===40.0);
+    relCheck(count($r->resumoPedidos($ff))===1&&(int)$r->resumoPedidos($ff)[0]['pedidos']===1);
+    relCheck(count($r->detalhePedido($pedidos[0])['itens'])===2&&$r->detalhePedido($pedidos[1])===null);
+    foreach(['Cliente Histórico','7','#7','1'] as $buscaCliente) {
+        $fcli=F::daRequisicao($f->periodo->parametros()+['visao'=>'pedido','cliente'=>$buscaCliente]);
+        relCheck(count($r->linhas($fcli)['linhas'])===1);
+    }
+    $db->prepare("INSERT INTO pedido_pagamentos(id_pedido,id_restaurante,forma,valor) VALUES (?,?,'dinheiro',5.00),(?,?,'debito',3.00)")->execute([$pedidos[0],$ids[0],$pedidos[0],$ids[0]]);
+    $l=$r->linhas($ff)['linhas'];
+    relCheck(count($l)===1&&(float)$l[0]['valor_registrado']===8.0&&(float)$l[0]['total']===20.0&&RelatoriosService::pagamentoPedido($l[0])==='Parcialmente pago');
+    relCheck(str_contains(RelatoriosService::formasPedido($l[0]),'Misto:'));
+    $fpg=F::daRequisicao($f->periodo->parametros()+['visao'=>'pedido','forma'=>'debito']);
+    relCheck(count($r->linhas($fpg)['linhas'])===1);
+    $fmisto=F::daRequisicao($f->periodo->parametros()+['visao'=>'pedido','forma'=>'misto']);
+    relCheck(count($r->linhas($fmisto)['linhas'])===1);
+    relCheck(count($r->detalhePedido($pedidos[0])['pagamentos'])===2);
+    $csv=$svc->csv($ff);
+    relCheck(str_contains($csv,'Número diário')&&str_contains($csv,'Cliente Histórico'));
+    $db->prepare('DELETE FROM pedido_pagamentos WHERE id_pedido=? AND id_restaurante=?')->execute([$pedidos[0],$ids[0]]);
     relCheck(count((new RelatoriosRepository($db,(int)$ids[1]))->linhas($f)['linhas'])===1);
     relCheck(str_contains((new RelatoriosService($db,(int)$ids[0]))->csv($f),$nome));
     $fechamento='2080-03-16 00:30:00';
