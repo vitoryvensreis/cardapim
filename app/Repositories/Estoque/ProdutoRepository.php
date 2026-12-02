@@ -36,7 +36,8 @@ final class ProdutoRepository
     public function buscar(int $idRestaurante, int $id): ?array
     {
         $query = $this->db->prepare(
-            'SELECT p.id, p.nome, p.descricao, p.preco, p.unidade_venda, p.venda_minima, p.codigo, p.imagem_path, p.id_categoria, c.nome AS categoria, p.controla_estoque, p.disponivel, p.ativo
+            'SELECT p.id, p.nome, p.descricao, p.preco, p.unidade_venda, p.venda_minima, p.codigo, p.imagem_path, p.id_categoria, c.nome AS categoria, p.controla_estoque, p.disponivel, p.ativo' . (Esquema::tem($this->db, 'agendamentos')
+                ? ', p.permite_agendamento, p.agendamento_antecedencia_minutos, p.agendamento_prazo_maximo_minutos' : '') . '
              FROM produtos p
              LEFT JOIN categorias c ON c.id = p.id_categoria AND c.id_restaurante = p.id_restaurante
              WHERE p.id = ? AND p.id_restaurante = ?'
@@ -84,7 +85,9 @@ final class ProdutoRepository
             $d['codigo'], $d['controla_estoque'], $d['disponivel'], $ordem]);
         $id = $this->db->prepare('SELECT id FROM produtos WHERE id_restaurante = ? AND nome = ?');
         $id->execute([$idRestaurante, $d['nome']]);
-        return (int) $id->fetchColumn();
+        $idProduto = (int) $id->fetchColumn();
+        $this->salvarAgendamento($idRestaurante, $idProduto, $d);
+        return $idProduto;
     }
 
     /** @param array{nome:string,descricao:?string,preco:string,unidade_venda?:string,venda_minima?:?string,codigo:?string,id_categoria:?int,controla_estoque:int,disponivel:int} $d */
@@ -108,6 +111,19 @@ final class ProdutoRepository
         }
         $this->db->prepare('UPDATE produtos SET ' . $set . ' WHERE id = ? AND id_restaurante = ?')
             ->execute([...$params, $id, $idRestaurante]);
+        $this->salvarAgendamento($idRestaurante, $id, $d);
+    }
+
+    /** Cadastros antigos que nao enviam a agenda preservam a configuracao. */
+    private function salvarAgendamento(int $idRestaurante, int $id, array $d): void
+    {
+        if (!array_key_exists('permite_agendamento', $d) || !Esquema::tem($this->db, 'agendamentos')) {
+            return;
+        }
+        $this->db->prepare('UPDATE produtos SET permite_agendamento = ?, agendamento_antecedencia_minutos = ?,
+            agendamento_prazo_maximo_minutos = ? WHERE id = ? AND id_restaurante = ?')
+            ->execute([$d['permite_agendamento'], $d['agendamento_antecedencia_minutos'],
+                $d['agendamento_prazo_maximo_minutos'], $id, $idRestaurante]);
     }
 
     /** Novos produtos ficam no fim da categoria, sem alterar os demais. */

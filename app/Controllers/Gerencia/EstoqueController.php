@@ -194,7 +194,7 @@ final class EstoqueController extends BaseGerencia
         if ($proprio !== null) {
             $ficha = []; // a ficha automatica (1 unidade) nao aparece: o estoque e mostrado nos campos acima
         }
-        return $this->formProduto($produto, $extraProprio + [
+        return $this->formProduto($produto, $extraProprio + \Cardapim\Services\Agendamentos\RegrasAgendamento::paraFormulario($produto) + [
             'nome' => (string) $produto['nome'],
             'categoria' => $produto['id_categoria'] === null ? '' : (string) $produto['id_categoria'],
             'preco' => Numero::dinheiroCampo((string) $produto['preco']),
@@ -706,6 +706,7 @@ final class EstoqueController extends BaseGerencia
             'meioDados' => \Cardapim\Modules\Catalog\MeioAMeio::ativo($this->db) ? [
                 'candidatos' => (new \Cardapim\Repositories\Estoque\MeioAMeioRepository($this->db))->candidatos($idRest, $produto !== null ? (int) $produto['id'] : null),
             ] : null,
+            'agendamentosDisponiveis' => Esquema::tem($this->db, 'agendamentos'),
             'fotoAtual' => $produto['imagem_path'] ?? null,
             'pageStyles' => ['css/complementos.css'],
             'pageScripts' => ['js/forms.js', 'js/estoque.js'],

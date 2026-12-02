@@ -458,6 +458,27 @@ $linhaFicha = static function (string $idInsumo, string $qtd, string $flag = '1'
                     <p class="ficha-resumo" data-ficha-resumo hidden aria-live="polite"></p>
                 <?php endif; ?>
             </div>
+            <?php if (!empty($agendamentosDisponiveis)): ?>
+                <input type="hidden" name="agendamento_form" value="1">
+                <div class="ficha-area">
+                    <label class="opcao-modo">
+                        <input type="checkbox" id="campo-permite_agendamento" name="permite_agendamento" value="1" data-permite-agendamento<?= $v('permite_agendamento') === '1' ? ' checked' : '' ?>>
+                        <span><strong>Permitir agendamento</strong><small>Quando o estoque acabar, permita encomendar este produto para uma data futura.</small></span>
+                    </label>
+                    <?php if (isset($erros['permite_agendamento'])): ?><p class="field-msg ficha-erro" role="alert"><?= $e($erros['permite_agendamento']) ?></p><?php endif; ?>
+                    <div data-config-agendamento<?= $v('permite_agendamento') === '1' ? '' : ' hidden' ?>>
+                        <h3 class="ficha-titulo">Configurações de agendamento</h3>
+                        <div class="proprio-campos">
+                            <?php foreach (['antecedencia' => ['Antecedência mínima', '24', 'horas'], 'prazo_maximo' => ['Prazo máximo para agendamento', '30', 'dias']] as $campo => [$rotulo, $padrao, $unidadePadrao]): ?>
+                                <?= Campo::texto(['nome' => 'agendamento_' . $campo, 'rotulo' => $rotulo, 'valor' => $v('agendamento_' . $campo) !== '' ? $v('agendamento_' . $campo) : $padrao,
+                                    'erro' => $erros['agendamento_' . $campo] ?? null, 'attrs' => ['inputmode' => 'numeric', 'autocomplete' => 'off', 'required' => false]]) ?>
+                                <?= Campo::selecao(['nome' => 'agendamento_' . $campo . '_unidade', 'rotulo' => 'Unidade de tempo — ' . $rotulo, 'valor' => $v('agendamento_' . $campo . '_unidade') ?: $unidadePadrao],
+                                    ['minutos' => 'Minutos', 'horas' => 'Horas', 'dias' => 'Dias']) ?>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                </div>
+            <?php endif; ?>
         </section>
 
         <div class="form-acoes">
