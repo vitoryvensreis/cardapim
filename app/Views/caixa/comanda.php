@@ -10,12 +10,13 @@ use Cardapim\Services\Caixa\CaixaService;
 use Cardapim\Services\Caixa\ComandaService;
 use Cardapim\Shared\Numero;
 
-$pageStyles = [...($pageStyles ?? []), 'css/balanca-caixa.css'];
+$pageStyles = [...($pageStyles ?? []), 'css/balanca-caixa.css', 'css/agendamentos.css'];
 $pageScripts = [...($pageScripts ?? []), 'js/complementos.js', 'js/balanca-caixa.js', 'js/imprimir-agent.js'];
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $r = static fn (int $c): string => Numero::reais(CaixaService::dec($c));
 $p = $c['pedido'];
 $url = $base . '/comandas/' . (int) $p['id'];
+$agendado = !empty($p['agendado_para']);
 $ativos = array_values(array_filter($c['itens'], static fn (array $i): bool => $i['cancelado_em'] === null));
 $qtdItens = array_sum(array_map(static fn (array $i): int => QuantidadeVenda::contaItens(QuantidadeVenda::doBanco($i['quantidade']), (string) ($i['unidade'] ?? 'un')), $ativos));
 $qtdTexto = static fn (array $i): string => QuantidadeVenda::textoDoBanco($i['quantidade'], (string) ($i['unidade'] ?? 'un'));
@@ -74,6 +75,7 @@ if (!empty($notaFiscal)) {
         <?php if ($c['aberta']): ?>
             <section class="comanda-cardapio" aria-labelledby="titulo-cardapio" data-comanda-parte="cardapio">
                 <h2 class="sr-only" id="titulo-cardapio">Cardápio</h2>
+                <?php if ($agendado): ?><p class="conta-aviso">Encomenda para <?= $e(date('d/m/Y H:i', strtotime((string) $p['agendado_para']))) ?>. Remova o item para iniciar outra venda.</p><?php endif; ?>
                 <?php if ($cardapio['total'] === 0): ?>
                     <div class="bloco"><div class="lista-vazia"><?= Icon::svg('package') ?><strong>O cardápio está vazio</strong><p>O gerente cadastra os produtos em Gerência, Estoque.</p></div></div>
                 <?php else: ?>
@@ -91,20 +93,23 @@ if (!empty($notaFiscal)) {
                         </nav>
                     </div>
                     <ul class="produtos-grade" data-produtos>
-                        <?php foreach ($cardapio['categorias'] as $cat): foreach ($cat['produtos'] as $prod): ?>
+                        <?php foreach ($cardapio['categorias'] as $cat): foreach ($cat['produtos'] as $prod):
+                            $podeAgendar = $p['tipo'] === 'balcao' && !$agendado && $ativos === [] && !empty($prod['agendavel']);
+                            $podeLancar = !$agendado && ($prod['disponivel'] || $podeAgendar); ?>
                             <li data-produto-item data-categoria="<?= $e($cat['id']) ?>" data-nome="<?= $e(mb_strtolower($prod['nome'])) ?>">
                                 <form method="post" action="<?= $e($url . '/itens') ?>" data-ajax>
                                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                                     <input type="hidden" name="produto" value="<?= (int) $prod['id'] ?>">
                                     <input type="hidden" name="quantidade" value="1">
-                                    <button class="produto-botao" type="submit"<?= $prod['disponivel'] ? '' : ' disabled' ?>
+                                    <button class="produto-botao" type="submit"<?= $podeLancar ? '' : ' disabled' ?>
+                                            data-agendavel="<?= $podeAgendar ? '1' : '0' ?>" data-agenda-obrigatoria="<?= $podeAgendar && !$prod['disponivel'] ? '1' : '0' ?>" data-agenda-catalogo="<?= $e((string) json_encode($prod['agenda_catalogo'] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"
                                             data-produto-abrir data-produto-id="<?= (int) $prod['id'] ?>" data-produto-nome="<?= $e($prod['nome']) ?>" data-produto-centavos="<?= (int) $prod['centavos'] ?>"
                                             data-produto-unidade="<?= $e($prod['unidade']) ?>" data-produto-minimo="<?= (int) ($prod['minimo'] ?? 0) ?>"<?php if (!empty($prod['grupos'])): ?>
                                             data-produto-grupos="<?= $e((string) json_encode($prod['grupos'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"<?php endif; ?><?php if (!empty($prod['combo'])): ?>
                                             data-produto-combo="<?= $e((string) json_encode($prod['combo'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"<?php endif; ?>>
                                         <span class="produto-nome"><?= $e($prod['nome']) ?></span>
-                                        <span class="produto-preco"><?= $prod['disponivel'] ? $e($prod['preco']) : 'Acabou' ?></span>
-                                        <?php if ($prod['disponivel']): ?><span class="produto-mais" aria-hidden="true"><?= Icon::svg('plus', 'icon-sm') ?></span><?php endif; ?>
+                                        <span class="produto-preco"><?= $e($prod['preco']) ?><?= !$prod['disponivel'] ? ($podeAgendar ? ' · Agendar' : ' · Acabou') : '' ?></span>
+                                        <?php if ($podeLancar): ?><span class="produto-mais" aria-hidden="true"><?= Icon::svg('plus', 'icon-sm') ?></span><?php endif; ?>
                                     </button>
                                 </form>
                             </li>
@@ -221,7 +226,7 @@ if (!empty($notaFiscal)) {
 
                 <?php if ($c['aberta']): ?>
                     <a class="btn btn-primary btn-lg btn-block conta-receber<?= $c['total'] > 0 ? '' : ' is-desligado' ?>" href="<?= $e($url . '/pagar') ?>"<?= $c['total'] > 0 ? '' : ' aria-disabled="true" tabindex="-1"' ?> data-conta-receber>
-                        <?= Icon::svg('wallet', 'icon-sm') ?><span data-receber-texto data-texto-normal="Receber e fechar conta">Receber e fechar conta</span>
+                        <?= Icon::svg('wallet', 'icon-sm') ?><span data-receber-texto data-texto-normal="<?= $agendado ? 'Receber e confirmar encomenda' : 'Receber e fechar conta' ?>"><?= $agendado ? 'Receber e confirmar encomenda' : 'Receber e fechar conta' ?></span>
                     </a>
                     <?php if (!$caixaAberto): ?><p class="conta-aviso"><?= Icon::svg('lock', 'icon-sm') ?>O caixa está fechado. <a href="<?= $e($base) ?>">Abra o caixa</a> para receber.</p><?php endif; ?>
 
@@ -255,7 +260,7 @@ if (!empty($notaFiscal)) {
                         </form>
                     </details>
 
-                    <?php if ($livres !== []): ?>
+                    <?php if (!$agendado && $livres !== []): ?>
                         <details class="conta-mais">
                             <summary><?= Icon::svg('move', 'icon-sm') ?><?= $p['tipo'] === 'mesa' ? 'Trocar de mesa' : 'Levar para uma mesa' ?></summary>
                             <form method="post" action="<?= $e($url . '/transferir') ?>" class="conta-ajustes">
@@ -334,6 +339,17 @@ if (!empty($notaFiscal)) {
                     <p class="campo-peso-ajuda" id="peso-ajuda" data-peso-ajuda>Digite só os números da balança: 8 4 6 vira 0,846.</p>
                     <p class="balanca-pdv-status" id="balanca-status" data-balanca-status role="status" aria-live="polite" hidden></p>
                 </div>
+                <fieldset class="agenda-campos" data-caixa-agenda hidden>
+                    <legend>Agendar encomenda</legend>
+                    <label class="alternador"><span><strong>Agendar para outra data</strong><small>O estoque será baixado ao iniciar o preparo.</small></span><input type="checkbox" data-agenda-opcao><span class="alternador-chave" aria-hidden="true"></span></label>
+                    <input type="hidden" name="agendar" value="0" data-agenda-valor>
+                    <div class="agenda-campos" data-agenda-dados hidden>
+                        <label class="campo-caixa"><span>Data</span><input type="date" name="agenda_data" disabled></label>
+                        <label class="campo-caixa"><span>Horário</span><input type="time" name="agenda_hora" disabled></label>
+                        <label class="campo-caixa"><span>Nome do cliente</span><input name="agenda_nome" maxlength="80" autocomplete="off" disabled></label>
+                        <label class="campo-caixa"><span>WhatsApp com DDD</span><input name="agenda_whatsapp" type="tel" maxlength="20" autocomplete="off" disabled></label>
+                    </div>
+                </fieldset>
                 <div class="produto-comps" data-produto-grupos hidden></div>
                 <p class="campo-peso-ajuda texto-alerta" role="alert" data-grupos-erro hidden></p>
                 <label class="campo-caixa"><span>Observação (opcional)</span><input name="observacao" maxlength="140" placeholder="Ex.: sem cebola, bem passado" autocomplete="off"></label>

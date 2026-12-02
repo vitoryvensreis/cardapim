@@ -79,7 +79,7 @@
     });
     $$("[data-conta-receber]").forEach((a) => {
       const texto = $("[data-receber-texto]", a);
-      if (texto) texto.textContent = ativo ? "Preparar pedido" : texto.dataset.textoNormal;
+      if (texto) texto.textContent = ativo ? (r?.dataset.agendamento === "1" ? "Confirmar encomenda" : "Preparar pedido") : texto.dataset.textoNormal;
       a.classList.toggle("is-entrega", ativo);
       if (ativo) a.setAttribute("aria-haspopup", "dialog"); else a.removeAttribute("aria-haspopup");
     });

@@ -51,8 +51,8 @@ final class CardapioPublico
         $idsAgenda = array_keys(array_filter($disponibilidade, static fn (array $d): bool => !empty($d['permite_agendamento'])));
         $futuras = $idsAgenda !== [] ? (new DisponibilidadeProdutos($this->db))->verificar($idRestaurante, $idsAgenda, true) : [];
         $idsSemSaldo = array_values(array_filter($idsAgenda, static fn (int $id): bool => empty($disponibilidade[$id]['disponivel']) && !empty($futuras[$id]['disponivel'])));
-        $gruposFuturos = Complementos::carregar($this->db, $idRestaurante, $caixaAgenda ? array_keys($futuro) : $idsSemSaldo, true);
-        $combosFuturos = \Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, $caixaAgenda ? array_keys($futuro) : $idsSemSaldo, true);
+        $gruposFuturos = Complementos::carregar($this->db, $idRestaurante, $caixaAgenda ? $idsAgenda : $idsSemSaldo, true);
+        $combosFuturos = \Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, $caixaAgenda ? $idsAgenda : $idsSemSaldo, true);
         $categorias = [];
         $total = 0;
         foreach ($linhas as $p) {
@@ -70,6 +70,7 @@ final class CardapioPublico
             $usarFuturo = $online && !$d['disponivel'] && $podeAgendar;
             $gruposProduto = $usarFuturo ? ($gruposFuturos[(int) $p['id']] ?? []) : ($grupos[(int) $p['id']] ?? []);
             $comboProduto = $usarFuturo ? ($combosFuturos[(int) $p['id']] ?? null) : ($combos[(int) $p['id']] ?? null);
+            $dadosAgenda = $caixaAgenda && $podeAgendar ? array_replace(['grupos' => $unidade === 'un' ? Complementos::publico($gruposFuturos[(int) $p['id']] ?? []) : []], self::combo($combosFuturos[(int) $p['id']] ?? null)) : [];
             $categorias[$chave]['produtos'][] = array_replace([
                 'id' => (int) $p['id'],
                 'nome' => (string) $p['nome'],
@@ -78,6 +79,7 @@ final class CardapioPublico
                 'preco' => Numero::reais((string) $p['preco']) . QuantidadeVenda::sufixoPreco($unidade),
                 'disponivel' => (bool) $d['disponivel'],
                 'agendavel' => $podeAgendar,
+                'agenda_catalogo' => $dadosAgenda,
                 'agendamento_antecedencia_minutos' => $d['agendamento_antecedencia_minutos'] ?? 1440,
                 'agendamento_prazo_maximo_minutos' => $d['agendamento_prazo_maximo_minutos'] ?? 43200,
                 'unidade' => $unidade,

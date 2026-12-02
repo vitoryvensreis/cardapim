@@ -8,7 +8,7 @@
  */
 use Cardapim\Core\Icon;
 ?>
-<details class="conta-mais conta-entrega" data-entrega data-entrega-id="<?= (int) $p['id'] ?>"
+<details class="conta-mais conta-entrega" data-entrega data-agendamento="<?= !empty($p['agendado_para']) ? '1' : '0' ?>" data-entrega-id="<?= (int) $p['id'] ?>"
          data-url-telefone="<?= $e($url . '/entrega/telefone') ?>" data-url-bairro="<?= $e($url . '/entrega/bairro') ?>" data-url-calcular="<?= $e($url . '/entrega/calcular') ?>">
     <summary><?= Icon::svg('bike', 'icon-sm') ?>Entrega</summary>
     <div class="conta-ajustes entrega-corpo">
@@ -22,11 +22,11 @@ use Cardapim\Core\Icon;
             <div class="entrega-campos" data-entrega-campos hidden>
                 <div class="entrega-telefone">
                     <label class="campo-caixa"><span>Telefone do cliente</span>
-                        <input type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="(85) 99999-9999" data-entrega-campo="telefone"></label>
+                        <input type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="(85) 99999-9999" data-entrega-campo="telefone" value="<?= $e(!empty($p['agendado_para']) ? (string) ($p['cliente_whatsapp'] ?? '') : '') ?>"></label>
                     <button class="btn btn-outline" type="button" data-entrega-buscar><?= Icon::svg('search', 'icon-sm') ?>Buscar</button>
                 </div>
                 <label class="campo-caixa"><span>Nome</span>
-                    <input maxlength="80" autocomplete="off" placeholder="Nome de quem recebe" data-entrega-campo="nome"></label>
+                    <input maxlength="80" autocomplete="off" placeholder="Nome de quem recebe" data-entrega-campo="nome" value="<?= $e(!empty($p['agendado_para']) ? (string) ($p['cliente_nome'] ?? '') : '') ?>"></label>
                 <label class="campo-caixa"><span>Rua</span>
                     <input maxlength="150" autocomplete="off" placeholder="Ex.: Rua Barão de Aracati" data-entrega-campo="logradouro"></label>
                 <div class="campos-linha">
