@@ -39,7 +39,7 @@ $iconesForma = ['dinheiro' => 'banknote', 'pix' => 'qr-code', 'credito' => 'cred
         <fieldset class="formas-grade preparar-formas">
             <legend>Forma de pagamento</legend>
             <?php foreach (EntregaBalcaoService::FORMAS as $chave => $rotulo): ?>
-                <label class="forma-opcao"><input type="radio" name="forma" value="<?= $e($chave) ?>" data-preparar-forma><span><?= Icon::svg($iconesForma[$chave]) ?><?= $e($rotulo) ?><small class="forma-taxa" data-preparar-forma-taxa="<?= $e($chave) ?>" hidden></small></span></label>
+                <label class="forma-opcao"><input type="radio" name="forma" value="<?= $e($chave) ?>" data-preparar-forma><span><strong class="preparar-forma-nome"><?= Icon::svg($iconesForma[$chave]) ?><?= $e($rotulo) ?></strong><small class="forma-taxa" data-preparar-forma-taxa="<?= $e($chave) ?>" hidden></small></span></label>
             <?php endforeach; ?>
         </fieldset>
 

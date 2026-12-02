@@ -31,8 +31,8 @@
 .entrega-resumo dd { margin: 0; font-variant-numeric: tabular-nums; }
 .entrega-resumo-total { margin-top: .3rem; padding-top: .4rem !important; border-top: 1px dashed var(--c-wine-400); font: 700 1.05rem/1.3 var(--f-head) !important; }
 
-/* Popup: mais largo que as outras folhas, para as opcoes caberem numa linha so */
-.folha.preparar-pedido { width: min(100%, 38rem); }
+/* Popup: espaco suficiente para rotulos e taxas, sem ultrapassar a tela. */
+.folha.preparar-pedido { width: min(100%, 46rem); }
 .preparar-total {
   display: grid; justify-items: center; gap: .15rem; padding: 1rem; border-radius: var(--r-xl);
   background: linear-gradient(160deg, var(--c-wine) 0%, var(--c-wine-800) 100%); color: var(--c-white); text-align: center;
@@ -51,11 +51,14 @@
 /* "Quando paga" tem 2 opcoes: sempre 2 colunas (a grade padrao do caixa vira 4 colunas e quebrava "Na entrega"). */
 .preparar-pedido .preparar-quando { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .preparar-pedido .preparar-formas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.preparar-pedido .forma-opcao span { padding: .75rem .6rem; white-space: nowrap; }
-@media (min-width: 36rem) {
+.preparar-pedido .forma-opcao > span { padding: .75rem .6rem; white-space: normal; text-align: center; height: 100%; box-sizing: border-box; }
+.preparar-pedido .preparar-formas .forma-opcao > span { flex-direction: column; gap: .25rem; min-height: 4.5rem; }
+.preparar-pedido .preparar-forma-nome { display: flex; align-items: center; justify-content: center; gap: .35rem; font: inherit; flex-wrap: wrap; }
+@media (min-width: 48rem) {
   .preparar-pedido .preparar-formas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-/* Taxa da forma de pagamento no popup "Preparar pedido". */
-.preparar-pedido .forma-opcao .forma-taxa { margin-left: .25rem; }
+/* Taxa da forma de pagamento em linha propria, sem sobrepor as outras opcoes. */
+.preparar-pedido .forma-opcao .forma-taxa { margin: 0; font-size: .78rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.preparar-pedido .forma-opcao .forma-taxa[hidden] { display: none; }
 .preparar-taxa { color: var(--c-white); font-weight: 700; opacity: .95; }
 .preparar-taxa[hidden] { display: none; }

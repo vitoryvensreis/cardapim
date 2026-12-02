@@ -157,7 +157,7 @@ html.cd-sem-rolagem { overflow: hidden; }
 }
 .cd-produto.is-indisponivel { cursor: not-allowed; background: #faf6f6; }
 .cd-produto.is-indisponivel strong, .cd-produto.is-indisponivel .cd-produto-desc { color: #9a8a90; }
-.cd-produto.is-indisponivel .cd-produto-preco { color: var(--c-danger); font-size: .85rem; font-weight: 400; }
+.cd-produto-status { color: var(--c-danger); font-size: .85rem; font-weight: 400; }
 
 .cd-vazio { display: grid; justify-items: center; gap: .6rem; margin: 2rem 1rem; padding: 2rem 1.25rem; border: 1px dashed #e8d2d8; border-radius: var(--r-lg); background: var(--c-white); text-align: center; }
 .cd-vazio > span { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: .22rem; background: var(--c-orange-100); color: var(--c-orange-700); }

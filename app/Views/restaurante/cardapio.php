@@ -107,9 +107,7 @@ if ($popup !== null) {
                                     <strong><?= $e($p['nome']) ?></strong>
                                     <?php if ($p['descricao'] !== ''): ?><span class="cd-produto-desc"><?= $e($p['descricao']) ?></span><?php endif; ?>
                                     <?php
-                                    if (!$p['disponivel']) {
-                                        $precoTexto = 'Indisponível no momento';
-                                    } elseif ($p['opcoes'] !== []) {
+                                    if ($p['opcoes'] !== []) {
                                         $precoTexto = $p['opcoes'][0]['texto'] . ' por ' . $p['opcoes'][0]['preco'] . (count($p['opcoes']) > 1 ? ' · ' . count($p['opcoes']) . ' porções' : '');
                                     } elseif (!empty($p['a_partir'])) { // Meio a Meio: menor preco possivel pela regra
                                         $precoTexto = 'A partir de ' . $p['preco'];
@@ -120,6 +118,7 @@ if ($popup !== null) {
                                     }
                                     ?>
                                     <span class="cd-produto-preco"><?= $e($precoTexto) ?></span>
+                                    <?php if (!$p['disponivel']): ?><span class="cd-produto-status">Indisponível no momento</span><?php endif; ?>
                                 </span>
                                 <span class="cd-produto-acao" aria-hidden="true">
                                     <span class="cd-na-sacola" data-na-sacola hidden></span>
