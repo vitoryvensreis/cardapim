@@ -165,6 +165,44 @@ try {
         }
     }
 
+    // Encomenda: calcula com saldo zerado, sem baixar. A baixa continua exigindo saldo.
+    $planejado = $baixa->planejarMilesimos($a, [$burger => 1000]);
+    $necessario = [$carne => 80, $pao => 1000, $queijo => 1000];
+    ksort($necessario);
+    if ($planejado !== $necessario || $saldo($queijo) !== '0.000' || $saldo($carne) !== '0.840') {
+        $fail('Planejamento da encomenda incorreto ou alterou o saldo.');
+    }
+    try {
+        $baixa->baixarPlanejado($a, $planejado);
+        $fail('Liberacao sem queijo foi aceita.');
+    } catch (EstoqueInsuficiente) {
+        if ($saldo($carne) !== '0.840' || $saldo($pao) !== '8.000') {
+            $fail('Liberacao recusada alterou estoque.');
+        }
+    }
+    foreach ([
+        fn () => $baixa->planejarMilesimos($b, [$burger => 1000]),
+        fn () => $baixa->planejarMilesimos($a, [$burger => 1000], [$carneB => 1000]),
+        fn () => $baixa->planejarMilesimos($a, [$antigo => 1000]),
+    ] as $acao) {
+        try {
+            $acao();
+            $fail('Planejamento aceitou produto ou insumo inativo ou de outro restaurante.');
+        } catch (InvalidArgumentException) {
+        }
+    }
+    $db->prepare('UPDATE insumos SET estoque_atual = 1 WHERE id = ? AND id_restaurante = ?')->execute([$queijo, $a]);
+    $db->prepare('UPDATE produto_insumos SET quantidade = ? WHERE id_produto = ? AND id_insumo = ? AND id_restaurante = ?')
+        ->execute(['0.160', $burger, $carne, $a]);
+    $feito = $baixa->baixarPlanejado($a, $planejado);
+    if ($saldo($carne) !== '0.760' || $saldo($pao) !== '7.000' || $saldo($queijo) !== '0.000') {
+        $fail('Liberacao nao preservou a ficha original da encomenda.');
+    }
+    $baixa->devolver($a, $feito);
+    $db->prepare('UPDATE produto_insumos SET quantidade = ? WHERE id_produto = ? AND id_insumo = ? AND id_restaurante = ?')
+        ->execute(['0.080', $burger, $carne, $a]);
+    $db->prepare('UPDATE insumos SET estoque_atual = 0 WHERE id = ? AND id_restaurante = ?')->execute([$queijo, $a]);
+
     // Isolamento e produto pausado
     try {
         $baixa->baixar($b, [$burger => 1]);
