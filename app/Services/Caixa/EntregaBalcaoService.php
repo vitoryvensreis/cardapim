@@ -215,14 +215,20 @@ final class EntregaBalcaoService
                 $this->db->rollBack();
                 return $atual;
             }
-            $u = $this->db->prepare("UPDATE pedidos SET tipo = 'entrega', status = 'em_preparo', forma_pagamento = ?, pagamento_status = ?, troco_para = ?,
+            $agendado = !empty($atual['agendado_para']);
+            $status = $agendado ? 'agendado' : 'em_preparo';
+            if ($agendado && ($tel === null || strtotime((string) $atual['agendado_para']) <= time())) {
+                $this->db->rollBack();
+                return Resultado::falha('Confira o WhatsApp e a data futura da encomenda.');
+            }
+            $u = $this->db->prepare("UPDATE pedidos SET tipo = 'entrega', status = ?, forma_pagamento = ?, pagamento_status = ?, troco_para = ?,
                     subtotal = ?, taxa_entrega = ?, servico_percentual = '0.00', taxa_servico = '0.00', desconto = ?, total = ?,
                     cliente_nome = ?, cliente_whatsapp = ?, entrega_cep = ?, entrega_logradouro = ?, entrega_numero = ?, entrega_complemento = ?,
                     entrega_bairro = ?, entrega_cidade = ?, entrega_estado = ?, entrega_latitude = ?, entrega_longitude = ?, entrega_distancia_km = ?,
                     id_area_entrega = ?, area_descricao = ?, previsao_minutos_min = ?, previsao_minutos_max = ?, pago_em = ?, id_caixa = ?, atualizado_em = ?
                 WHERE id = ? AND id_restaurante = ? AND tipo = 'balcao' AND status = 'aberto'");
             $u->execute([
-                self::FORMA_PEDIDO[$forma], $pagoAgora ? 'pago' : 'pendente', $trocoPara,
+                $status, self::FORMA_PEDIDO[$forma], $pagoAgora ? 'pago' : 'pendente', $trocoPara,
                 CaixaService::dec((int) $calc['subtotal_centavos']), CaixaService::dec((int) $calc['taxa_centavos']), CaixaService::dec((int) $calc['desconto_centavos']), CaixaService::dec((int) $calc['total_centavos']),
                 $nome, $tel, $e['cep'] !== '' ? $e['cep'] : null, $e['logradouro'], $e['numero'], $e['complemento'] !== '' ? $e['complemento'] : null,
                 $e['bairro'], $e['cidade'], $e['estado'], $calc['latitude'], $calc['longitude'], $calc['distancia_km'],
@@ -234,6 +240,9 @@ final class EntregaBalcaoService
                 $this->db->rollBack();
                 return Resultado::falha('Esta venda mudou enquanto você preenchia. Confira na tela.');
             }
+            if ($agendado) {
+                $this->db->prepare('UPDATE pedidos SET agendamento_confirmado_em = ?, agendamento_confirmado_por = ? WHERE id = ? AND id_restaurante = ?')->execute([$agora, $this->autor->id, $idPedido, $this->idRestaurante]);
+            }
             if (Esquema::tem($this->db, 'taxas_pagamento')) {
                 // Taxa e total no mesmo UPDATE: o CHECK do banco confere total = itens + entrega + taxa - desconto.
                 $this->db->prepare('UPDATE pedidos SET taxa_pagamento = ?, taxa_pagamento_rotulo = ?, total = ? WHERE id = ? AND id_restaurante = ?')
@@ -243,10 +252,10 @@ final class EntregaBalcaoService
                 ComandaService::registrarPagamento($this->db, $this->idRestaurante, $idPedido, (int) $caixa['id'], $forma, (int) $calc['total_centavos'],
                     $taxaPag['centavos'], $taxaPag['rotulo'], $forma === 'dinheiro' ? $troco['troco'] : 0, $this->autor->id, $agora);
             }
-            $this->pedidos->registrarEvento($this->idRestaurante, $idPedido, 'em_preparo', 'Pedido de entrega feito no caixa por ' . $this->autor->nome
-                . ($pagoAgora ? ' (pago na hora: ' . self::FORMAS[$forma] . ').' : ' (pagamento na entrega: ' . self::FORMAS[$forma] . ').') . ' Em preparo.', $this->autor->id);
-            AvisosWhatsApp::enfileirar($this->db, $this->idRestaurante, $idPedido, 'em_preparo');
-            TempoReal::registrar($this->db, $this->idRestaurante, 'pedidos', 'pedido.atualizado', ['id' => $idPedido, 'numero' => \Cardapim\Services\Pedidos\NumeroDoDia::de($p), 'status' => 'em_preparo']);
+            $this->pedidos->registrarEvento($this->idRestaurante, $idPedido, $status, ($agendado ? 'Encomenda de entrega confirmada no caixa por ' : 'Pedido de entrega feito no caixa por ') . $this->autor->nome
+                . ($pagoAgora ? ' (pago na hora: ' . self::FORMAS[$forma] . ').' : ' (pagamento na entrega: ' . self::FORMAS[$forma] . ').') . ($agendado ? ' Agendado.' : ' Em preparo.'), $this->autor->id);
+            AvisosWhatsApp::enfileirar($this->db, $this->idRestaurante, $idPedido, $status);
+            TempoReal::registrar($this->db, $this->idRestaurante, 'pedidos', 'pedido.atualizado', ['id' => $idPedido, 'numero' => \Cardapim\Services\Pedidos\NumeroDoDia::de($p), 'status' => $status]);
             TempoReal::registrar($this->db, $this->idRestaurante, 'mesas', 'comanda.fechada', ['id' => $idPedido]);
             if ($pagoAgora) {
                 TempoReal::registrar($this->db, $this->idRestaurante, 'caixa', 'caixa.pagamento', ['caixa' => (int) $caixa['id']]);
@@ -257,6 +266,9 @@ final class EntregaBalcaoService
                 $this->db->rollBack();
             }
             throw $erro;
+        }
+        if ($agendado) {
+            return Resultado::sucesso('Encomenda confirmada na agenda, sem envio para a cozinha.', $idPedido);
         }
         // Cozinha: so os itens que ainda nao tinham saido. Nunca desfaz o pedido.
         (new FilaImpressao($this->db, $this->idRestaurante, (string) ($this->autor->restauranteNome ?? ''), $this->autor))->producaoEntregaBalcao($idPedido);

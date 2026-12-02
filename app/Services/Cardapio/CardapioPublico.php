@@ -30,7 +30,7 @@ final class CardapioPublico
      * cadastrada fica de fora (vende so no caixa e no garcom).
      * @return array{categorias: list<array{id:string,nome:string,produtos:list<array<string,mixed>>}>, total:int}
      */
-    public function categorias(int $idRestaurante, bool $online = false): array
+    public function categorias(int $idRestaurante, bool $online = false, bool $caixaAgenda = false): array
     {
         $q = $this->db->prepare(
             'SELECT p.id, p.nome, p.descricao, p.preco, p.unidade_venda, p.venda_minima, p.imagem_path, p.id_categoria, c.nome AS categoria
@@ -51,8 +51,8 @@ final class CardapioPublico
         $idsAgenda = array_keys(array_filter($disponibilidade, static fn (array $d): bool => !empty($d['permite_agendamento'])));
         $futuras = $idsAgenda !== [] ? (new DisponibilidadeProdutos($this->db))->verificar($idRestaurante, $idsAgenda, true) : [];
         $idsSemSaldo = array_values(array_filter($idsAgenda, static fn (int $id): bool => empty($disponibilidade[$id]['disponivel']) && !empty($futuras[$id]['disponivel'])));
-        $gruposFuturos = Complementos::carregar($this->db, $idRestaurante, $idsSemSaldo, true);
-        $combosFuturos = \Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, $idsSemSaldo, true);
+        $gruposFuturos = Complementos::carregar($this->db, $idRestaurante, $caixaAgenda ? array_keys($futuro) : $idsSemSaldo, true);
+        $combosFuturos = \Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, $caixaAgenda ? array_keys($futuro) : $idsSemSaldo, true);
         $categorias = [];
         $total = 0;
         foreach ($linhas as $p) {
