@@ -157,7 +157,7 @@ html.cd-sem-rolagem { overflow: hidden; }
 }
 .cd-produto.is-indisponivel { cursor: not-allowed; background: #faf6f6; }
 .cd-produto.is-indisponivel strong, .cd-produto.is-indisponivel .cd-produto-desc { color: #9a8a90; }
-.cd-produto.is-indisponivel .cd-produto-preco { color: var(--c-danger); font-size: .85rem; font-weight: 400; }
+.cd-produto-status { color: var(--c-danger); font-size: .85rem; font-weight: 400; }
 
 .cd-vazio { display: grid; justify-items: center; gap: .6rem; margin: 2rem 1rem; padding: 2rem 1.25rem; border: 1px dashed #e8d2d8; border-radius: var(--r-lg); background: var(--c-white); text-align: center; }
 .cd-vazio > span { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: .22rem; background: var(--c-orange-100); color: var(--c-orange-700); }
@@ -429,3 +429,12 @@ html.cd-sem-rolagem { overflow: hidden; }
 .cd-combo-btn:disabled { opacity: .45; cursor: not-allowed; }
 .cd-combo-btn:focus-visible { outline: 3px solid var(--c-orange); outline-offset: 2px; }
 .cd-combo-qtd { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Agendamentos no popup do produto, sem modificar os demais controles. */
+.cd-produto-agenda { display: flex; align-items: center; gap: .3rem; color: var(--c-wine); font-weight: 700; }
+.cd-agendamento { display: grid; gap: .6rem; min-width: 0; margin: .75rem 0; padding: .85rem; border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.cd-agendamento[hidden], .cd-agendamento [hidden] { display: none; }
+.cd-agendamento legend { color: var(--c-wine); font-weight: 700; }
+.cd-agendamento p { margin: 0; }
+.cd-agendamento label { display: grid; gap: .25rem; font-weight: 600; }
+.cd-agendamento input { width: 100%; min-height: 2.75rem; padding: .5rem; border: 1px solid var(--c-line); border-radius: var(--r-md); font: inherit; color: var(--c-ink); background: var(--c-white); }

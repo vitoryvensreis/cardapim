@@ -43,7 +43,8 @@ final class PixChavePedido
     public static function esperandoConfirmacao(array $p): bool
     {
         return ($p['forma_pagamento'] ?? '') === 'pix_comprovante' && ($p['pagamento_status'] ?? '') === 'pendente'
-            && !in_array($p['status'] ?? '', ['concluido', 'cancelado'], true);
+            && !in_array($p['status'] ?? '', ['concluido', 'cancelado'], true)
+            && (empty($p['agendado_para']) || !empty($p['agendamento_confirmado_em']));
     }
 
     /**

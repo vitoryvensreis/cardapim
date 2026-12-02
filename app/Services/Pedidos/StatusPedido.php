@@ -11,6 +11,7 @@ final class StatusPedido
         'aguardando_pagamento' => 'Aguardando pagamento',
         'aberto' => 'Conta aberta',
         'recebido' => 'Pedido recebido',
+        'agendado' => 'Agendamento confirmado',
         'em_preparo' => 'Em preparo',
         'pronto' => 'Pronto',
         'saiu_entrega' => 'Saiu para entrega',

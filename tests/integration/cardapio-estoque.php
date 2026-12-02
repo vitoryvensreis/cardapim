@@ -165,6 +165,44 @@ try {
         }
     }
 
+    // Encomenda: calcula com saldo zerado, sem baixar. A baixa continua exigindo saldo.
+    $planejado = $baixa->planejarMilesimos($a, [$burger => 1000]);
+    $necessario = [$carne => 80, $pao => 1000, $queijo => 1000];
+    ksort($necessario);
+    if ($planejado !== $necessario || $saldo($queijo) !== '0.000' || $saldo($carne) !== '0.840') {
+        $fail('Planejamento da encomenda incorreto ou alterou o saldo.');
+    }
+    try {
+        $baixa->baixarPlanejado($a, $planejado);
+        $fail('Liberacao sem queijo foi aceita.');
+    } catch (EstoqueInsuficiente) {
+        if ($saldo($carne) !== '0.840' || $saldo($pao) !== '8.000') {
+            $fail('Liberacao recusada alterou estoque.');
+        }
+    }
+    foreach ([
+        fn () => $baixa->planejarMilesimos($b, [$burger => 1000]),
+        fn () => $baixa->planejarMilesimos($a, [$burger => 1000], [$carneB => 1000]),
+        fn () => $baixa->planejarMilesimos($a, [$antigo => 1000]),
+    ] as $acao) {
+        try {
+            $acao();
+            $fail('Planejamento aceitou produto ou insumo inativo ou de outro restaurante.');
+        } catch (InvalidArgumentException) {
+        }
+    }
+    $db->prepare('UPDATE insumos SET estoque_atual = 1 WHERE id = ? AND id_restaurante = ?')->execute([$queijo, $a]);
+    $db->prepare('UPDATE produto_insumos SET quantidade = ? WHERE id_produto = ? AND id_insumo = ? AND id_restaurante = ?')
+        ->execute(['0.160', $burger, $carne, $a]);
+    $feito = $baixa->baixarPlanejado($a, $planejado);
+    if ($saldo($carne) !== '0.760' || $saldo($pao) !== '7.000' || $saldo($queijo) !== '0.000') {
+        $fail('Liberacao nao preservou a ficha original da encomenda.');
+    }
+    $baixa->devolver($a, $feito);
+    $db->prepare('UPDATE produto_insumos SET quantidade = ? WHERE id_produto = ? AND id_insumo = ? AND id_restaurante = ?')
+        ->execute(['0.080', $burger, $carne, $a]);
+    $db->prepare('UPDATE insumos SET estoque_atual = 0 WHERE id = ? AND id_restaurante = ?')->execute([$queijo, $a]);
+
     // Isolamento e produto pausado
     try {
         $baixa->baixar($b, [$burger => 1]);
@@ -192,6 +230,26 @@ try {
     } catch (InvalidArgumentException) {
     }
     $recusa(fn () => $db->prepare('UPDATE insumos SET estoque_atual = estoque_atual - 5 WHERE id = ?')->execute([$queijo]), 'saldo negativo por UPDATE direto');
+
+    // Agendamento sem saldo: apenas o catálogo futuro libera a encomenda.
+    if (\Cardapim\Shared\Esquema::tem($db, 'agendamentos')) {
+        $db->prepare('UPDATE produtos SET permite_agendamento = 1 WHERE id = ? AND id_restaurante = ?')->execute([$burger, $a]);
+        $db->prepare('UPDATE insumos SET estoque_atual = 0 WHERE id = ? AND id_restaurante = ?')->execute([$queijo, $a]);
+        $atual = $disp->verificar($a, [$burger])[$burger];
+        $futuro = $disp->verificar($a, [$burger], true)[$burger];
+        if ($atual['disponivel'] || !$futuro['disponivel'] || !$futuro['permite_agendamento']) $fail('Disponibilidade futura nao respeitou o estoque.');
+        $catalogo = (new \Cardapim\Services\Cardapio\CardapioPublico($db))->categorias($a, true);
+        $lista = array_merge(...array_column($catalogo['categorias'], 'produtos'));
+        $p = array_column($lista, null, 'id')[$burger];
+        if ($p['disponivel'] || !$p['agendavel']) $fail('Cardapio nao mostrou encomenda sem saldo.');
+        $d = (new DateTimeImmutable('now'))->modify('+2 days')->format('Y-m-d\TH:i');
+        \Cardapim\Services\Agendamentos\RegrasAgendamento::validarProduto($db, $a, $burger, $d);
+        try {
+            \Cardapim\Services\Agendamentos\RegrasAgendamento::validarProduto($db, $b, $burger, $d);
+            $fail('Agendamento de outro restaurante aceito.');
+        } catch (InvalidArgumentException) {}
+        $db->prepare('UPDATE insumos SET estoque_atual = 2 WHERE id = ? AND id_restaurante = ?')->execute([$queijo, $a]);
+    }
 
     // Sem controle: ficha ainda participa da disponibilidade e da trava, mas nao baixa quantidade.
     if (\Cardapim\Shared\Esquema::tem($db, 'insumo_sem_controle')) {

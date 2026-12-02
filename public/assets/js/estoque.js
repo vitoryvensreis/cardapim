@@ -135,6 +135,18 @@
   /* ---------- Produto ---------- */
   const formProduto = document.querySelector("[data-produto-form]");
   if (formProduto) {
+    const permiteAgenda = formProduto.querySelector("[data-permite-agendamento]");
+    const configAgenda = formProduto.querySelector("[data-config-agendamento]");
+    if (permiteAgenda && configAgenda) {
+      const atualizarAgenda = () => {
+        configAgenda.hidden = !permiteAgenda.checked;
+        configAgenda.querySelectorAll("input, select").forEach((campo) => {
+          campo.disabled = !permiteAgenda.checked;
+        });
+      };
+      permiteAgenda.addEventListener("change", atualizarAgenda);
+      atualizarAgenda();
+    }
     const categoria = formProduto.querySelector("[data-categoria]");
     const novaCategoria = formProduto.querySelector("[data-nova-categoria]");
     const areaFicha = formProduto.querySelector("[data-ficha-area]");

@@ -95,21 +95,21 @@ if ($popup !== null) {
                 <ul class="cd-produtos">
                     <?php foreach ($c['produtos'] as $p): ?>
                         <li data-produto-item data-busca-texto="<?= $e(mb_strtolower($p['nome'] . ' ' . $p['descricao'])) ?>">
-                            <button type="button" class="cd-produto<?= $p['disponivel'] ? '' : ' is-indisponivel' ?>" data-produto="<?= (int) $p['id'] ?>"
+                            <?php $agendar = !$p['disponivel'] && !empty($p['agendavel']); $vendavel = $p['disponivel'] || $agendar; ?>
+                            <button type="button" class="cd-produto<?= $vendavel ? '' : ' is-indisponivel' ?>" data-produto="<?= (int) $p['id'] ?>"
+                                    <?php if (!empty($p['agendavel'])): ?>data-agendavel="1" data-agendar="<?= $agendar ? '1' : '0' ?>" data-agenda-min="<?= (int) $p['agendamento_antecedencia_minutos'] ?>" data-agenda-max="<?= (int) $p['agendamento_prazo_maximo_minutos'] ?>"<?php endif; ?>
                                     data-nome="<?= $e($p['nome']) ?>" data-descricao="<?= $e($p['descricao']) ?>" data-centavos="<?= (int) $p['centavos'] ?>"
                                     data-unidade="<?= $e($p['unidade']) ?>" data-preco-texto="<?= $e($p['preco']) ?>"<?php if ($p['opcoes'] !== []): ?> data-porcoes="<?= $e(implode(',', array_column($p['opcoes'], 'milesimos'))) ?>"<?php endif; ?>
                                     <?php if (!empty($p['grupos'])): ?> data-grupos="<?= $e((string) json_encode($p['grupos'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"<?php endif; ?>
                                     <?php if (!empty($p['combo'])): ?> data-combo="<?= $e((string) json_encode($p['combo'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"<?php endif; ?>
                                     <?php if (!empty($p['imagem'])): ?> data-imagem="<?= $e((string) $p['imagem']) ?>"<?php endif; ?>
-                                    <?= $p['disponivel'] ? '' : 'disabled aria-disabled="true"' ?>>
+                                    <?= $vendavel ? '' : 'disabled aria-disabled="true"' ?>>
                                 <?php if (!empty($p['imagem'])): ?><img class="cd-produto-foto" src="<?= $e((string) $p['imagem']) ?>" alt="" loading="lazy" width="88" height="88"><?php endif; ?>
                                 <span class="cd-produto-texto">
                                     <strong><?= $e($p['nome']) ?></strong>
                                     <?php if ($p['descricao'] !== ''): ?><span class="cd-produto-desc"><?= $e($p['descricao']) ?></span><?php endif; ?>
                                     <?php
-                                    if (!$p['disponivel']) {
-                                        $precoTexto = 'Indisponível no momento';
-                                    } elseif ($p['opcoes'] !== []) {
+                                    if ($p['opcoes'] !== []) {
                                         $precoTexto = $p['opcoes'][0]['texto'] . ' por ' . $p['opcoes'][0]['preco'] . (count($p['opcoes']) > 1 ? ' · ' . count($p['opcoes']) . ' porções' : '');
                                     } elseif (!empty($p['a_partir'])) { // Meio a Meio: menor preco possivel pela regra
                                         $precoTexto = 'A partir de ' . $p['preco'];
@@ -120,10 +120,11 @@ if ($popup !== null) {
                                     }
                                     ?>
                                     <span class="cd-produto-preco"><?= $e($precoTexto) ?></span>
+                                    <?php if ($agendar): ?><span class="cd-produto-status cd-produto-agenda"><?= Icon::svg('calendar-clock', 'icon-sm') ?>Disponível para agendamento</span><?php elseif (!$p['disponivel']): ?><span class="cd-produto-status">Indisponível no momento</span><?php endif; ?>
                                 </span>
                                 <span class="cd-produto-acao" aria-hidden="true">
                                     <span class="cd-na-sacola" data-na-sacola hidden></span>
-                                    <?php if ($p['disponivel']): ?><span class="cd-mais"><?= Icon::svg('plus') ?></span><?php endif; ?>
+                                    <?php if ($vendavel): ?><span class="cd-mais"><?= Icon::svg('plus') ?></span><?php endif; ?>
                                 </span>
                             </button>
                         </li>

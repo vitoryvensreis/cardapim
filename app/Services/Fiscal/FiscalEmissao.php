@@ -75,7 +75,7 @@ final class FiscalEmissao
             $q = $db->prepare('SELECT origem, tipo, status, total FROM pedidos WHERE id = ? AND id_restaurante = ?');
             $q->execute([$idPedido, $idRestaurante]);
             $p = $q->fetch(PDO::FETCH_ASSOC);
-            if (!$p || $p['status'] === 'cancelado') { return; }
+            if (!$p || in_array($p['status'], ['cancelado', 'agendado'], true)) { return; }
             $origem = self::origemDoPedido((string) $p['origem'], (string) $p['tipo']);
             if (!$forcar && !$pronto['config'][$origem]) { return; }
             // Pequena folga para o caixa informar o CPF antes do primeiro envio.

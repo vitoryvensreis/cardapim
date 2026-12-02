@@ -52,7 +52,7 @@ final class MeioAMeio
      * @param list<int> $idsProdutos
      * @return array<int, array<string,mixed>> id do produto => grupo
      */
-    public static function carregar(PDO $db, int $idRestaurante, array $idsProdutos): array
+    public static function carregar(PDO $db, int $idRestaurante, array $idsProdutos, bool $futuro = false): array
     {
         if ($idsProdutos === [] || self::$carregando || !self::ativo($db)) {
             return [];
@@ -72,7 +72,7 @@ final class MeioAMeio
         }
         self::$carregando = true; // a disponibilidade dos sabores nao volta a montar Meio a Meio
         try {
-            $disp = $todos !== [] ? (new DisponibilidadeProdutos($db))->verificar($idRestaurante, array_keys($todos)) : [];
+            $disp = $todos !== [] ? (new DisponibilidadeProdutos($db))->verificar($idRestaurante, array_keys($todos), $futuro) : [];
         } finally {
             self::$carregando = false;
         }

@@ -23,6 +23,7 @@ final class MenuGerencia
             'descricao' => 'O resumo do seu restaurante em uma tela.',
             'planejado' => ['Vendas e pedidos do dia', 'Gráficos de vendas por hora e por canal', 'Produtos mais vendidos', 'Insumos com estoque baixo', 'Pedidos em andamento'],
         ],
+        'agendamentos' => ['titulo' => 'Agendamentos', 'rotulo' => 'Agendamentos', 'icone' => 'calendar', 'descricao' => 'Calendário de encomendas do restaurante.', 'planejado' => []],
         'cozinha' => [
             'titulo' => 'Cozinha',
             'rotulo' => 'Cozinha',
@@ -130,7 +131,7 @@ final class MenuGerencia
     /** Agrupamento do menu lateral (ordem de exibicao). */
     public const GRUPOS = [
         '' => ['visao-geral'],
-        'Operação' => ['@caixa', 'cozinha'],
+        'Operação' => ['@caixa', 'cozinha', 'agendamentos'],
         'Gestão' => ['estoque', 'equipe', 'financeiro', 'fiscal'],
         'Clientes' => ['cupons', 'fidelidade', 'popup'],
         'Restaurante' => ['perfil', 'entrega-pagamento', 'integracoes', 'assinatura'],

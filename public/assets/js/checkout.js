@@ -42,7 +42,7 @@
     : `${Math.floor(m / 1000)},${String(m % 1000).padStart(3, "0")} ${unidade === "l" ? "L" : "kg"}`);
   const valorLinha = (i) => (i.porcao ? Math.floor((i.centavos * i.qtd * i.porcao + 500) / 1000) : (i.centavos + (i.compsCentavos || 0)) * i.qtd);
   const textoLinha = (i) => (i.porcao ? textoPeso(i.qtd * i.porcao, i.unidade) : `${i.qtd}x`);
-  const paraApi = (i) => ({ id: i.id, quantidade: i.qtd, porcao: i.porcao || null, complementos: (i.comps || []).map((c) => ({ id: c.id, quantidade: c.qtd })) });
+  const paraApi = (i) => ({ id: i.id, quantidade: i.qtd, porcao: i.porcao || null, agendamento: i.agendamento || null, complementos: (i.comps || []).map((c) => ({ id: c.id, quantidade: c.qtd })) });
 
   /* ---------- Sacola (do aparelho) ---------- */
   const lerSacola = () => {
@@ -116,6 +116,11 @@
         comps.className = "ck-item-comps";
         comps.textContent = i.compsTexto;
         nome.append(comps);
+      }
+      if (i.agendamento) {
+        const agenda = document.createElement("small");
+        agenda.textContent = `Agendamento: ${i.agendamento.slice(0,10).split("-").reverse().join("/")} às ${i.agendamento.slice(11)}`;
+        nome.append(agenda);
       }
       if (i.obs) {
         const obs = document.createElement("small");
@@ -604,6 +609,7 @@
   };
 
   const validar = () => {
+    if (sacola.some((i) => i.agendamento) && sacola.length !== 1) return ["Produtos agendados precisam ser comprados separadamente.", elItens];
     if (!config.aberto) return ["O restaurante está fechado agora.", null];
     if (sacola.some((i) => i.indisponivel)) return ["Alguns itens acabaram. Toque em \"Remover\" no resumo para continuar.", elItens];
     if (!estado.tipo) return ["Escolha se quer entrega ou retirar no local.", $("[data-ck-tipo]")];

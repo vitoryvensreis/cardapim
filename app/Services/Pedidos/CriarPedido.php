@@ -92,12 +92,21 @@ final class CriarPedido
         if ($formato === [] || count($formato) > self::MAX_LINHAS) {
             return self::erro(422, $formato === [] ? 'Sua sacola está vazia.' : 'Pedido grande demais. Fale com o restaurante.');
         }
+        $agenda = $formato[0]['agendamento'] ?? null;
+        $quando = null;
+        if ($agenda !== null) {
+            try {
+                $quando = \Cardapim\Services\Agendamentos\RegrasAgendamento::validarProduto($this->db, $idRest, $formato[0]['id'], $agenda);
+            } catch (\InvalidArgumentException $erro) {
+                return self::erro(422, $erro->getMessage(), 'agendamento');
+            }
+        }
         $ids = array_values(array_unique(array_column($formato, 'id')));
         $completas = LinhasSacola::completar($this->db, $idRest, $formato);
         if ($completas['invalida']) {
             return self::erro(409, $completas['mensagem'] ?? 'O restaurante mudou as porções de algum item. Confira a sacola.');
         }
-        $disp = (new DisponibilidadeProdutos($this->db))->verificar($idRest, $ids);
+        $disp = (new DisponibilidadeProdutos($this->db))->verificar($idRest, $ids, $quando !== null);
         $indisponiveis = array_values(array_filter($ids, static fn (int $id): bool => in_array($id, $completas['ausentes'], true) || !($disp[$id]['disponivel'] ?? false)));
         if ($indisponiveis !== []) {
             return self::erro(409, 'Alguns itens acabaram. Confira a sacola.') + ['indisponiveis' => $indisponiveis];
@@ -188,7 +197,7 @@ final class CriarPedido
         $limite->permitir('pedido-ip|' . $ip);
         $agora = date('Y-m-d H:i:s');
         // Pix pelo Asaas espera o pagamento cair. Pix pela chave vai na hora para o restaurante (ele confirma o comprovante).
-        $status = $forma === 'pix_online' ? 'aguardando_pagamento' : 'recebido';
+        $status = $forma === 'pix_online' && $quando === null ? 'aguardando_pagamento' : 'recebido';
         $this->db->beginTransaction();
         try {
             if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
@@ -225,6 +234,9 @@ final class CriarPedido
             if ($regraAtual !== $regraTaxa || TaxaPagamento::calcular($subtotal + $taxa - $desconto['centavos'], $regraAtual) !== $taxaPagamento) {
                 $this->db->rollBack();
                 return self::erro(409, 'A taxa da forma de pagamento mudou. Confira o total e tente de novo.', 'forma_pagamento');
+            }
+            if ($quando !== null) {
+                $quando = \Cardapim\Services\Agendamentos\RegrasAgendamento::validarProduto($this->db, $idRest, $formato[0]['id'], $agenda);
             }
             $n = $this->db->prepare('SELECT COALESCE(MAX(numero), 0) + 1 FROM pedidos WHERE id_restaurante = ?');
             $n->execute([$idRest]);
@@ -283,12 +295,20 @@ final class CriarPedido
                     Complementos::gravarNoItem($this->db, $idRest, (int) $this->db->lastInsertId(), $l['complementos']);
                 }
             }
-            $consumo = (new BaixaEstoque($this->db))->baixarMilesimos($idRest, $quantidades, $extras);
+            $estoque = new BaixaEstoque($this->db);
+            $consumo = [];
+            if ($quando !== null) {
+                $necessidade = $estoque->planejarMilesimos($idRest, $quantidades, $extras);
+                $this->db->prepare('UPDATE pedidos SET agendado_para = ?, agendamento_necessidades = ? WHERE id = ? AND id_restaurante = ?')
+                    ->execute([$quando->format('Y-m-d H:i:s'), json_encode($necessidade, JSON_THROW_ON_ERROR), $idPedido, $idRest]);
+            } else {
+                $consumo = $estoque->baixarMilesimos($idRest, $quantidades, $extras);
+            }
             if ($consumo !== []) {
                 $this->db->prepare('UPDATE pedidos SET consumo_estoque = ? WHERE id = ? AND id_restaurante = ?')
                     ->execute([json_encode($consumo, JSON_THROW_ON_ERROR), $idPedido, $idRest]);
             }
-            if ($forma === 'pix_comprovante') {
+            if ($forma === 'pix_comprovante' && $quando === null) {
                 // O QR sai junto com o pedido: se nao der para gerar, nada e gravado e o restaurante nao e avisado.
                 try {
                     PixChavePedido::gerar($this->db, $pedido + ['numero' => $numero], $pixChave);
@@ -300,6 +320,7 @@ final class CriarPedido
             }
             $repo = new PedidoRepository($this->db);
             $repo->registrarEvento($idRest, $idPedido, $status, match (true) {
+                $quando !== null => 'Solicitação de agendamento pelo cardápio online.',
                 $forma === 'pix_comprovante' => 'Pedido feito pelo cardápio online. Pix pela chave: solicitar o comprovante ao cliente.',
                 $status === 'recebido' => 'Pedido feito pelo cardápio online.',
                 default => 'Pedido feito. Aguardando o Pix.',
@@ -309,6 +330,9 @@ final class CriarPedido
                 AvisosWhatsApp::enfileirar($this->db, $idRest, $idPedido, 'recebido');
             }
             $this->db->commit();
+        } catch (\InvalidArgumentException $erro) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            return self::erro(409, $erro->getMessage());
         } catch (EstoqueInsuficiente) {
             $this->db->rollBack();
             return self::erro(409, 'Alguns ingredientes acabaram agora há pouco. Confira a sacola.') + ['indisponiveis' => $ids];
@@ -321,7 +345,7 @@ final class CriarPedido
 
         $this->lembrarDados($idCliente, $endereco, $cpf, $cliente);
 
-        if ($forma === 'pix_online') {
+        if ($forma === 'pix_online' && $quando === null) {
             try {
                 $this->pix->gerar($pedido + ['numero' => $numero], $cliente, (string) $cpf, (string) $restaurante['nome']);
             } catch (IntegracaoErro|Throwable $erro) {

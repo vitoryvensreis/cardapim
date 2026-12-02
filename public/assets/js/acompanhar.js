@@ -41,6 +41,7 @@
   const TEXTOS = {
     aguardando_pagamento: ["qr-code", "Falta só o Pix", "Assim que o pagamento cair, o restaurante começa a preparar."],
     recebido: ["circle-check", "Pedido recebido", "O restaurante já recebeu seu pedido."],
+    agendado: ["calendar-clock", "Agendamento confirmado", "O restaurante aceitou sua encomenda."],
     em_preparo: ["chef-hat", "Em preparo", "Seu pedido está sendo preparado."],
     pronto: ["package-check", "Pronto", "Seu pedido está pronto."],
     saiu_entrega: ["bike", "Saiu para entrega", "O entregador está a caminho."],
@@ -115,7 +116,11 @@
     $("[data-ap-titulo]").textContent = p.status === "pronto" && p.tipo === "retirada" ? "Pronto para retirar" : (p.status === "concluido" ? (p.tipo === "entrega" ? "Pedido entregue" : "Pedido retirado") : titulo);
     let t = texto;
     if (p.status === "cancelado") t = p.cancelado_motivo || "Este pedido foi cancelado.";
-    else if (["recebido", "em_preparo"].includes(p.status) && p.previsao) t += ` Previsão: ${p.previsao}.`;
+    else if (p.agendado_para) {
+      const data = p.agendado_para.slice(0,10).split("-").reverse().join("/");
+      if (p.status === "recebido") t = "Aguardando o restaurante aceitar sua solicitação.";
+      t += ` Data agendada: ${data} às ${p.agendado_para.slice(11,16)}.`;
+    } else if (["recebido", "em_preparo"].includes(p.status) && p.previsao) t += ` Previsão: ${p.previsao}.`;
     $("[data-ap-texto]").textContent = t;
     document.title = `Pedido #${p.numero} · ${p.status_rotulo}`;
 

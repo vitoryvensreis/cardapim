@@ -45,7 +45,7 @@ final class ComandaController extends BaseCaixa
         }
         return $this->tela('caixa/comanda', 'mesas', $c['rotulo'], [
             'c' => $c,
-            'cardapio' => $c['aberta'] ? (new CardapioPublico($this->db))->categorias($this->restaurante['id']) : ['categorias' => [], 'total' => 0],
+            'cardapio' => $c['aberta'] ? (new CardapioPublico($this->db))->categorias($this->restaurante['id'], false, ($c['pedido']['tipo'] ?? '') === 'balcao') : ['categorias' => [], 'total' => 0],
             'livres' => $livres,
             'notaFiscal' => $c['aberta'] ? null : FiscalEmissao::situacao($this->db, $this->restaurante['id'], (int) $id),
             'trocoAviso' => \Cardapim\Core\Session::flash('caixa_troco'),
@@ -60,7 +60,7 @@ final class ComandaController extends BaseCaixa
     private function producao(array $c): array
     {
         $fila = new \Cardapim\Services\Impressao\FilaImpressao($this->db, $this->restaurante['id'], $this->restaurante['nome'], $this->usuario);
-        $ativa = $c['aberta'] && $fila->producaoAtiva();
+        $ativa = $c['aberta'] && empty($c['pedido']['agendado_para']) && $fila->producaoAtiva();
         return ['producaoAtiva' => $ativa, 'itensNovos' => $ativa ? $fila->itensNovos($c) : 0];
     }
 
@@ -73,7 +73,7 @@ final class ComandaController extends BaseCaixa
         // Unidades ("2") ou peso/volume do produto por quilo/litro ("0,846"); o servico confere.
         $qtd = $this->post('quantidade') !== '' ? mb_substr($this->post('quantidade'), 0, 12) : '1';
         $res = self::id($id) !== null && $produto !== null
-            ? $this->servico()->lancar((int) $id, $produto, $qtd, $this->post('observacao'), is_array($_POST['complementos'] ?? null) ? $_POST['complementos'] : [])
+            ? $this->servico()->lancar((int) $id, $produto, $qtd, $this->post('observacao'), is_array($_POST['complementos'] ?? null) ? $_POST['complementos'] : [], $this->post('agendar') === '1' ? ['data' => $this->post('agenda_data'), 'hora' => $this->post('agenda_hora'), 'nome' => $this->post('agenda_nome'), 'whatsapp' => $this->post('agenda_whatsapp')] : [])
             : Resultado::falha('Escolha um produto.');
         return $this->responder($res, $this->url('comandas/' . (int) $id));
     }
@@ -169,6 +169,10 @@ final class ComandaController extends BaseCaixa
             return $this->responder(Resultado::falha('CPF ou CNPJ da nota inválido. Confira ou deixe em branco.', ['cpf_nota' => 'Confira o CPF ou CNPJ, ou deixe em branco.']), $this->url('comandas/' . (int) $id . '/pagar'));
         }
         $res = $this->servico()->pagar((int) $id, $this->post('forma'), $this->post('valor'), $this->post('recebido'), $this->post('taxa_vista'));
+        $pedido = (new \Cardapim\Repositories\PedidoRepository($this->db))->buscar($this->restaurante['id'], (int) $id);
+        if ($res->ok && ($pedido['status'] ?? '') === 'agendado') {
+            return $this->responder($res, $this->url('delivery/' . (int) $id));
+        }
         $c = $this->servico()->detalhes((int) $id);
         $fechada = $c !== null && !$c['aberta'];
         if ($res->ok) {

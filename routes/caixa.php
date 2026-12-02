@@ -70,6 +70,7 @@ return static function (Router $router): void {
     $router->get($c . '/imprimir/{id}', [ImpressaoController::class, 'situacao']);
 
     // Delivery (pedidos do cardapio online)
+    $router->get($c . '/agendamentos', [\Cardapim\Controllers\Caixa\AgendamentosController::class, 'mostrar']);
     $router->get($c . '/delivery', [DeliveryController::class, 'lista']);
     $router->get($c . '/delivery/fila', [DeliveryController::class, 'fila']);
     $router->get($c . '/delivery/{id}', [DeliveryController::class, 'ver']);

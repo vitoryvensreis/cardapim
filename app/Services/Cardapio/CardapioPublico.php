@@ -30,7 +30,7 @@ final class CardapioPublico
      * cadastrada fica de fora (vende so no caixa e no garcom).
      * @return array{categorias: list<array{id:string,nome:string,produtos:list<array<string,mixed>>}>, total:int}
      */
-    public function categorias(int $idRestaurante, bool $online = false): array
+    public function categorias(int $idRestaurante, bool $online = false, bool $caixaAgenda = false): array
     {
         $q = $this->db->prepare(
             'SELECT p.id, p.nome, p.descricao, p.preco, p.unidade_venda, p.venda_minima, p.imagem_path, p.id_categoria, c.nome AS categoria
@@ -48,6 +48,11 @@ final class CardapioPublico
         $grupos = Complementos::carregar($this->db, $idRestaurante, array_map(static fn (array $p): int => (int) $p['id'], $linhas));
         $combos = \Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, array_map(static fn (array $p): int => (int) $p['id'], $linhas));
 
+        $idsAgenda = array_keys(array_filter($disponibilidade, static fn (array $d): bool => !empty($d['permite_agendamento'])));
+        $futuras = $idsAgenda !== [] ? (new DisponibilidadeProdutos($this->db))->verificar($idRestaurante, $idsAgenda, true) : [];
+        $idsSemSaldo = array_values(array_filter($idsAgenda, static fn (int $id): bool => empty($disponibilidade[$id]['disponivel']) && !empty($futuras[$id]['disponivel'])));
+        $gruposFuturos = Complementos::carregar($this->db, $idRestaurante, $caixaAgenda ? $idsAgenda : $idsSemSaldo, true);
+        $combosFuturos = \Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, $caixaAgenda ? $idsAgenda : $idsSemSaldo, true);
         $categorias = [];
         $total = 0;
         foreach ($linhas as $p) {
@@ -61,6 +66,11 @@ final class CardapioPublico
             $chave = $p['id_categoria'] !== null ? 'c' . (int) $p['id_categoria'] : 'outros';
             $categorias[$chave] ??= ['id' => $chave, 'nome' => $p['categoria'] !== null ? (string) $p['categoria'] : 'Outros', 'produtos' => []];
             $d = $disponibilidade[(int) $p['id']] ?? ['disponivel' => false];
+            $podeAgendar = !empty($futuras[(int) $p['id']]['disponivel']);
+            $usarFuturo = $online && !$d['disponivel'] && $podeAgendar;
+            $gruposProduto = $usarFuturo ? ($gruposFuturos[(int) $p['id']] ?? []) : ($grupos[(int) $p['id']] ?? []);
+            $comboProduto = $usarFuturo ? ($combosFuturos[(int) $p['id']] ?? null) : ($combos[(int) $p['id']] ?? null);
+            $dadosAgenda = $caixaAgenda && $podeAgendar ? array_replace(['grupos' => $unidade === 'un' ? Complementos::publico($gruposFuturos[(int) $p['id']] ?? []) : []], self::combo($combosFuturos[(int) $p['id']] ?? null)) : [];
             $categorias[$chave]['produtos'][] = array_replace([
                 'id' => (int) $p['id'],
                 'nome' => (string) $p['nome'],
@@ -68,13 +78,17 @@ final class CardapioPublico
                 'centavos' => $centavos,
                 'preco' => Numero::reais((string) $p['preco']) . QuantidadeVenda::sufixoPreco($unidade),
                 'disponivel' => (bool) $d['disponivel'],
+                'agendavel' => $podeAgendar,
+                'agenda_catalogo' => $dadosAgenda,
+                'agendamento_antecedencia_minutos' => $d['agendamento_antecedencia_minutos'] ?? 1440,
+                'agendamento_prazo_maximo_minutos' => $d['agendamento_prazo_maximo_minutos'] ?? 43200,
                 'unidade' => $unidade,
                 'minimo' => $p['venda_minima'] !== null ? QuantidadeVenda::doBanco($p['venda_minima']) : null,
                 'opcoes' => $opcoes,
                 'imagem' => $p['imagem_path'] !== null ? \Cardapim\Shared\MidiaUrl::publica((string) $p['imagem_path']) : null,
                 // Complementos (adicionais, bordas...): so produto por unidade.
-                'grupos' => $unidade === 'un' ? Complementos::publico($grupos[(int) $p['id']] ?? []) : [],
-            ], self::combo($combos[(int) $p['id']] ?? null), self::meio($grupos[(int) $p['id']][0] ?? null));
+                'grupos' => $unidade === 'un' ? Complementos::publico($gruposProduto) : [],
+            ], self::combo($comboProduto), self::meio($gruposProduto[0] ?? null));
         }
         // Disponiveis primeiro dentro de cada categoria (os indisponiveis continuam visiveis, no fim).
         foreach ($categorias as &$c) {
@@ -157,16 +171,28 @@ final class CardapioPublico
         $q->execute([$idRestaurante, ...$lista]);
         $disponibilidade = (new DisponibilidadeProdutos($this->db))->verificar($idRestaurante, $lista);
         $porcoes = $this->porcoes($idRestaurante, $lista);
-        $grupos = Complementos::carregar($this->db, $idRestaurante, $lista);
-        $combos = \Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, $lista);
+        $agenda = count($itens) === 1 && is_string($itens[0]['agendamento'] ?? null);
+        $futuras = $agenda ? (new DisponibilidadeProdutos($this->db))->verificar($idRestaurante, $lista, true) : [];
+        $grupos = Complementos::carregar($this->db, $idRestaurante, $lista, $agenda);
+        $combos = \Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, $lista, $agenda);
         $saida = [];
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $p) {
             $unidade = QuantidadeVenda::unidade($p['unidade_venda'] ?? 'un');
+            $podeAgendar = false;
+            if ($agenda && !empty($futuras[(int) $p['id']]['permite_agendamento'])) {
+                try {
+                    \Cardapim\Services\Agendamentos\RegrasAgendamento::validarProduto($this->db, $idRestaurante, (int) $p['id'], $itens[0]['agendamento']);
+                    $podeAgendar = true;
+                } catch (\InvalidArgumentException) {
+                    // O cliente precisa escolher uma nova data ou retirar o item.
+                }
+            }
             $saida[(int) $p['id']] = array_replace([
                 'id' => (int) $p['id'],
                 'nome' => (string) $p['nome'],
                 'centavos' => self::centavos((string) $p['preco']),
-                'disponivel' => (bool) ($disponibilidade[(int) $p['id']]['disponivel'] ?? false),
+                'disponivel' => $agenda ? $podeAgendar : (bool) ($disponibilidade[(int) $p['id']]['disponivel'] ?? false),
+                'agendavel' => $podeAgendar,
                 // Produto por peso: preco do quilo/litro + porcoes validas (a sacola tira a porcao que sumiu).
                 'unidade' => $unidade,
                 'porcoes' => QuantidadeVenda::porPeso($unidade) ? ($porcoes[(int) $p['id']] ?? []) : [],

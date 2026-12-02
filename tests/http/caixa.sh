@@ -553,6 +553,29 @@ vendidas="$(php -r "echo (int) round($estoque_taxa - $(estoque));")"
 [[ "$vendidas" -gt 0 ]] && enviar "$gj" "$g/estoque/insumos/$insumo/repor" "quantidade=$vendidas" >/dev/null
 esperar "estoque reposto depois dos testes da taxa" "$(estoque)" "$estoque_taxa"
 
+echo "Encomenda presencial: pagamento antecipado e produção"
+read -r agendaProduto agendaInsumo < <(php tests/http/agendamento-ci.php "$slug" caixa)
+agendaData="$(php -r 'echo date("Y-m-d", strtotime("+2 days"));')"
+r="$(enviar "$cx" "$c/balcao" nome=)"
+agp="$(echo "$r" | grep -o 'comandas/[0-9]*' | cut -d/ -f2)"
+enviar "$cx" "$c/comandas/$agp/itens" produto="$agendaProduto" quantidade=2 agendar=1 agenda_data="$agendaData" agenda_hora=12:00 "agenda_nome=Cliente Encomenda CI" agenda_whatsapp=85999998888 >/dev/null
+esperar "balcão salva data da encomenda" "$(banco 'SELECT agendado_para FROM pedidos WHERE id = ?' "$agp")" "$agendaData 12:00:00"
+esperar "balcão não baixa estoque" "$(banco 'SELECT estoque_atual FROM insumos WHERE id = ?' "$agendaInsumo")" "0.000"
+enviar "$cx" "$c/comandas/$agp/itens" produto="$produto" quantidade=1 >/dev/null
+esperar "balcão impede misturar produtos" "$(banco 'SELECT COUNT(*) FROM pedido_itens WHERE id_pedido = ? AND cancelado_em IS NULL' "$agp")" "1"
+enviar "$cx" "$c/comandas/$agp/pagamentos" forma=debito valor= taxa_vista=0 >/dev/null
+esperar "pagamento não conclui entrega futura" "$(banco 'SELECT status, tipo, pagamento_status FROM pedidos WHERE id = ?' "$agp")" "agendado|retirada|pago"
+esperar "agenda do caixa abre" "$(pagina "$cx" "$c/agendamentos?data=$agendaData")" "200"
+contem "encomenda na agenda do caixa" "$tmp/pagina.html" "Cliente Encomenda CI"
+banco 'UPDATE insumos SET estoque_atual=5 WHERE id = ?' "$agendaInsumo" >/dev/null
+enviar "$cx" "$c/delivery/$agp/liberar-agendamento" >/dev/null
+esperar "encomenda presencial em preparo" "$(banco 'SELECT status FROM pedidos WHERE id = ?' "$agp")" "em_preparo"
+esperar "saldo da encomenda presencial" "$(banco 'SELECT estoque_atual FROM insumos WHERE id = ?' "$agendaInsumo")" "3.000"
+enviar "$cx" "$c/delivery/$agp/pronto" >/dev/null
+enviar "$cx" "$c/delivery/$agp/concluir" >/dev/null
+esperar "retirada não recebe duas vezes" "$(banco 'SELECT status, (SELECT COUNT(*) FROM pedido_pagamentos WHERE id_pedido = pedidos.id) FROM pedidos WHERE id = ?' "$agp")" "concluido|1"
+banco 'UPDATE produtos SET disponivel=0 WHERE id = ?' "$agendaProduto" >/dev/null
+
 echo "Fechar o caixa (contagem cega)"
 pagina "$cx" "$c" >/dev/null
 contem "resumo mostra vendas em dinheiro" "$tmp/pagina.html" 'Dinheiro na gaveta'

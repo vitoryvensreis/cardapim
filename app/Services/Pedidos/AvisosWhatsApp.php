@@ -28,6 +28,7 @@ final class AvisosWhatsApp
     /** evento => [rotulo na tela do gerente, explicacao] */
     public const EVENTOS = [
         'recebido' => ['Pedido recebido', 'Confirma o pedido e manda o link para acompanhar.'],
+        'agendado' => ['Agendamento confirmado', 'Informa que a encomenda foi aceita e a data combinada.'],
         'em_preparo' => ['Em preparo', 'Avisa que a cozinha começou a preparar.'],
         'pronto' => ['Pronto', 'Avisa que ficou pronto (na retirada: que pode vir buscar).'],
         'saiu_entrega' => ['Saiu para entrega', 'Avisa quem vai levar, o valor a pagar e o link do mapa com a moto.'],
@@ -35,7 +36,7 @@ final class AvisosWhatsApp
         'cancelado' => ['Cancelado', 'Avisa o cancelamento e o motivo.'],
     ];
 
-    private const ORDEM = ['aguardando_pagamento' => 0, 'recebido' => 1, 'em_preparo' => 2, 'pronto' => 3, 'saiu_entrega' => 4, 'concluido' => 5, 'cancelado' => 5];
+    private const ORDEM = ['aguardando_pagamento' => 0, 'recebido' => 1, 'agendado' => 1.5, 'em_preparo' => 2, 'pronto' => 3, 'saiu_entrega' => 4, 'concluido' => 5, 'cancelado' => 5];
     private const ESPERA_MINUTOS = [1, 3, 10, 30];
     private const MAX_TENTATIVAS = 5;
     private const RESERVA_ENVIO = 'Envio em andamento; resultado ainda não confirmado.';
@@ -85,7 +86,7 @@ final class AvisosWhatsApp
         try {
             $nd = \Cardapim\Services\Pedidos\NumeroDoDia::sql($db, 'p');
             $q = $db->prepare("SELECT p.id, $nd AS numero, p.tipo, p.status, p.cliente_nome, p.cliente_whatsapp, p.forma_pagamento, p.pagamento_status,
-                    p.total, p.troco_para, p.motivo_cancelamento, r.nome AS restaurante_nome, r.slug AS restaurante_slug, u.nome AS entregador_nome
+                    p.total, p.troco_para, p.motivo_cancelamento, " . (\Cardapim\Shared\Esquema::tem($db, 'agendamentos') ? 'p.agendado_para' : 'NULL AS agendado_para') . ", r.nome AS restaurante_nome, r.slug AS restaurante_slug, u.nome AS entregador_nome
                 FROM pedidos p JOIN restaurantes r ON r.id = p.id_restaurante LEFT JOIN `user` u ON u.id = p.id_entregador
                 WHERE p.id = ? AND p.id_restaurante = ?");
             $q->execute([$idPedido, $idRestaurante]);
@@ -98,7 +99,7 @@ final class AvisosWhatsApp
             }
             // Cancelamento de pedido que nunca foi confirmado (Pix nao pago): o cliente ja viu na tela.
             if ($evento === 'cancelado') {
-                $r = $db->prepare("SELECT 1 FROM pedido_eventos WHERE id_pedido = ? AND id_restaurante = ? AND status = 'recebido' LIMIT 1");
+                $r = $db->prepare("SELECT 1 FROM pedido_eventos WHERE id_pedido = ? AND id_restaurante = ? AND status IN ('recebido', 'agendado') LIMIT 1");
                 $r->execute([$idPedido, $idRestaurante]);
                 if ($r->fetchColumn() === false) {
                     return false;
@@ -136,8 +137,13 @@ final class AvisosWhatsApp
         $retirada = ($p['tipo'] ?? '') === 'retirada';
         switch ($evento) {
             case 'recebido':
+                if (!empty($p['agendado_para'])) {
+                    return $loja . "\nRecebemos sua solicitação de agendamento " . $n . '. Aguarde nosso aceite. Acompanhe: ' . $link;
+                }
                 return $loja . "\n" . ($nome !== '' ? 'Olá, ' . $nome . '! ' : '') . 'Recebemos seu pedido ' . $n . '. Vamos avisar por aqui a cada etapa.'
                     . "\n\nAcompanhe: " . $link;
+            case 'agendado':
+                return $loja . "\nSua encomenda " . $n . ' foi confirmada para ' . date('d/m/Y H:i', (int) strtotime((string) $p['agendado_para'])) . '. Acompanhe: ' . $link;
             case 'em_preparo':
                 return $loja . "\nSeu pedido " . $n . ' já está sendo preparado.';
             case 'pronto':

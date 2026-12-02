@@ -32,7 +32,7 @@ try {
     $cursorArquivo = dirname(__DIR__) . '/storage/cache/expirar-pix-cursor.txt';
     $cursor = is_file($cursorArquivo) ? max(0, (int) file_get_contents($cursorArquivo)) : 0;
     $q = $db->prepare("SELECT id, id_restaurante FROM pedidos
-        WHERE id > ? AND forma_pagamento = 'pix_online' AND status = 'aguardando_pagamento'
+        WHERE id > ? AND forma_pagamento = 'pix_online' AND status IN ('aguardando_pagamento', 'agendado')
           AND pagamento_status = 'pendente' AND pix_cobranca_id IS NOT NULL
           AND pix_expira_em IS NOT NULL AND pix_expira_em <= ?
         ORDER BY id ASC LIMIT 100");

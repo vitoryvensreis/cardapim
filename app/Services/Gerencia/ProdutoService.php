@@ -17,6 +17,7 @@ use Cardapim\Repositories\Gerencia\IfoodVinculoRepository;
 use Cardapim\Services\Auditoria;
 use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Shared\Esquema;
+use Cardapim\Services\Agendamentos\RegrasAgendamento;
 use Cardapim\Shared\Numero;
 use InvalidArgumentException;
 use PDO;
@@ -34,6 +35,7 @@ final class ProdutoService
         'controla_estoque' => 'Controla estoque', 'disponivel' => 'Disponível', 'ficha' => 'Ficha técnica',
         'unidade_venda' => 'Como vende', 'venda_minima' => 'Venda mínima', 'porcoes' => 'Porções do cardápio online',
         'complementos' => 'Complementos', 'foto' => 'Foto', 'estoque_proprio' => 'Estoque do produto',
+        'agendamento' => 'Agendamento',
     ];
 
     /** Opcoes de "Estoque deste produto". */
@@ -171,6 +173,9 @@ final class ProdutoService
                     : ($depoisLog['ficha'] !== '' ? 'ficha: ' . $depoisLog['ficha'] : 'sem ficha técnica'),
             ));
             return Resultado::sucesso('Produto "' . $dados['nome'] . '" cadastrado.', $id);
+        }
+        if (!array_key_exists('permite_agendamento', $dados)) {
+            $depoisLog['agendamento'] = $this->paraLog($antes, $antes['categoria'], [], [])['agendamento'];
         }
         $antesLog = $this->paraLog([
             ...$antes,
@@ -316,7 +321,18 @@ final class ProdutoService
             }
         }
 
+        $agenda = [];
+        if (array_key_exists('agendamento_form', $e)) {
+            if (Esquema::tem($this->db, 'agendamentos')) {
+                $config = RegrasAgendamento::configuracao($e);
+                $erros += $config['erros'];
+                $agenda = $config['dados'];
+            } elseif (($e['permite_agendamento'] ?? '') === '1') {
+                $erros['permite_agendamento'] = 'Agendamentos ainda não estão disponíveis.';
+            }
+        }
         return [[
+            ...$agenda,
             'nome' => $nome,
             'descricao' => $descricao === '' ? null : $descricao,
             'preco' => $preco ?? '0.00',
@@ -579,6 +595,8 @@ final class ProdutoService
             'descricao' => $dados['descricao'] ?? null,
             'controla_estoque' => (int) $dados['controla_estoque'] === 1,
             'disponivel' => (int) $dados['disponivel'] === 1,
+            'agendamento' => (int) ($dados['permite_agendamento'] ?? 0) === 1
+                ? sprintf('sim, entre %d e %d minutos', $dados['agendamento_antecedencia_minutos'], $dados['agendamento_prazo_maximo_minutos']) : 'não',
             'ficha' => implode(', ', $itens),
             'unidade_venda' => self::UNIDADES_VENDA[$unidade],
             'venda_minima' => ($dados['venda_minima'] ?? null) !== null ? QuantidadeVenda::textoDoBanco($dados['venda_minima'], $unidade) : null,

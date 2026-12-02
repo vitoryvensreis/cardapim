@@ -20,7 +20,7 @@ $iconesForma = ['dinheiro' => 'banknote', 'pix' => 'qr-code', 'credito' => 'cred
             <input type="hidden" name="<?= $e($campo) ?>" value="" data-preparar-campo="<?= $e($campo) ?>">
         <?php endforeach; ?>
         <div class="folha-topo">
-            <h2 id="preparar-titulo">Preparar pedido de entrega</h2>
+            <h2 id="preparar-titulo"><?= !empty($p['agendado_para']) ? 'Confirmar agendamento de entrega' : 'Preparar pedido de entrega' ?></h2>
             <button class="folha-fechar" type="button" aria-label="Fechar" data-fechar-dialogo><?= Icon::svg('x') ?></button>
         </div>
         <div class="preparar-total">
@@ -39,7 +39,7 @@ $iconesForma = ['dinheiro' => 'banknote', 'pix' => 'qr-code', 'credito' => 'cred
         <fieldset class="formas-grade preparar-formas">
             <legend>Forma de pagamento</legend>
             <?php foreach (EntregaBalcaoService::FORMAS as $chave => $rotulo): ?>
-                <label class="forma-opcao"><input type="radio" name="forma" value="<?= $e($chave) ?>" data-preparar-forma><span><?= Icon::svg($iconesForma[$chave]) ?><?= $e($rotulo) ?><small class="forma-taxa" data-preparar-forma-taxa="<?= $e($chave) ?>" hidden></small></span></label>
+                <label class="forma-opcao"><input type="radio" name="forma" value="<?= $e($chave) ?>" data-preparar-forma><span><strong class="preparar-forma-nome"><?= Icon::svg($iconesForma[$chave]) ?><?= $e($rotulo) ?></strong><small class="forma-taxa" data-preparar-forma-taxa="<?= $e($chave) ?>" hidden></small></span></label>
             <?php endforeach; ?>
         </fieldset>
 
@@ -51,6 +51,6 @@ $iconesForma = ['dinheiro' => 'banknote', 'pix' => 'qr-code', 'credito' => 'cred
         </div>
 
         <p class="campo-erro" role="alert" data-preparar-erro hidden></p>
-        <button class="btn btn-primary btn-lg btn-block" type="submit" data-preparar-enviar><?= Icon::svg('chef-hat', 'icon-sm') ?>Confirmar e enviar para a cozinha</button>
+        <button class="btn btn-primary btn-lg btn-block" type="submit" data-preparar-enviar><?= Icon::svg(!empty($p['agendado_para']) ? 'calendar-clock' : 'chef-hat', 'icon-sm') ?><span data-preparar-rotulo><?= !empty($p['agendado_para']) ? 'Confirmar agendamento' : 'Confirmar e enviar para a cozinha' ?></span></button>
     </form>
 </dialog>

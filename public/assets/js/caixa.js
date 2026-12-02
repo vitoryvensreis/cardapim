@@ -261,6 +261,11 @@
     let unidade = "un";
     let minimo = 0;
     let grupos = [];
+    const agendaArea = $("[data-caixa-agenda]", dlgProduto);
+    const agendaOpcao = $("[data-agenda-opcao]", dlgProduto);
+    const agendaValor = $("[data-agenda-valor]", dlgProduto);
+    const agendaDados = $("[data-agenda-dados]", dlgProduto);
+    let botaoProduto = null;
     let combo = null; // {inclusos, maximo_escolhas}: escolhas com quantidade (ex.: 2 espetos de carne)
     const areaGrupos = $("[data-produto-grupos]", dlgProduto);
     const erroGrupos = $("[data-grupos-erro]", dlgProduto);
@@ -403,6 +408,21 @@
       botaoLancar.textContent = m > 0 ? `Lançar ${textoPeso(m)} · ${reais(Math.floor((preco * m + 500) / 1000))}` : "Digite o peso";
       ajudaPeso.textContent = m > 0 && m < minimo ? `O mínimo para este produto é ${textoPeso(minimo)}.` : (campoPeso.readOnly ? "Confira o peso no visor antes de lançar." : "Digite só os números da balança: 8 4 6 vira 0,846.");
     };
+    const atualizarAgenda = () => {
+      if (!agendaArea || !botaoProduto) return;
+      const ativa = !agendaArea.hidden && agendaOpcao.checked;
+      agendaValor.value = ativa ? "1" : "0";
+      agendaDados.hidden = !ativa;
+      $("input", agendaDados).forEach(c => { c.disabled = !ativa; c.required = ativa; });
+      try {
+        const futuro = ativa ? JSON.parse(botaoProduto.dataset.agendaCatalogo || "{}") : {};
+        grupos = ativa ? (futuro.grupos || []) : JSON.parse(botaoProduto.dataset.produtoGrupos || "[]");
+        combo = ativa ? (futuro.combo || null) : JSON.parse(botaoProduto.dataset.produtoCombo || "null");
+      } catch (e) { grupos = []; combo = null; }
+      desenharGrupos();
+      desenhar();
+    };
+    agendaOpcao?.addEventListener("change", atualizarAgenda);
     document.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-produto-abrir]");
       if (!b || b.disabled) return;
@@ -412,7 +432,14 @@
       minimo = parseInt(b.dataset.produtoMinimo, 10) || 0;
       try { grupos = JSON.parse(b.dataset.produtoGrupos || "[]"); } catch (e) { grupos = []; }
       try { combo = b.dataset.produtoCombo ? JSON.parse(b.dataset.produtoCombo) : null; } catch (e) { combo = null; }
-      desenharGrupos();
+      botaoProduto = b;
+      if (agendaArea) {
+        agendaArea.hidden = b.dataset.agendavel !== '1';
+        agendaOpcao.checked = !agendaArea.hidden && b.dataset.agendaObrigatoria === '1';
+        agendaOpcao.disabled = b.dataset.agendaObrigatoria === '1';
+        $('input', agendaDados).forEach(c => { c.value = ''; });
+        atualizarAgenda();
+      } else { desenharGrupos(); }
       const porPeso = unidade === "kg" || unidade === "l";
       $("[data-produto-titulo]", dlgProduto).textContent = b.dataset.produtoNome || "Produto";
       $("[data-produto-campo]", dlgProduto).value = b.dataset.produtoId;

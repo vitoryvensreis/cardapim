@@ -120,6 +120,61 @@ final class BaixaEstoque
     }
 
     /**
+     * Calcula o consumo futuro sem baixar nem exigir saldo. Preserva a composicao no pedido.
+     * Produtos e dependencias pausadas/arquivadas continuam bloqueados.
+     * @param array<int,int> $itens id_produto => milesimos vendidos
+     * @param array<int,int> $extras id_insumo => milesimos potenciais
+     * @return array<int,int> necessidade por insumo, inclusive dependencias de quantidade zero
+     */
+    public function planejarMilesimos(int $idRestaurante, array $itens, array $extras = []): array
+    {
+        $itens = $this->validarItens($itens);
+        if ($itens === [] && $extras === []) {
+            throw new InvalidArgumentException('Pedido sem itens.');
+        }
+        foreach ($extras as $idInsumo => $milesimos) {
+            if (!is_int($idInsumo) || $idInsumo < 1 || !is_int($milesimos) || $milesimos < 0 || $milesimos > 999_999_999_999) {
+                throw new InvalidArgumentException('Complementos do pedido invalidos.');
+            }
+        }
+        return $this->emTransacao(function () use ($idRestaurante, $itens, $extras): array {
+            $necessidade = $this->necessidade($idRestaurante, $itens);
+            foreach ($extras as $idInsumo => $milesimos) {
+                $necessidade[$idInsumo] = ($necessidade[$idInsumo] ?? 0) + $milesimos;
+            }
+            if ($necessidade === []) {
+                return [];
+            }
+            ksort($necessidade);
+            $insumos = $this->travarInsumos($idRestaurante, array_keys($necessidade));
+            foreach ($necessidade as $idInsumo => $milesimos) {
+                $insumo = $insumos[$idInsumo] ?? null;
+                if ($insumo === null || (int) $insumo['ativo'] !== 1 || $milesimos > 999_999_999_999) {
+                    throw new InvalidArgumentException('A encomenda possui um insumo indisponível ou inválido.');
+                }
+                if ((int) ($insumo['controla_estoque'] ?? 1) !== 1) {
+                    $necessidade[$idInsumo] = 0;
+                }
+            }
+            return $necessidade;
+        });
+    }
+
+    /**
+     * Consome a ficha congelada quando a encomenda e liberada. O chamador trava o pedido
+     * e registra o consumo na mesma transacao para impedir uma segunda baixa.
+     * @param array<int,int> $necessidade
+     * @return array<int,string>
+     */
+    public function baixarPlanejado(int $idRestaurante, array $necessidade): array
+    {
+        if ($necessidade === []) {
+            return [];
+        }
+        return $this->baixarMilesimos($idRestaurante, [], $necessidade);
+    }
+
+    /**
      * Devolve ao estoque o consumo retornado por baixar() (ex.: pedido cancelado).
      * @param array<int,string> $consumo id_insumo => quantidade
      */

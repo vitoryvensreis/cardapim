@@ -79,7 +79,7 @@
     });
     $$("[data-conta-receber]").forEach((a) => {
       const texto = $("[data-receber-texto]", a);
-      if (texto) texto.textContent = ativo ? "Preparar pedido" : texto.dataset.textoNormal;
+      if (texto) texto.textContent = ativo ? (r?.dataset.agendamento === "1" ? "Confirmar encomenda" : "Preparar pedido") : texto.dataset.textoNormal;
       a.classList.toggle("is-entrega", ativo);
       if (ativo) a.setAttribute("aria-haspopup", "dialog"); else a.removeAttribute("aria-haspopup");
     });
@@ -328,6 +328,9 @@
       const oculto = $(`[data-preparar-campo="${nome}"]`, dialogo);
       if (oculto) oculto.value = estado.campos[nome] || "";
     });
+    const agenda = r?.dataset.agendamento === "1";
+    $("#preparar-titulo", dialogo).textContent = agenda ? "Confirmar agendamento de entrega" : "Preparar pedido de entrega";
+    $("[data-preparar-rotulo]", dialogo).textContent = agenda ? "Confirmar agendamento" : "Confirmar e enviar para a cozinha";
     $("[data-preparar-total]", dialogo).textContent = estado.calculo.total;
     erroPreparar("");
     desenharPopup();

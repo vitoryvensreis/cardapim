@@ -12,6 +12,7 @@ final class MenuCaixa
         'caixa' => ['Caixa', 'wallet', ''],
         'mesas' => ['Mesas e comandas', 'armchair', 'mesas'],
         'delivery' => ['Delivery', 'bike', 'delivery'],
+        'agendamentos' => ['Agendamentos', 'calendar', 'agendamentos'],
         'comandas' => ['Comandas do período', 'receipt-text', 'comandas'],
         'movimentos' => ['Entradas e saídas', 'arrow-left-right', 'movimentos'],
         'historico' => ['Fechamentos', 'rotate-ccw-clock', 'historico'],
@@ -20,7 +21,7 @@ final class MenuCaixa
 
     public const GRUPOS = [
         '' => ['caixa'],
-        'Atendimento' => ['mesas', 'delivery', 'comandas'],
+        'Atendimento' => ['mesas', 'delivery', 'agendamentos', 'comandas'],
         'Dinheiro' => ['movimentos', 'historico'],
         'Ajustes' => ['gerenciar-mesas'],
     ];

@@ -19,6 +19,8 @@ final class Esquema
         'complementos' => ['pedido_itens', 'complementos_texto'],
         // Estoque contado no proprio produto (revenda): insumo proprio ligado ao produto.
         'estoque_produto' => ['insumos', 'id_produto_proprio'],
+        // Marcador criado somente depois da migration completa dos pedidos.
+        'agendamentos' => ['pedidos', 'agendamento_necessidades'],
         // Controle quantitativo independente da disponibilidade; marcador criado por ultimo.
         'insumo_sem_controle' => ['insumos', 'controla_estoque'],
         // Fila de impressao pelo Agent (tabela impressoes + coluna criada no fim da mesma migracao).

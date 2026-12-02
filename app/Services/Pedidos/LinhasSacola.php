@@ -43,7 +43,14 @@ final class LinhasSacola
             if ($complementos === null) {
                 return null;
             }
-            $linhas[] = ['id' => $id, 'quantidade' => $qtd, 'porcao' => $porcao, 'observacao' => $obs, 'complementos' => $complementos];
+            $agenda = $item['agendamento'] ?? null;
+            if ($agenda !== null && (!is_string($agenda) || preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\z/', $agenda) !== 1)) {
+                return null;
+            }
+            $linhas[] = ['id' => $id, 'quantidade' => $qtd, 'porcao' => $porcao, 'observacao' => $obs, 'complementos' => $complementos] + ($agenda !== null ? ['agendamento' => $agenda] : []);
+        }
+        if (count($linhas) !== 1 && array_filter($linhas, static fn (array $linha): bool => isset($linha['agendamento'])) !== []) {
+            return null;
         }
         return $linhas;
     }
@@ -71,8 +78,9 @@ final class LinhasSacola
             $produtos[(int) $p['id']] = $p;
         }
         $porcoes = (new CardapioPublico($db))->porcoes($idRestaurante, $ids);
-        $grupos = Complementos::carregar($db, $idRestaurante, $ids);
-        $combos = Combo::carregar($db, $idRestaurante, $ids);
+        $futuro = count($linhas) === 1 && isset($linhas[0]['agendamento']);
+        $grupos = Complementos::carregar($db, $idRestaurante, $ids, $futuro);
+        $combos = Combo::carregar($db, $idRestaurante, $ids, $futuro);
         $saida = [];
         $invalida = false;
         $mensagem = null;

@@ -224,3 +224,7 @@ O catálogo OTP permite cadastrar e excluir modelos separadamente da distribuiç
 ### Ações rápidas do estoque e segurança da comanda
 
 Nas listas e no resumo do estoque, os formulários marcados com `data-estoque-acao` retornam JSON e o fragmento PHP da lista e das abas, sem layout do painel. Busca, filtro da URL, campos não enviados e rolagem são preservados; nenhuma consulta periódica nova. Formulários completos continuam tradicionais. Em falhas não se repete POST: a lista ou comanda é consultada por GET e o operador recebe aviso curto quando o resultado não é confirmável. O caixa mantém o AJAX atual, sem reenvio automático. O catálogo OTP contabiliza o texto padrão separadamente e mantém o template da Meta; a seleção automática não altera limites de envio nem as restrições dos provedores. Os totais anteriores não são recalculados. A proteção contra envios simultâneos do cliente preserva a sessão, os limites por IP/telefone e o intervalo de 60 s.
+
+### Agendamentos de produtos
+
+O cadastro de produtos permite habilitar encomendas, com antecedência e prazo máximo por produto. No cardápio, itens sem saldo podem ser agendados separadamente; o caixa pode criar encomendas no balcão. Pedidos confirmados ficam na agenda (Caixa e Gerência, dia/semana/mês/ano), sem baixa nem envio à produção até a ação de liberar preparo. Pix online é cobrado depois do aceite. A atualização de banco usa o marcador de deploy `[cardapim-agendamentos]` e faz backup antes de aplicar as duas migrations de agendamento.

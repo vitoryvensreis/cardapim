@@ -123,6 +123,7 @@ final class FilaImpressao
         if ($c === null) {
             return Resultado::falha('Comanda não encontrada.');
         }
+        if (!empty($c['pedido']['agendado_para'])) return Resultado::falha('A encomenda ainda não foi liberada para preparo.');
         $desde = $this->repo->ultimoItemImpresso($this->idRestaurante, $idPedido);
         $ativos = array_values(array_filter($c['itens'], static fn (array $i): bool => $i['cancelado_em'] === null));
         $novos = array_values(array_filter($ativos, static fn (array $i): bool => (int) $i['id'] > $desde));
@@ -152,6 +153,7 @@ final class FilaImpressao
         if ($c === null) {
             return null;
         }
+        if (!empty($c['pedido']['agendado_para'])) return null;
         $desde = $this->repo->ultimoItemImpresso($this->idRestaurante, $idPedido);
         $ativos = array_values(array_filter($c['itens'], static fn (array $i): bool => $i['cancelado_em'] === null));
         $novos = array_values(array_filter($ativos, static fn (array $i): bool => (int) $i['id'] > $desde));
@@ -241,6 +243,9 @@ final class FilaImpressao
             $pedidos = new PedidoRepository($this->db);
             $p = $pedidos->buscar($this->idRestaurante, $idPedido);
             if ($p === null || !in_array($p['tipo'], ['entrega', 'retirada'], true)) {
+                return;
+            }
+            if (!empty($p['agendado_para']) && empty($p['agendamento_liberado_em'])) {
                 return;
             }
             $itens = array_map(static fn (array $i): array => $i + ['cancelado_em' => null], $pedidos->itens($this->idRestaurante, $idPedido));

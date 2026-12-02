@@ -290,7 +290,7 @@ final class ComandaService
      * o peso/volume digitado ("0,846"). $complementos: ids escolhidos (ou id => quantidade), conferidos pela regra unica.
      * @param array<mixed> $complementos
      */
-    public function lancar(int $id, int $idProduto, string|int $quantidade, string $observacao, array $complementos = []): Resultado
+    public function lancar(int $id, int $idProduto, string|int $quantidade, string $observacao, array $complementos = [], array $agenda = []): Resultado
     {
         $comanda = $this->aberta($id);
         if ($comanda instanceof Resultado) {
@@ -316,17 +316,21 @@ final class ComandaService
         } catch (\InvalidArgumentException $erro) {
             return Resultado::falha(QuantidadeVenda::porPeso($unidade) ? '"' . $produto['nome'] . '": ' . $erro->getMessage() : $erro->getMessage());
         }
+        $agendado = $agenda !== [];
+        if ($agendado && $comanda['tipo'] !== 'balcao') {
+            return Resultado::falha('Encomendas devem ser lançadas no balcão.');
+        }
         // Complementos (adicionais, borda...): mesma regra do cardapio online; o preco unitario inclui os escolhidos.
         $escolhas = Complementos::formato($complementos);
         if ($escolhas === null) {
             return Resultado::falha('Complementos inválidos. Escolha de novo.');
         }
         // Combo: vira os itens separados, com o preco do combo dividido entre eles.
-        $combo = $unidade === 'un' ? (Combo::carregar($this->db, $this->idRestaurante, [$idProduto])[$idProduto] ?? null) : null;
+        $combo = $unidade === 'un' ? (Combo::carregar($this->db, $this->idRestaurante, [$idProduto], $agendado)[$idProduto] ?? null) : null;
         if ($combo !== null) {
-            return $this->lancarCombo($id, $produto, $combo, intdiv($milesimos, 1000), $observacao, $escolhas);
+            return $this->lancarCombo($id, $produto, $combo, intdiv($milesimos, 1000), $observacao, $escolhas, $agenda);
         }
-        $grupos = $unidade === 'un' ? (Complementos::carregar($this->db, $this->idRestaurante, [$idProduto])[$idProduto] ?? []) : [];
+        $grupos = $unidade === 'un' ? (Complementos::carregar($this->db, $this->idRestaurante, [$idProduto], $agendado)[$idProduto] ?? []) : [];
         $conf = ['centavos' => 0, 'itens' => [], 'texto' => '', 'insumos' => [], 'produtos' => []];
         if ($grupos !== [] || $escolhas !== []) {
             $conf = Complementos::conferir($grupos, $escolhas);
@@ -346,7 +350,7 @@ final class ComandaService
         $this->db->beginTransaction();
         try {
             // Baixa primeiro: se faltar insumo, nada e gravado.
-            $consumo = (new BaixaEstoque($this->db))->baixarMilesimos($this->idRestaurante, $baixar, $extras);
+            $consumo = $this->consumoLancamento($id, $idProduto, $baixar, $extras, $agenda);
             $valores = [$id, $this->idRestaurante, $idProduto, mb_substr((string) $produto['nome'], 0, 180), CaixaService::dec($preco), QuantidadeVenda::paraBanco($milesimos), $unidade,
                 $observacao !== '' ? $observacao : null, CaixaService::dec(QuantidadeVenda::totalCentavos($preco, $milesimos)), $this->autor->id,
                 $consumo !== [] ? json_encode($consumo, JSON_THROW_ON_ERROR) : null, $agora];
@@ -362,6 +366,9 @@ final class ComandaService
             $this->recalcular($id);
             TempoReal::registrar($this->db, $this->idRestaurante, 'mesas', 'comanda.atualizada', ['id' => $id]);
             $this->db->commit();
+        } catch (\InvalidArgumentException $erro) {
+            $this->db->rollBack();
+            return Resultado::falha($erro->getMessage());
         } catch (EstoqueInsuficiente $falta) {
             $this->db->rollBack();
             $nomes = implode(', ', array_map(static fn (array $f): string => $f['nome'] . ' (tem ' . self::quantidade((string) $f['disponivel']) . ')', $falta->faltas));
@@ -379,7 +386,7 @@ final class ComandaService
      * @param array<string,mixed> $combo de Combo::carregar()
      * @param list<array{id:int, quantidade:int}> $escolhas
      */
-    private function lancarCombo(int $id, array $produto, array $combo, int $n, string $observacao, array $escolhas): Resultado
+    private function lancarCombo(int $id, array $produto, array $combo, int $n, string $observacao, array $escolhas, array $agenda = []): Resultado
     {
         $conf = Combo::conferir($combo, $escolhas);
         if (!$conf['ok']) {
@@ -391,7 +398,7 @@ final class ComandaService
         $agora = date('Y-m-d H:i:s');
         $this->db->beginTransaction();
         try {
-            $consumo = (new BaixaEstoque($this->db))->baixarMilesimos($this->idRestaurante, $m['produtos'], $m['insumos']);
+            $consumo = $this->consumoLancamento($id, (int) $produto['id'], $m['produtos'], $m['insumos'], $agenda);
             $ins = $this->db->prepare('INSERT INTO pedido_itens (id_pedido, id_restaurante, id_produto, nome, preco_unitario, quantidade, unidade, observacao, total, id_user,
                     consumo_estoque, criado_em, complementos_texto, combo_lote, combo_nome) VALUES (?, ?, ?, ?, ?, ?, \'un\', ?, ?, ?, ?, ?, ?, ?, ?)');
             foreach ($m['linhas'] as $i => $l) {
@@ -405,6 +412,9 @@ final class ComandaService
             $this->recalcular($id);
             TempoReal::registrar($this->db, $this->idRestaurante, 'mesas', 'comanda.atualizada', ['id' => $id]);
             $this->db->commit();
+        } catch (\InvalidArgumentException $erro) {
+            $this->db->rollBack();
+            return Resultado::falha($erro->getMessage());
         } catch (EstoqueInsuficiente $falta) {
             $this->db->rollBack();
             $nomes = implode(', ', array_map(static fn (array $f): string => $f['nome'] . ' (tem ' . self::quantidade((string) $f['disponivel']) . ')', $falta->faltas));
@@ -414,6 +424,39 @@ final class ComandaService
             throw $erro;
         }
         return Resultado::sucesso($nome . ' lançado.');
+    }
+
+    /** Dentro da transação de lançamento, serializa a sacola e preserva a ficha técnica da encomenda. */
+    private function consumoLancamento(int $id, int $produto, array $itens, array $extras, array $agenda): array
+    {
+        $q = $this->db->prepare('SELECT * FROM pedidos WHERE id = ? AND id_restaurante = ?' . ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
+        $q->execute([$id, $this->idRestaurante]);
+        $p = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$p || $p['status'] !== 'aberto') {
+            throw new \InvalidArgumentException('Esta conta já foi fechada.');
+        }
+        if (!empty($p['agendado_para'])) {
+            throw new \InvalidArgumentException('Uma encomenda precisa ser comprada separadamente. Remova o item para lançar outra venda.');
+        }
+        $estoque = new BaixaEstoque($this->db);
+        if ($agenda === []) {
+            return $estoque->baixarMilesimos($this->idRestaurante, $itens, $extras);
+        }
+        $q = $this->db->prepare('SELECT COUNT(*) FROM pedido_itens WHERE id_pedido = ? AND id_restaurante = ? AND cancelado_em IS NULL');
+        $q->execute([$id, $this->idRestaurante]);
+        if ($p['tipo'] !== 'balcao' || (int) $q->fetchColumn() !== 0 || $this->somaPagamentos($id) !== 0) {
+            throw new \InvalidArgumentException('Abra uma venda de balcão vazia para agendar.');
+        }
+        $quando = \Cardapim\Services\Agendamentos\RegrasAgendamento::validarProduto($this->db, $this->idRestaurante, $produto, ($agenda['data'] ?? '') . 'T' . ($agenda['hora'] ?? ''));
+        $nome = trim((string) ($agenda['nome'] ?? ''));
+        $tel = EntregaBalcaoService::telefone((string) ($agenda['whatsapp'] ?? ''));
+        if (mb_strlen($nome) < 2 || mb_strlen($nome) > 80 || $tel === null) {
+            throw new \InvalidArgumentException('Informe o nome do cliente e o WhatsApp com DDD.');
+        }
+        $necessidade = $estoque->planejarMilesimos($this->idRestaurante, $itens, $extras);
+        $this->db->prepare('UPDATE pedidos SET agendado_para = ?, agendamento_necessidades = ?, cliente_nome = ?, cliente_whatsapp = ? WHERE id = ? AND id_restaurante = ?')
+            ->execute([$quando->format('Y-m-d H:i:s'), json_encode($necessidade, JSON_THROW_ON_ERROR), $nome, $tel, $id, $this->idRestaurante]);
+        return [];
     }
 
     public function cancelarItem(int $id, int $idItem, string $motivo): Resultado
@@ -428,6 +471,9 @@ final class ComandaService
         }
         $this->db->beginTransaction();
         try {
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                $this->db->prepare('SELECT id FROM pedidos WHERE id = ? AND id_restaurante = ? FOR UPDATE')->execute([$id, $this->idRestaurante]);
+            }
             $comCombo = Esquema::tem($this->db, 'combos');
             $q = $this->db->prepare('SELECT id, nome, quantidade, unidade, total, consumo_estoque' . ($comCombo ? ', combo_lote, combo_nome' : '')
                 . ' FROM pedido_itens WHERE id = ? AND id_pedido = ? AND id_restaurante = ? AND cancelado_em IS NULL');
@@ -457,6 +503,9 @@ final class ComandaService
                 }
             }
             $this->recalcular($id);
+            if (!empty($comanda['agendado_para'])) {
+                $this->db->prepare('UPDATE pedidos SET agendado_para = NULL, agendamento_necessidades = NULL WHERE id = ? AND id_restaurante = ? AND NOT EXISTS (SELECT 1 FROM pedido_itens WHERE id_pedido = ? AND id_restaurante = ? AND cancelado_em IS NULL)')->execute([$id, $this->idRestaurante, $id, $this->idRestaurante]);
+            }
             if (Numero::centavos((string) $this->pedidos->buscar($this->idRestaurante, $id)['total']) < $this->somaPagamentos($id)) {
                 $this->db->rollBack();
                 return Resultado::falha('A conta ficaria menor que o que já foi pago. Remova um pagamento antes de cancelar este item.');
@@ -545,6 +594,9 @@ final class ComandaService
         if ($comanda instanceof Resultado) {
             return $comanda;
         }
+        if (!empty($comanda['agendado_para'])) {
+            return Resultado::falha('Encomendas não podem ser transferidas para mesas.');
+        }
         $mesas = new MesaRepository($this->db);
         $destino = $mesas->buscar($this->idRestaurante, $idMesaDestino);
         if ($destino === null || (int) $destino['ativo'] !== 1) {
@@ -558,6 +610,15 @@ final class ComandaService
         $origem = $this->rotulo($comanda);
         try {
             $this->db->beginTransaction();
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                $this->db->prepare('SELECT id FROM pedidos WHERE id = ? AND id_restaurante = ? FOR UPDATE')->execute([$id, $this->idRestaurante]);
+            }
+            $atual = $this->aberta($id);
+            if ($atual instanceof Resultado || !empty($atual['agendado_para'])) {
+                $this->db->rollBack();
+                return Resultado::falha('Esta comanda mudou ou é uma encomenda. Confira antes de transferir.');
+            }
+            $comanda = $atual;
             // Do balcao para a mesa: o nome do cliente do balcao vira o nome da comanda.
             $nomeComanda = $comanda['tipo'] === 'balcao' && trim((string) $comanda['cliente_nome']) !== ''
                 ? mb_substr(trim((string) $comanda['cliente_nome']), 0, self::MAX_NOME)
@@ -647,6 +708,10 @@ final class ComandaService
                 $this->db->rollBack();
                 return Resultado::falha('Esta comanda já foi fechada.');
             }
+            if (!empty($atual['agendado_para']) && strtotime((string) $atual['agendado_para']) <= time() && $this->somaPagamentos($id) === 0) {
+                $this->db->rollBack();
+                return Resultado::falha('A data da encomenda já passou. Confira o agendamento antes de receber.');
+            }
             $falta = Numero::centavos((string) $atual['total']) - $this->somaPagamentos($id);
             if ($centavos > $falta) {
                 $this->db->rollBack();
@@ -663,6 +728,9 @@ final class ComandaService
         } catch (Throwable $erro) {
             $this->db->rollBack();
             throw $erro;
+        }
+        if ($concluiu && !empty($comanda['agendado_para'])) {
+            return Resultado::sucesso('Pagamento recebido. Encomenda confirmada na agenda.', $id);
         }
         if ($concluiu) {
             // Nota fiscal: só entra na fila se o restaurante usa o módulo fiscal. Nunca interfere na venda.
@@ -827,6 +895,16 @@ final class ComandaService
         $q->execute([$id, $idRestaurante]);
         $formas = $q->fetchAll(PDO::FETCH_COLUMN);
         $forma = count($formas) === 1 ? ($formas[0] === 'pix' ? 'pix_entrega' : $formas[0]) : 'misto';
+        $p = (new PedidoRepository($db))->buscar($idRestaurante, $id);
+        if (!empty($p['agendado_para'])) {
+            $u = $db->prepare("UPDATE pedidos SET tipo = 'retirada', status = 'agendado', pagamento_status = 'pago', forma_pagamento = ?, id_caixa = ?, pago_em = ?, atualizado_em = ?, agendamento_confirmado_em = ?, agendamento_confirmado_por = ? WHERE id = ? AND id_restaurante = ? AND status = 'aberto' AND tipo = 'balcao'");
+            $u->execute([$forma, $idCaixa, $agora, $agora, $agora, $idUser, $id, $idRestaurante]);
+            if ($u->rowCount() !== 1) return false;
+            (new PedidoRepository($db))->registrarEvento($idRestaurante, $id, 'agendado', 'Encomenda confirmada e paga no caixa.', $idUser);
+            \Cardapim\Services\Pedidos\AvisosWhatsApp::enfileirar($db, $idRestaurante, $id, 'agendado');
+            TempoReal::registrar($db, $idRestaurante, 'pedidos', 'pedido.atualizado', ['id' => $id, 'status' => 'agendado']);
+            return true;
+        }
         $u = $db->prepare("UPDATE pedidos SET status = 'concluido', pagamento_status = 'pago', forma_pagamento = ?, id_caixa = ?, pago_em = ?, concluido_em = ?, atualizado_em = ?
             WHERE id = ? AND id_restaurante = ? AND status = 'aberto'");
         $u->execute([$forma, $idCaixa, $agora, $agora, $agora, $id, $idRestaurante]);
