@@ -39,6 +39,52 @@ final class PixChavePedido
             ->execute([$codigo, date('Y-m-d H:i:s'), (int) $pedido['id'], (int) $pedido['id_restaurante']]);
     }
 
+    /**
+     * Recupera o QR de uma encomenda aceita, caso o codigo nao tenha sido persistido.
+     * Somente o acompanhamento autenticado chama este metodo. Nunca troca um codigo existente,
+     * nem gera antes do aceite, apos pagamento, ou quando ja houve envio de comprovante.
+     * @param array<string,mixed> $pedido
+     * @return array<string,mixed>
+     */
+    public static function acompanharAgendamento(PDO $db, array $pedido): array
+    {
+        $precisa = static fn (array $p): bool => !empty($p['agendado_para'])
+            && $p['status'] === 'agendado' && !empty($p['agendamento_confirmado_em'])
+            && $p['forma_pagamento'] === 'pix_comprovante' && $p['pagamento_status'] === 'pendente'
+            && empty($p['pix_copia_cola']) && empty($p['comprovante_enviado_em']);
+        if (!$precisa($pedido)) {
+            return $pedido;
+        }
+        $idRest = (int) $pedido['id_restaurante'];
+        $idPedido = (int) $pedido['id'];
+        $db->beginTransaction();
+        try {
+            $trava = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $q = $db->prepare('SELECT * FROM pedidos WHERE id = ? AND id_restaurante = ? AND id_cliente = ?' . $trava);
+            $q->execute([$idPedido, $idRest, (int) $pedido['id_cliente']]);
+            $atual = $q->fetch(PDO::FETCH_ASSOC);
+            if ($atual === false) {
+                $db->rollBack();
+                return $pedido;
+            }
+            if ($precisa($atual)) {
+                $chave = (new EntregaPagamentoRepository($db))->pixChave($idRest);
+                if ($chave['ligado']) {
+                    self::gerar($db, $atual, $chave);
+                    $atual = (new PedidoRepository($db))->buscar($idRest, $idPedido) ?? $atual;
+                }
+            }
+            $db->commit();
+            return $atual;
+        } catch (Throwable $erro) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log('[Cardapim] QR Pix da encomenda indisponivel: ' . get_class($erro));
+            return (new PedidoRepository($db))->buscar($idRest, $idPedido) ?? $pedido;
+        }
+    }
+
     /** O cliente ainda precisa pagar ou o restaurante ainda nao confirmou o Pix. @param array<string,mixed> $p */
     public static function esperandoConfirmacao(array $p): bool
     {
