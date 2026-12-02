@@ -1,4 +1,8 @@
 <?php
+use Cardapim\Core\Icon;
+use Cardapim\Services\Gerencia\RelatoriosService as S;
+use Cardapim\Shared\Numero;
+
 // Uma linha por pedido; os itens são consultados somente ao abrir o detalhe.
 $filtrado=$v['busca']!==''||$v['produto']!==''||$v['nome_historico']!==''||$v['categoria']!==''||$v['unidade']!==''||$v['funcionario']!=='';
 ?>
