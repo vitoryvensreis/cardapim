@@ -94,8 +94,9 @@ final class DeliveryService
     {
         $marcadores = implode(',', array_fill(0, count(self::ATIVOS), '?'));
         $nd = \Cardapim\Services\Pedidos\NumeroDoDia::sql($this->db, 'p');
+        $agendaColuna = Esquema::tem($this->db, 'agendamentos') ? 'p.agendado_para' : 'NULL AS agendado_para';
         $q = $this->db->prepare(
-            "SELECT p.id, $nd AS numero, p.tipo, p.status, p.forma_pagamento, p.pagamento_status, p.total, p.cliente_nome, p.entrega_bairro, p.criado_em,
+            "SELECT $agendaColuna, p.id, $nd AS numero, p.tipo, p.status, p.forma_pagamento, p.pagamento_status, p.total, p.cliente_nome, p.entrega_bairro, p.criado_em,
                     p.origem, p.ifood_display_id, p.ifood_entregue_por, p.despachado_em, p.id_entregador, CONCAT(u.nome, ' ', u.sobrenome) AS entregador,
                     (SELECT COUNT(*) FROM pedido_itens i WHERE i.id_pedido = p.id AND i.id_restaurante = p.id_restaurante) AS itens
              FROM pedidos p LEFT JOIN `user` u ON u.id = p.id_entregador
@@ -357,7 +358,8 @@ final class DeliveryService
         try {
             $u = $this->db->prepare("UPDATE pedidos SET status = 'concluido', pagamento_status = 'pago', pago_em = COALESCE(pago_em, ?), concluido_em = ?, id_caixa = ?, atualizado_em = ?
                 WHERE id = ? AND id_restaurante = ? AND status = ?");
-            $u->execute([$agora, $agora, $caixa !== null ? (int) $caixa['id'] : null, $agora, $id, $this->idRestaurante, $p['status']]);
+            $idCaixa = !empty($p['agendado_para']) && $jaPago && !empty($p['id_caixa']) ? (int) $p['id_caixa'] : ($caixa !== null ? (int) $caixa['id'] : null);
+            $u->execute([$agora, $agora, $idCaixa, $agora, $id, $this->idRestaurante, $p['status']]);
             if ($u->rowCount() !== 1) {
                 $this->db->rollBack();
                 return Resultado::falha('Este pedido já mudou de situação. Confira na tela.');

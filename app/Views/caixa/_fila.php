@@ -36,6 +36,7 @@ $minutos = static function (string $quando): string {
                             <span><?= $e(mb_strimwidth((string) ($p['cliente_nome'] ?? 'Cliente'), 0, 22, '…')) ?> · <?= $p['tipo'] === 'entrega' ? $e((string) ($p['entrega_bairro'] ?? 'Entrega')) : 'Retirada' ?></span>
                             <span><?= Icon::svg('clock', 'icon-sm') ?><?= $e($minutos((string) $p['criado_em'])) ?></span>
                         </span>
+                        <?php if (!empty($p['agendado_para'])): ?><span class="fila-linha fila-sub"><?= Icon::svg('calendar-clock', 'icon-sm') ?><?= $e(date('d/m H:i', strtotime((string) $p['agendado_para']))) ?> · Encomenda</span><?php endif; ?>
                         <span class="fila-linha fila-sub"><span><?= $e(Numero::reais((string) $p['total'])) ?></span><?php if (trim((string) $p['entregador']) !== ''): ?><span><?= $e(explode(' ', (string) $p['entregador'])[0]) ?></span><?php endif; ?></span>
                     </a>
                 </li>

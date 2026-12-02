@@ -231,6 +231,26 @@ try {
     }
     $recusa(fn () => $db->prepare('UPDATE insumos SET estoque_atual = estoque_atual - 5 WHERE id = ?')->execute([$queijo]), 'saldo negativo por UPDATE direto');
 
+    // Agendamento sem saldo: apenas o catálogo futuro libera a encomenda.
+    if (\Cardapim\Shared\Esquema::tem($db, 'agendamentos')) {
+        $db->prepare('UPDATE produtos SET permite_agendamento = 1 WHERE id = ? AND id_restaurante = ?')->execute([$burger, $a]);
+        $db->prepare('UPDATE insumos SET estoque_atual = 0 WHERE id = ? AND id_restaurante = ?')->execute([$queijo, $a]);
+        $atual = $disp->verificar($a, [$burger])[$burger];
+        $futuro = $disp->verificar($a, [$burger], true)[$burger];
+        if ($atual['disponivel'] || !$futuro['disponivel'] || !$futuro['permite_agendamento']) $fail('Disponibilidade futura nao respeitou o estoque.');
+        $catalogo = (new \Cardapim\Services\Cardapio\CardapioPublico($db))->categorias($a, true);
+        $lista = array_merge(...array_column($catalogo['categorias'], 'produtos'));
+        $p = array_column($lista, null, 'id')[$burger];
+        if ($p['disponivel'] || !$p['agendavel']) $fail('Cardapio nao mostrou encomenda sem saldo.');
+        $d = (new DateTimeImmutable('now'))->modify('+2 days')->format('Y-m-d\TH:i');
+        \Cardapim\Services\Agendamentos\RegrasAgendamento::validarProduto($db, $a, $burger, $d);
+        try {
+            \Cardapim\Services\Agendamentos\RegrasAgendamento::validarProduto($db, $b, $burger, $d);
+            $fail('Agendamento de outro restaurante aceito.');
+        } catch (InvalidArgumentException) {}
+        $db->prepare('UPDATE insumos SET estoque_atual = 2 WHERE id = ? AND id_restaurante = ?')->execute([$queijo, $a]);
+    }
+
     // Sem controle: ficha ainda participa da disponibilidade e da trava, mas nao baixa quantidade.
     if (\Cardapim\Shared\Esquema::tem($db, 'insumo_sem_controle')) {
         $ins->execute([$a, 'Tempero livre', 'kg', '0', '0', null, 1]);

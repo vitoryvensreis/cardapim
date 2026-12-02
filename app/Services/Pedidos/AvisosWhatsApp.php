@@ -99,7 +99,7 @@ final class AvisosWhatsApp
             }
             // Cancelamento de pedido que nunca foi confirmado (Pix nao pago): o cliente ja viu na tela.
             if ($evento === 'cancelado') {
-                $r = $db->prepare("SELECT 1 FROM pedido_eventos WHERE id_pedido = ? AND id_restaurante = ? AND status = 'recebido' LIMIT 1");
+                $r = $db->prepare("SELECT 1 FROM pedido_eventos WHERE id_pedido = ? AND id_restaurante = ? AND status IN ('recebido', 'agendado') LIMIT 1");
                 $r->execute([$idPedido, $idRestaurante]);
                 if ($r->fetchColumn() === false) {
                     return false;

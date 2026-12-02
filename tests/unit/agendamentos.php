@@ -43,5 +43,9 @@ $ok($erro(fn () => Regras::validarData('2026-12-03', '25:00', 0, 43200, $agora))
 Regras::validarExclusividade(1, true);
 Regras::validarExclusividade(2, false);
 $ok($erro(fn () => Regras::validarExclusividade(2, true)), 'sacola exclusiva');
+$linha = ['id' => 1, 'quantidade' => 3, 'agendamento' => '2026-12-03T10:00'];
+$ok(\Cardapim\Services\Pedidos\LinhasSacola::formato([$linha], 50)[0]['agendamento'] === $linha['agendamento'], 'sacola preserva data');
+$ok(\Cardapim\Services\Pedidos\LinhasSacola::formato([$linha, ['id' => 2, 'quantidade' => 1]], 50) === null, 'API recusa sacola mista');
+$ok(\Cardapim\Services\Pedidos\LinhasSacola::formato([['agendamento' => 'invalido'] + $linha], 50) === null, 'API recusa data invalida');
 if ($falhas > 0) exit(1);
 echo "Agendamentos: configuração, datas e exclusividade validadas.\n";
