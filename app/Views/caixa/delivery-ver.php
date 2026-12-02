@@ -19,6 +19,8 @@ $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBS
 $p = $d['pedido'];
 $url = $base . '/delivery/' . (int) $p['id'];
 $status = (string) $p['status'];
+$agendamento = !empty($p['agendado_para']);
+$aguardaAgenda = $agendamento && empty($p['agendamento_liberado_em']);
 $entrega = $p['tipo'] === 'entrega';
 $emAndamento = !in_array($status, ['concluido', 'cancelado'], true);
 $total = Numero::centavos((string) $p['total']);
@@ -29,6 +31,9 @@ $mapa = $p['entrega_latitude'] !== null
     : 'https://www.openstreetmap.org/search?query=' . rawurlencode($endereco);
 $etapas = $entrega ? ['recebido' => 'Recebido', 'em_preparo' => 'Em preparo', 'pronto' => 'Pronto', 'saiu_entrega' => 'Saiu', 'concluido' => 'Entregue']
     : ['recebido' => 'Recebido', 'em_preparo' => 'Em preparo', 'pronto' => 'Pronto', 'concluido' => 'Retirado'];
+if ($agendamento) {
+    $etapas = ['recebido' => 'Recebido', 'agendado' => 'Agendado'] + $etapas;
+}
 $ordem = array_keys($etapas);
 $posicao = array_search($status, $ordem, true);
 $ifood ??= null;
@@ -65,6 +70,9 @@ if (!empty($notaFiscal)) {
     </header>
     <?php $idPedido = (int) $d['pedido']['id']; $voltar = 'delivery'; require __DIR__ . '/_nota-fiscal.php'; ?>
 
+    <?php if ($agendamento): ?>
+        <div class="notice notice-info"><?= Icon::svg('calendar-clock') ?><div><strong>Agendado para <?= $e(date('d/m/Y H:i', (int) strtotime((string) $p['agendado_para']))) ?></strong><p><?= $aguardaAgenda ? 'A encomenda ainda não foi enviada para a cozinha.' : 'Preparo liberado.' ?></p></div></div>
+    <?php endif; ?>
     <?php if ($status !== 'cancelado' && $status !== 'aguardando_pagamento'): ?>
         <ol class="etapas" aria-label="Situação do pedido">
             <?php foreach ($etapas as $chave => $rotulo): $i = array_search($chave, $ordem, true); ?>
@@ -120,9 +128,13 @@ if (!empty($notaFiscal)) {
                 <?php endif; ?>
                 <?php if ($status === 'recebido'): ?>
                     <form method="post" action="<?= $e($url . '/aceitar') ?>"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                        <button class="btn btn-primary btn-lg btn-block" type="submit"><?= Icon::svg('chef-hat', 'icon-sm') ?>Aceitar e preparar</button></form>
+                        <button class="btn btn-primary btn-lg btn-block" type="submit"><?= Icon::svg($agendamento ? 'calendar-clock' : 'chef-hat', 'icon-sm') ?><?= $agendamento ? 'Aceitar agendamento' : 'Aceitar e preparar' ?></button></form>
                 <?php endif; ?>
-                <?php if (in_array($status, ['recebido', 'em_preparo'], true)): ?>
+                <?php if ($status === 'agendado'): ?>
+                    <form method="post" action="<?= $e($url . '/liberar-agendamento') ?>"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                        <button class="btn btn-primary btn-lg btn-block" type="submit"><?= Icon::svg('chef-hat', 'icon-sm') ?>Iniciar preparo</button></form>
+                <?php endif; ?>
+                <?php if (!$aguardaAgenda && in_array($status, ['recebido', 'em_preparo'], true)): ?>
                     <form method="post" action="<?= $e($url . '/pronto') ?>"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                         <button class="btn <?= $status === 'em_preparo' ? 'btn-primary btn-lg' : 'btn-outline' ?> btn-block" type="submit"><?= Icon::svg('package-check', 'icon-sm') ?>Pedido pronto</button></form>
                 <?php endif; ?>
@@ -131,7 +143,7 @@ if (!empty($notaFiscal)) {
                     <?php require __DIR__ . '/_ifood-entregador.php'; ?>
                 <?php endif; ?>
 
-                <?php if ($entrega && !$entregaIfood && in_array($status, ['recebido', 'em_preparo', 'pronto'], true)): ?>
+                <?php if (!$aguardaAgenda && $entrega && !$entregaIfood && in_array($status, ['recebido', 'em_preparo', 'pronto'], true)): ?>
                     <form method="post" action="<?= $e($url . '/despachar') ?>" class="despachar">
                         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                         <fieldset>
@@ -151,7 +163,7 @@ if (!empty($notaFiscal)) {
                     </form>
                 <?php endif; ?>
 
-                <?php if (($entrega && $status === 'saiu_entrega') || (!$entrega && in_array($status, ['pronto', 'em_preparo', 'recebido'], true))): ?>
+                <?php if (!$aguardaAgenda && (($entrega && $status === 'saiu_entrega') || (!$entrega && in_array($status, ['pronto', 'em_preparo', 'recebido'], true)))): ?>
                     <?php if ($status === 'saiu_entrega' && $d['entregador']): ?><p class="acao-rota"><?= Icon::svg('bike', 'icon-sm') ?>Saiu com <strong><?= $e($d['entregador']) ?></strong> às <?= $e(date('H:i', (int) strtotime((string) $p['despachado_em']))) ?>.</p>
                         <?php $pos = $d['posicao'] ?? null; $idade = $pos ? time() - (int) strtotime((string) $pos['atualizado_em']) : null; ?>
                         <p class="acao-local <?= $pos && $idade <= 120 ? 'is-ao-vivo' : '' ?>"><?= Icon::svg('map-pin', 'icon-sm') ?>
@@ -185,7 +197,7 @@ if (!empty($notaFiscal)) {
                     <form method="post" action="<?= $e($url . '/cancelar') ?>" class="conta-ajustes"
                           data-confirm="O cliente vê o cancelamento e o estoque volta." data-confirm-titulo="Cancelar o pedido #<?= \Cardapim\Services\Pedidos\NumeroDoDia::de($p) ?>?" data-confirm-acao="Cancelar pedido" data-confirm-perigo="1">
                         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                        <label class="campo-caixa"><span>Motivo (o cliente vê)</span><input name="motivo" required minlength="3" maxlength="140" placeholder="Ex.: acabou o produto, endereço fora da área"></label>
+                        <label class="campo-caixa"><span>Motivo (o cliente vê)</span><input name="motivo" required minlength="3" maxlength="140" placeholder="<?= $agendamento ? 'Ex.: sem disponibilidade na agenda' : 'Ex.: acabou o produto, endereço fora da área' ?>"></label>
                         <button class="btn btn-ghost btn-sm area-remover" type="submit"><?= Icon::svg('circle-x', 'icon-sm') ?>Cancelar pedido</button>
                     </form>
                     <?php endif; ?>

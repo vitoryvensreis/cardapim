@@ -522,6 +522,10 @@ final class DesktopAgentController
                     'erro' => 'Este pedido já mudou de situação.', 'status' => (string) $pedido['status'],
                 ], 409);
             }
+            // A versao antiga do Agent nao mostra a data desejada. Nao aceitar uma encomenda sem ver a agenda.
+            if (!empty($pedido['agendado_para'])) {
+                return Response::json(['erro' => 'Abra o pedido no caixa para conferir a data e aceitar o agendamento.', 'status' => 'recebido'], 409);
+            }
             $autor = new UsuarioLogado(
                 (int) $d['id_user'], (string) $d['cargo'], (string) $d['user_nome'], (string) $d['user_sobrenome'],
                 true, $idRestaurante, (string) $d['restaurante_slug'], (string) $d['restaurante_nome'],

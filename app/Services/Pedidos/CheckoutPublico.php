@@ -85,6 +85,9 @@ final class CheckoutPublico
         $alcancados = array_column($eventos, 'criado_em', 'status');
         // Pedido que voltou de etapa: so contam as etapas ate a atual (o evento antigo de "pronto" continua no historico).
         $ordemEtapas = StatusPedido::etapas($tipo);
+        if (!empty($p['agendado_para'])) {
+            array_splice($ordemEtapas, 1, 0, ['agendado']);
+        }
         $etapaAtual = array_search((string) $p['status'], $ordemEtapas, true);
         return [
             'id' => (int) $p['id'],
@@ -92,6 +95,7 @@ final class CheckoutPublico
             'slug' => $slug,
             'tipo' => $tipo,
             'status' => (string) $p['status'],
+            'agendado_para' => $p['agendado_para'] ?? null,
             'status_rotulo' => StatusPedido::rotulo((string) $p['status'], $tipo),
             'etapas' => array_map(static fn (string $s): array => [
                 'status' => $s,

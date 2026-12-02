@@ -243,6 +243,9 @@ final class FilaImpressao
             if ($p === null || !in_array($p['tipo'], ['entrega', 'retirada'], true)) {
                 return;
             }
+            if (!empty($p['agendado_para']) && empty($p['agendamento_liberado_em'])) {
+                return;
+            }
             $itens = array_map(static fn (array $i): array => $i + ['cancelado_em' => null], $pedidos->itens($this->idRestaurante, $idPedido));
             if ($itens === []) {
                 return;

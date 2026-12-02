@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Cardapim\Services\Caixa;
 
 use Cardapim\Realtime\TempoReal;
+use Cardapim\Modules\Inventory\BaixaEstoque;
+use Cardapim\Modules\Inventory\EstoqueInsuficiente;
 use Cardapim\Repositories\Caixa\CaixaRepository;
 use Cardapim\Repositories\PedidoRepository;
 use Cardapim\Services\Auditoria;
@@ -38,6 +40,7 @@ final class DeliveryService
     /** Acao => [status de onde pode sair, status novo, texto da linha do tempo] */
     private const ACOES = [
         'aceitar' => [['recebido'], 'em_preparo', 'Pedido aceito. Em preparo.'],
+        'liberar-agendamento' => [['agendado'], 'em_preparo', 'Encomenda liberada para preparo.'],
         'pronto' => [['recebido', 'em_preparo'], 'pronto', 'Pedido pronto.'],
     ];
 
@@ -63,6 +66,10 @@ final class DeliveryService
         }
         if (($p['status'] ?? '') === 'concluido') {
             return $p['tipo'] === 'entrega' ? 'saiu_entrega' : 'pronto';
+        }
+        // Nao voltar uma encomenda ja liberada ao recebimento: repetiria a baixa.
+        if (!empty($p['agendado_para']) && ($p['status'] ?? '') === 'em_preparo') {
+            return null;
         }
         return self::ANTERIOR[$p['status'] ?? ''] ?? null;
     }
@@ -161,6 +168,49 @@ final class DeliveryService
         if (!in_array($p['status'], $de, true)) {
             return Resultado::falha('Este pedido já mudou de situação. Confira na tela.');
         }
+        $agendado = !empty($p['agendado_para']);
+        if ($agendado && $p['status'] === 'recebido') {
+            if ($acao !== 'aceitar') {
+                return Resultado::falha('Aceite o agendamento antes de iniciar o preparo.');
+            }
+            if (strtotime((string) $p['agendado_para']) <= time()) {
+                return Resultado::falha('O horário solicitado já passou. Confira a encomenda antes de cancelar.');
+            }
+            try {
+                $this->mudar($p, ['recebido'], 'agendado', 'Agendamento confirmado.', [
+                    'agendamento_confirmado_em' => date('Y-m-d H:i:s'), 'agendamento_confirmado_por' => $this->autor->id,
+                ]);
+            } catch (\RuntimeException) {
+                return Resultado::falha('Este pedido já mudou de situação. Confira na tela.');
+            }
+            return Resultado::sucesso('Agendamento confirmado.');
+        }
+        if ($acao === 'liberar-agendamento') {
+            if (!$agendado || !empty($p['agendamento_liberado_em'])) {
+                return Resultado::falha('Esta encomenda já foi liberada ou não é um agendamento.');
+            }
+            if ($p['forma_pagamento'] === 'pix_online' && $p['pagamento_status'] !== 'pago') {
+                return Resultado::falha('Aguarde a confirmação do pagamento Pix antes de iniciar o preparo.');
+            }
+            try {
+                $this->mudar($p, ['agendado'], 'em_preparo', $texto,
+                    ['agendamento_liberado_em' => date('Y-m-d H:i:s')], function () use ($p, $id): void {
+                        $necessidade = json_decode((string) ($p['agendamento_necessidades'] ?? ''), true, 512, JSON_THROW_ON_ERROR);
+                        if (!is_array($necessidade)) {
+                            throw new \InvalidArgumentException('Composição de estoque inválida.');
+                        }
+                        $consumo = (new BaixaEstoque($this->db))->baixarPlanejado($this->idRestaurante, $necessidade);
+                        $this->db->prepare('UPDATE pedidos SET consumo_estoque = ? WHERE id = ? AND id_restaurante = ?')
+                            ->execute([json_encode($consumo, JSON_THROW_ON_ERROR), $id, $this->idRestaurante]);
+                    });
+            } catch (EstoqueInsuficiente) {
+                return Resultado::falha('Estoque insuficiente para produzir esta encomenda. Reponha os insumos.');
+            } catch (\RuntimeException|\InvalidArgumentException|\JsonException) {
+                return Resultado::falha('Não foi possível liberar esta encomenda. Confira a situação e o estoque.');
+            }
+            (new \Cardapim\Services\Impressao\FilaImpressao($this->db, $this->idRestaurante, (string) ($this->autor->restauranteNome ?? ''), $this->autor))->producaoPedido($id);
+            return Resultado::sucesso('Encomenda liberada para preparo.');
+        }
         // Pix pela chave ainda nao confirmado: pode aceitar e preparar; a producao sai com "SOLICITAR COMPROVANTE".
         $ifood = $this->ifoodAtivo($p);
         $this->mudar($p, $de, $para, $texto, [], $ifood ? function () use ($p, $acao): void {
@@ -195,7 +245,7 @@ final class DeliveryService
             return Resultado::falha('Este pedido já mudou de situação. Confira na tela.');
         }
         $agora = date('Y-m-d H:i:s');
-        $aceitar = $p['status'] === 'recebido';
+        $aceitar = $p['status'] === 'recebido' && empty($p['agendado_para']);
         try {
             if ($aceitar) {
                 $this->mudar($p, ['recebido'], 'em_preparo', 'Pix conferido pelo restaurante. Pedido aceito. Em preparo.', ['pagamento_status' => 'pago', 'pago_em' => $agora]);
@@ -223,6 +273,9 @@ final class DeliveryService
         }
         if ($p['tipo'] !== 'entrega') {
             return Resultado::falha('Pedido para retirar no local não sai para entrega.');
+        }
+        if (!empty($p['agendado_para']) && empty($p['agendamento_liberado_em'])) {
+            return Resultado::falha('Libere o preparo da encomenda antes de despachar.');
         }
         if (!in_array($p['status'], ['recebido', 'em_preparo', 'pronto'], true)) {
             return Resultado::falha('Este pedido não pode sair para entrega agora.');
@@ -266,6 +319,9 @@ final class DeliveryService
         $p = $this->pedido($id);
         if ($p instanceof Resultado) {
             return $p;
+        }
+        if (!empty($p['agendado_para']) && empty($p['agendamento_liberado_em'])) {
+            return Resultado::falha('Libere o preparo da encomenda antes de concluir.');
         }
         $de = $p['tipo'] === 'entrega' ? ['saiu_entrega'] : ['pronto', 'em_preparo', 'recebido'];
         if (!in_array($p['status'], $de, true)) {

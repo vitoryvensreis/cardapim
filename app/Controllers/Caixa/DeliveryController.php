@@ -91,7 +91,7 @@ final class DeliveryController extends BaseCaixa
         $s = $this->servico();
         $res = match (true) {
             $pedido === null => Resultado::falha('Pedido não encontrado.'),
-            in_array($acao, ['aceitar', 'pronto'], true) => $s->avancar($pedido, $acao),
+            in_array($acao, ['aceitar', 'pronto', 'liberar-agendamento'], true) => $s->avancar($pedido, $acao),
             $acao === 'confirmar-pix' => $s->confirmarPix($pedido),
             // "Trocar forma de pagamento" (popup): escolha = "forma|taxa vista". No caixa o Pix so registra.
             $acao === 'forma' => (new TrocarFormaPagamento($this->db, $this->restaurante['id'], $this->usuario))->trocar($pedido,
