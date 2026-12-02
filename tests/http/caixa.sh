@@ -567,6 +567,17 @@ enviar "$cx" "$c/comandas/$agp/pagamentos" forma=debito valor= taxa_vista=0 >/de
 esperar "pagamento não conclui entrega futura" "$(banco 'SELECT status, tipo, pagamento_status FROM pedidos WHERE id = ?' "$agp")" "agendado|retirada|pago"
 esperar "agenda do caixa abre" "$(pagina "$cx" "$c/agendamentos?data=$agendaData")" "200"
 contem "encomenda na agenda do caixa" "$tmp/pagina.html" "Cliente Encomenda CI"
+contem "seta anterior da agenda usa ícone existente" "$tmp/pagina.html" 'aria-label="Período anterior".*#arrow-left'
+contem "seta seguinte da agenda usa ícone existente" "$tmp/pagina.html" 'aria-label="Próximo período".*#arrow-right'
+esperar "agenda diária abre" "$(pagina "$cx" "$c/agendamentos?vista=dia&data=$agendaData")" "200"
+contem "agenda diária mantém encomenda" "$tmp/pagina.html" "Cliente Encomenda CI"
+esperar "filtro inválido usa padrão" "$(pagina "$cx" "$c/agendamentos?data=$agendaData&filtro=invalido")" "200"
+contem "filtro inválido não oculta encomenda" "$tmp/pagina.html" "Cliente Encomenda CI"
+contem "forma de pagamento da encomenda" "$tmp/pagina.html" 'Cartão de débito'
+esperar "agenda filtra pagos" "$(pagina "$cx" "$c/agendamentos?data=$agendaData&filtro=pagos")" "200"
+contem "encomenda paga mantida no filtro" "$tmp/pagina.html" "Cliente Encomenda CI"
+esperar "agenda filtra cancelados" "$(pagina "$cx" "$c/agendamentos?data=$agendaData&filtro=cancelados")" "200"
+if grep -Fq 'Cliente Encomenda CI' "$tmp/pagina.html"; then falha "encomenda paga apareceu nas canceladas"; else ok "filtro exclui encomenda paga das canceladas"; fi
 banco 'UPDATE insumos SET estoque_atual=5 WHERE id = ?' "$agendaInsumo" >/dev/null
 enviar "$cx" "$c/delivery/$agp/liberar-agendamento" >/dev/null
 esperar "encomenda presencial em preparo" "$(banco 'SELECT status FROM pedidos WHERE id = ?' "$agp")" "em_preparo"
