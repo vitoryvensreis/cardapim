@@ -86,7 +86,7 @@ if ($v['produto']!=='') {
             </details>
             <div class="rel-acoes">
                 <button class="btn btn-primary" type="submit"><?= Icon::svg('search','icon-sm') ?> Aplicar filtros</button>
-                <a class="btn btn-outline" href="<?= $e($url) ?>">Limpar filtros</a>
+                <a class="btn btn-outline" href="<?= $e($detalhe?$url.'?visao=pedido':$url) ?>">Limpar filtros</a>
             </div>
         </form>
     </section>
