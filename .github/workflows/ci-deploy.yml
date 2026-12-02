@@ -92,6 +92,7 @@ jobs:
           php tests/unit/documento.php
           php tests/unit/catalogo.php
           php tests/unit/estoque.php
+          php tests/unit/agendamentos.php
           php tests/unit/navegador.php
           php tests/unit/dominio.php
           php tests/unit/marca.php
@@ -197,6 +198,7 @@ jobs:
           php database/verify-tempo-real.php --verify
           php database/verify-clientes.php --verify
           php database/verify-pedidos.php --verify
+          php database/verify-agendamentos.php --verify
           php database/verify-caixa.php --verify
           php database/verify-entregas.php --verify
           php database/verify-avisos.php --verify
