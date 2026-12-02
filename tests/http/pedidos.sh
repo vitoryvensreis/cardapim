@@ -320,6 +320,31 @@ php -r 'require "bootstrap/app.php"; \Cardapim\Core\Database::connect()->prepare
 esperar "comprovante depois do prazo recusado (409)" "$(post "$cj3" "$csrf3" "/api/v1/pedidos/$pc3/comprovante" '{}')" "409"
 esperar "prazo vencido cancela o pedido antigo" "$(banco 'SELECT status FROM pedidos WHERE id = ?' "$pc3")" "cancelado"
 
+echo "Agendamentos online: estoque zerado, aceite, agenda, preparo e devolução"
+read -r agendaProduto agendaInsumo < <(php tests/http/agendamento-ci.php "$slug" online)
+agendaData="$(php -r 'echo date("Y-m-d", strtotime("+2 days"));')"
+agendaQuando="$agendaData"T12:00
+php -r 'require "bootstrap/app.php"; \Cardapim\Core\RateLimiter::padrao(15,3600)->limpar("pedido-ip|127.0.0.1");'
+esperar "sacola mista recusada" "$(post "$cj3" "$csrf3" "/api/v1/restaurantes/$slug/pedidos" "{\"chave\":\"$(chave)\",\"tipo\":\"retirada\",\"forma_pagamento\":\"dinheiro\",\"itens\":[{\"id\":$agendaProduto,\"quantidade\":2,\"agendamento\":\"$agendaQuando\"},{\"id\":$produto,\"quantidade\":1}]}")" "422"
+esperar "encomenda sem saldo criada" "$(post "$cj3" "$csrf3" "/api/v1/restaurantes/$slug/pedidos" "{\"chave\":\"$(chave)\",\"tipo\":\"retirada\",\"forma_pagamento\":\"dinheiro\",\"itens\":[{\"id\":$agendaProduto,\"quantidade\":2,\"agendamento\":\"$agendaQuando\"}]}")" "201"
+agp="$(json "$tmp/r.json" pedido.id)"
+esperar "encomenda aguarda aceite sem baixa" "$(banco 'SELECT status, consumo_estoque IS NULL, agendado_para FROM pedidos WHERE id = ?' "$agp")" "recebido|1|$agendaData 12:00:00"
+esperar "aceite sem saldo" "$(enviar "$gj" "$cx/delivery/$agp/aceitar" | cut -d' ' -f1)" "303"
+esperar "aceite não inicia produção" "$(banco 'SELECT status, consumo_estoque IS NULL FROM pedidos WHERE id = ?' "$agp")" "agendado|1"
+esperar "calendário mensal padrão" "$(curl -s -b "$gj" -o "$tmp/agenda.html" -w '%{http_code}' "$g/agendamentos?data=$agendaData")" "200"
+contem "calendário encontra encomenda" "$tmp/agenda.html" "/caixa/delivery/$agp"
+enviar "$gj" "$cx/delivery/$agp/liberar-agendamento" >/dev/null
+esperar "não libera sem insumos" "$(banco 'SELECT status FROM pedidos WHERE id = ?' "$agp")" "agendado"
+banco 'UPDATE insumos SET estoque_atual=5 WHERE id = ?' "$agendaInsumo" >/dev/null
+enviar "$gj" "$cx/delivery/$agp/liberar-agendamento" >/dev/null
+esperar "liberação inicia preparo" "$(banco 'SELECT status FROM pedidos WHERE id = ?' "$agp")" "em_preparo"
+esperar "baixa somente na liberação" "$(banco 'SELECT estoque_atual FROM insumos WHERE id = ?' "$agendaInsumo")" "3.000"
+enviar "$gj" "$cx/delivery/$agp/liberar-agendamento" >/dev/null
+esperar "liberação repetida não baixa de novo" "$(banco 'SELECT estoque_atual FROM insumos WHERE id = ?' "$agendaInsumo")" "3.000"
+enviar "$gj" "$cx/delivery/$agp/cancelar" "motivo=Teste encomenda cancelada" >/dev/null
+esperar "cancelamento devolve o saldo" "$(banco 'SELECT estoque_atual FROM insumos WHERE id = ?' "$agendaInsumo")" "5.000"
+banco 'UPDATE produtos SET disponivel=0 WHERE id = ?' "$agendaProduto" >/dev/null
+
 echo "Limpeza"
 enviar "$gj" "$g/integracoes/asaas/desconectar" >/dev/null
 enviar "$gj" "$g/entrega-pagamento" aceita_entrega=1 aceita_retirada=1 pag_dinheiro=1 pag_debito=1 pag_credito=1 pag_pix_entrega=1 taxas_enviado=1 >/dev/null

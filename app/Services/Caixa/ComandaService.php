@@ -610,6 +610,15 @@ final class ComandaService
         $origem = $this->rotulo($comanda);
         try {
             $this->db->beginTransaction();
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                $this->db->prepare('SELECT id FROM pedidos WHERE id = ? AND id_restaurante = ? FOR UPDATE')->execute([$id, $this->idRestaurante]);
+            }
+            $atual = $this->aberta($id);
+            if ($atual instanceof Resultado || !empty($atual['agendado_para'])) {
+                $this->db->rollBack();
+                return Resultado::falha('Esta comanda mudou ou é uma encomenda. Confira antes de transferir.');
+            }
+            $comanda = $atual;
             // Do balcao para a mesa: o nome do cliente do balcao vira o nome da comanda.
             $nomeComanda = $comanda['tipo'] === 'balcao' && trim((string) $comanda['cliente_nome']) !== ''
                 ? mb_substr(trim((string) $comanda['cliente_nome']), 0, self::MAX_NOME)
@@ -698,6 +707,10 @@ final class ComandaService
             if ($atual === null || $atual['status'] !== 'aberto') {
                 $this->db->rollBack();
                 return Resultado::falha('Esta comanda já foi fechada.');
+            }
+            if (!empty($atual['agendado_para']) && strtotime((string) $atual['agendado_para']) <= time() && $this->somaPagamentos($id) === 0) {
+                $this->db->rollBack();
+                return Resultado::falha('A data da encomenda já passou. Confira o agendamento antes de receber.');
             }
             $falta = Numero::centavos((string) $atual['total']) - $this->somaPagamentos($id);
             if ($centavos > $falta) {

@@ -328,6 +328,9 @@
       const oculto = $(`[data-preparar-campo="${nome}"]`, dialogo);
       if (oculto) oculto.value = estado.campos[nome] || "";
     });
+    const agenda = r?.dataset.agendamento === "1";
+    $("#preparar-titulo", dialogo).textContent = agenda ? "Confirmar agendamento de entrega" : "Preparar pedido de entrega";
+    $("[data-preparar-rotulo]", dialogo).textContent = agenda ? "Confirmar agendamento" : "Confirmar e enviar para a cozinha";
     $("[data-preparar-total]", dialogo).textContent = estado.calculo.total;
     erroPreparar("");
     desenharPopup();
