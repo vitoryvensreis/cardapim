@@ -85,6 +85,10 @@
       combo: (() => { try { return b.dataset.combo ? JSON.parse(b.dataset.combo) : null; } catch (e) { return null; } })(),
       imagem: b.dataset.imagem || "",
       disponivel: !b.disabled,
+      agendavel: b.dataset.agendavel === "1",
+      agendar: b.dataset.agendar === "1",
+      agendaMin: Number(b.dataset.agendaMin || 0),
+      agendaMax: Number(b.dataset.agendaMax || 0),
       botao: b,
     });
   });
@@ -118,16 +122,16 @@
     return t;
   }, { qtd: 0, centavos: 0 });
 
-  const adicionar = (produto, qtd, obs, linhaEditada, porcao = null, comps = [], conferido = null) => {
+  const adicionar = (produto, qtd, obs, linhaEditada, porcao = null, comps = [], conferido = null, agendamento = null) => {
     obs = obs.trim().slice(0, 140);
     if (linhaEditada) sacola = sacola.filter((i) => i.chave !== linhaEditada);
-    const chave = chaveLinha(produto.id, obs, porcao, comps);
+    const chave = chaveLinha(produto.id, obs, porcao, comps) + (agendamento ? `|${agendamento}` : "");
     const existente = sacola.find((i) => i.chave === chave);
     if (existente) existente.qtd = Math.min(MAX_QTD, existente.qtd + qtd);
     else {
       sacola.push({
         chave, id: produto.id, nome: produto.nome, centavos: produto.centavos, qtd, obs, porcao: porcao || null, unidade: produto.unidade,
-        comps, compsCentavos: conferido ? conferido.centavos : 0, compsTexto: conferido ? conferido.texto : "",
+        comps, compsCentavos: conferido ? conferido.centavos : 0, compsTexto: conferido ? conferido.texto : "", agendamento,
       });
     }
     atualizar();
@@ -170,6 +174,7 @@
       if (linha.porcao) texto.append(el("span", "cd-sacola-obs", linha.qtd > 1 ? `${linha.qtd} porções de ${textoPeso(linha.porcao, linha.unidade)}` : `Porção de ${textoPeso(linha.porcao, linha.unidade)}`));
       if (linha.compsTexto) texto.append(el("span", "cd-sacola-obs cd-sacola-comps", linha.compsTexto));
       if (linha.obs) texto.append(el("span", "cd-sacola-obs", linha.obs));
+      if (linha.agendamento) texto.append(el("span", "cd-sacola-obs", `Agendado para ${linha.agendamento.slice(0,10).split("-").reverse().join("/")} às ${linha.agendamento.slice(11)}`));
       if (linha.indisponivel) texto.append(el("span", "cd-sacola-alerta", "Indisponível agora. Remova para continuar."));
       else texto.append(el("span", "cd-sacola-preco", reais(valorLinha(linha))));
       const passo = el("div", "cd-stepper cd-stepper-sm");
@@ -451,8 +456,24 @@
     });
   };
 
+  const areaAgenda = dProduto.querySelector("[data-produto-agendamento]");
+  const dataAgenda = dProduto.querySelector("[data-agenda-data]");
+  const horaAgenda = dProduto.querySelector("[data-agenda-hora]");
+  const erroAgenda = dProduto.querySelector("[data-agenda-erro]");
   const abrirProduto = (produto, linha = null) => {
     if (!produto || !produto.disponivel) return;
+    const agendar = Boolean(linha?.agendamento || produto.agendar);
+    const outros = sacola.filter((i) => i.chave !== linha?.chave);
+    if ((agendar && outros.length) || outros.some((i) => i.agendamento)) {
+      window.CardapimToast("Produtos agendados precisam ser comprados separadamente. Finalize ou esvazie sua sacola.");
+      return;
+    }
+    areaAgenda.hidden = !agendar;
+    dataAgenda.required = horaAgenda.required = agendar;
+    dataAgenda.disabled = horaAgenda.disabled = !agendar;
+    dataAgenda.value = linha?.agendamento?.slice(0, 10) || "";
+    horaAgenda.value = linha?.agendamento?.slice(11) || "";
+    erroAgenda.hidden = true;
     atual = produto;
     linhaEmEdicao = linha ? linha.chave : null;
     qtdAtual = linha ? linha.qtd : 1;
@@ -495,8 +516,24 @@
       }
       return;
     }
+    const agendamento = areaAgenda.hidden ? null : `${dataAgenda.value}T${horaAgenda.value}`;
+    const outros = sacola.filter((i) => i.chave !== linhaEmEdicao);
+    if ((agendamento && outros.length) || outros.some((i) => i.agendamento)) {
+      window.CardapimToast("Produtos agendados precisam ser comprados separadamente.");
+      return;
+    }
+    if (agendamento) {
+      // O servidor confere novamente o horário pelo fuso do restaurante.
+      const quando = new Date(agendamento);
+      const minutos = (quando.getTime() - Date.now()) / 60000;
+      if (!Number.isFinite(minutos) || minutos <= 0 || minutos < atual.agendaMin || minutos > atual.agendaMax) {
+        erroAgenda.textContent = "Escolha uma data e horário dentro do prazo deste produto.";
+        erroAgenda.hidden = false;
+        return;
+      }
+    }
     const editando = Boolean(linhaEmEdicao);
-    adicionar(atual, qtdAtual, campoObs.value, linhaEmEdicao, porcaoAtual, comps, conferido);
+    adicionar(atual, qtdAtual, campoObs.value, linhaEmEdicao, porcaoAtual, comps, conferido, agendamento);
     UI.fechar(dProduto);
     window.CardapimToast(editando ? "Item atualizado na sacola." : `${textoLinha({ qtd: qtdAtual, porcao: porcaoAtual, unidade: atual.unidade })} ${atual.nome} na sacola.`);
     avisoContinuar = "";
@@ -581,7 +618,7 @@
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ itens: sacola.map((i) => ({ id: i.id, quantidade: i.qtd, porcao: i.porcao || null, complementos: (i.comps || []).map((c) => ({ id: c.id, quantidade: c.qtd })) })) }),
+      body: JSON.stringify({ itens: sacola.map((i) => ({ id: i.id, quantidade: i.qtd, porcao: i.porcao || null, agendamento: i.agendamento || null, complementos: (i.comps || []).map((c) => ({ id: c.id, quantidade: c.qtd })) })) }),
     }).then((r) => (r.ok ? r.json() : null)).then((dados) => {
       if (!dados || !Array.isArray(dados.itens)) return;
       const atuais = new Map(dados.itens.map((i) => [i.id, i]));

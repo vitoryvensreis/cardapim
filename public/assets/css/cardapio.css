@@ -429,3 +429,12 @@ html.cd-sem-rolagem { overflow: hidden; }
 .cd-combo-btn:disabled { opacity: .45; cursor: not-allowed; }
 .cd-combo-btn:focus-visible { outline: 3px solid var(--c-orange); outline-offset: 2px; }
 .cd-combo-qtd { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Agendamentos no popup do produto, sem modificar os demais controles. */
+.cd-produto-agenda { display: flex; align-items: center; gap: .3rem; color: var(--c-wine); font-weight: 700; }
+.cd-agendamento { display: grid; gap: .6rem; min-width: 0; margin: .75rem 0; padding: .85rem; border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.cd-agendamento[hidden], .cd-agendamento [hidden] { display: none; }
+.cd-agendamento legend { color: var(--c-wine); font-weight: 700; }
+.cd-agendamento p { margin: 0; }
+.cd-agendamento label { display: grid; gap: .25rem; font-weight: 600; }
+.cd-agendamento input { width: 100%; min-height: 2.75rem; padding: .5rem; border: 1px solid var(--c-line); border-radius: var(--r-md); font: inherit; color: var(--c-ink); background: var(--c-white); }

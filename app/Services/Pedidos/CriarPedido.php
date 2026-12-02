@@ -92,12 +92,21 @@ final class CriarPedido
         if ($formato === [] || count($formato) > self::MAX_LINHAS) {
             return self::erro(422, $formato === [] ? 'Sua sacola está vazia.' : 'Pedido grande demais. Fale com o restaurante.');
         }
+        $agenda = $formato[0]['agendamento'] ?? null;
+        $quando = null;
+        if ($agenda !== null) {
+            try {
+                $quando = \Cardapim\Services\Agendamentos\RegrasAgendamento::validarProduto($this->db, $idRest, $formato[0]['id'], $agenda);
+            } catch (\InvalidArgumentException $erro) {
+                return self::erro(422, $erro->getMessage(), 'agendamento');
+            }
+        }
         $ids = array_values(array_unique(array_column($formato, 'id')));
         $completas = LinhasSacola::completar($this->db, $idRest, $formato);
         if ($completas['invalida']) {
             return self::erro(409, $completas['mensagem'] ?? 'O restaurante mudou as porções de algum item. Confira a sacola.');
         }
-        $disp = (new DisponibilidadeProdutos($this->db))->verificar($idRest, $ids);
+        $disp = (new DisponibilidadeProdutos($this->db))->verificar($idRest, $ids, $quando !== null);
         $indisponiveis = array_values(array_filter($ids, static fn (int $id): bool => in_array($id, $completas['ausentes'], true) || !($disp[$id]['disponivel'] ?? false)));
         if ($indisponiveis !== []) {
             return self::erro(409, 'Alguns itens acabaram. Confira a sacola.') + ['indisponiveis' => $indisponiveis];
@@ -226,6 +235,9 @@ final class CriarPedido
                 $this->db->rollBack();
                 return self::erro(409, 'A taxa da forma de pagamento mudou. Confira o total e tente de novo.', 'forma_pagamento');
             }
+            if ($quando !== null) {
+                $quando = \Cardapim\Services\Agendamentos\RegrasAgendamento::validarProduto($this->db, $idRest, $formato[0]['id'], $agenda);
+            }
             $n = $this->db->prepare('SELECT COALESCE(MAX(numero), 0) + 1 FROM pedidos WHERE id_restaurante = ?');
             $n->execute([$idRest]);
             $numero = (int) $n->fetchColumn();
@@ -283,7 +295,15 @@ final class CriarPedido
                     Complementos::gravarNoItem($this->db, $idRest, (int) $this->db->lastInsertId(), $l['complementos']);
                 }
             }
-            $consumo = (new BaixaEstoque($this->db))->baixarMilesimos($idRest, $quantidades, $extras);
+            $estoque = new BaixaEstoque($this->db);
+            $consumo = [];
+            if ($quando !== null) {
+                $necessidade = $estoque->planejarMilesimos($idRest, $quantidades, $extras);
+                $this->db->prepare('UPDATE pedidos SET agendado_para = ?, agendamento_necessidades = ? WHERE id = ? AND id_restaurante = ?')
+                    ->execute([$quando->format('Y-m-d H:i:s'), json_encode($necessidade, JSON_THROW_ON_ERROR), $idPedido, $idRest]);
+            } else {
+                $consumo = $estoque->baixarMilesimos($idRest, $quantidades, $extras);
+            }
             if ($consumo !== []) {
                 $this->db->prepare('UPDATE pedidos SET consumo_estoque = ? WHERE id = ? AND id_restaurante = ?')
                     ->execute([json_encode($consumo, JSON_THROW_ON_ERROR), $idPedido, $idRest]);
@@ -309,6 +329,9 @@ final class CriarPedido
                 AvisosWhatsApp::enfileirar($this->db, $idRest, $idPedido, 'recebido');
             }
             $this->db->commit();
+        } catch (\InvalidArgumentException $erro) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            return self::erro(409, $erro->getMessage());
         } catch (EstoqueInsuficiente) {
             $this->db->rollBack();
             return self::erro(409, 'Alguns ingredientes acabaram agora há pouco. Confira a sacola.') + ['indisponiveis' => $ids];

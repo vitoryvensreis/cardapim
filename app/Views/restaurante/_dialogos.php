@@ -22,6 +22,13 @@ use Cardapim\Core\Icon;
                 <legend>Escolha a porção</legend>
                 <div class="cd-porcoes-opcoes" data-porcoes-opcoes></div>
             </fieldset>
+            <fieldset class="cd-agendamento" data-produto-agendamento hidden>
+                <legend><?= Icon::svg('calendar-clock', 'icon-sm') ?> Agendar produto</legend>
+                <p>Escolha quando deseja receber ou retirar sua encomenda.</p>
+                <label>Data <input type="date" data-agenda-data></label>
+                <label>Horário <input type="time" data-agenda-hora></label>
+                <p class="cd-erro" data-agenda-erro role="alert" hidden></p>
+            </fieldset>
             <label class="cd-obs">
                 <span><?= Icon::svg('pencil', 'icon-sm') ?>Alguma observação? <small>(opcional)</small></span>
                 <textarea name="obs" rows="2" maxlength="140" placeholder="Ex.: sem cebola, ponto da carne, pouco gelo" data-produto-obs></textarea>
