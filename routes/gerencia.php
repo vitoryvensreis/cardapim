@@ -37,6 +37,7 @@ return static function (Router $router): void {
     $router->post($g . '/avisos/{id}/clique', [AvisoLojaController::class, 'clique']);
 
     // Cozinha: apenas leitura, em layout de tela cheia.
+    $router->get($g . '/agendamentos', [\Cardapim\Controllers\Gerencia\AgendamentosController::class, 'mostrar']);
     $router->get($g . '/cozinha', [CozinhaController::class, 'mostrar']);
     $router->get($g . '/cozinha/conteudo', [CozinhaController::class, 'conteudo']);
 
