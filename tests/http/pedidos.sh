@@ -345,6 +345,38 @@ enviar "$gj" "$cx/delivery/$agp/cancelar" "motivo=Teste encomenda cancelada" >/d
 esperar "cancelamento devolve o saldo" "$(banco 'SELECT estoque_atual FROM insumos WHERE id = ?' "$agendaInsumo")" "5.000"
 banco 'UPDATE produtos SET disponivel=0 WHERE id = ?' "$agendaProduto" >/dev/null
 
+echo "Encomenda Pix pela chave: QR somente após aceite e acompanhamento após confirmação"
+read -r pixAgendaProduto pixAgendaInsumo < <(php tests/http/agendamento-ci.php "$slug" pix-chave)
+esperar "solicitação de encomenda com Pix" "$(post "$cj3" "$csrf3" "/api/v1/restaurantes/$slug/pedidos" "{\"chave\":\"$(chave)\",\"tipo\":\"retirada\",\"forma_pagamento\":\"pix_comprovante\",\"taxa_pagamento_centavos\":100,\"itens\":[{\"id\":$pixAgendaProduto,\"quantidade\":1,\"agendamento\":\"$agendaQuando\"}]}")" "201"
+pixAgenda="$(json "$tmp/r.json" pedido.id)"
+get "$cj3" "/api/v1/pedidos/$pixAgenda" >/dev/null
+esperar "antes do aceite sem Pix ou comprovante" "$(json "$tmp/r.json" status)|$(json "$tmp/r.json" pix)|$(json "$tmp/r.json" comprovante)" "recebido|null|null"
+esperar "antes do aceite não gera QR" "$(banco 'SELECT pix_copia_cola IS NULL FROM pedidos WHERE id = ?' "$pixAgenda")" "1"
+esperar "antes do aceite não envia comprovante" "$(post "$cj3" "$csrf3" "/api/v1/pedidos/$pixAgenda/comprovante" '{}')" "409"
+enviar "$gj" "$cx/delivery/$pixAgenda/aceitar" >/dev/null
+get "$cj3" "/api/v1/pedidos/$pixAgenda" >/dev/null
+esperar "aceite disponibiliza o Pix pela chave" "$(json "$tmp/r.json" status)|$(json "$tmp/r.json" pagamento_status)|$(json "$tmp/r.json" pix.modo)" "agendado|pendente|chave"
+contem "QR usa a chave do restaurante" "$tmp/r.json" '0014br.gov.bcb.pix0120pix@restaurante.test'
+contem "link de envio de comprovante disponível" "$tmp/r.json" 'wa.me'
+codigoAgenda="$(json "$tmp/r.json" pix.copia_cola)"
+# Simula uma encomenda aceita com o codigo ausente (fixture isolada do CI).
+banco 'UPDATE pedidos SET pix_copia_cola = NULL WHERE id = ?' "$pixAgenda" >/dev/null
+get "$cj2" "/api/v1/pedidos/$pixAgenda" >/dev/null
+esperar "outro cliente não gera QR da encomenda" "$(banco 'SELECT pix_copia_cola IS NULL FROM pedidos WHERE id = ?' "$pixAgenda")" "1"
+get "$cj3" "/api/v1/pedidos/$pixAgenda" >/dev/null
+esperar "acompanhamento recupera o QR ausente" "$(json "$tmp/r.json" pix.copia_cola)" "$codigoAgenda"
+get "$cj3" "/api/v1/pedidos/$pixAgenda" >/dev/null
+esperar "consultas repetidas preservam QR" "$(json "$tmp/r.json" pix.copia_cola)" "$codigoAgenda"
+esperar "enviar comprovante da encomenda" "$(post "$cj3" "$csrf3" "/api/v1/pedidos/$pixAgenda/comprovante" '{}')" "200"
+get "$cj3" "/api/v1/pedidos/$pixAgenda" >/dev/null
+esperar "comprovante enviado mantém QR até conferência" "$(json "$tmp/r.json" comprovante.enviado)|$(json "$tmp/r.json" pix.modo)" "true|chave"
+enviar "$gj" "$cx/delivery/$pixAgenda/confirmar-pix" >/dev/null
+get "$cj3" "/api/v1/pedidos/$pixAgenda" >/dev/null
+esperar "Pix confirmado volta à agenda sem QR" "$(json "$tmp/r.json" status)|$(json "$tmp/r.json" pagamento_status)|$(json "$tmp/r.json" pix)" "agendado|pago|null"
+esperar "pagamento não inicia preparo ou baixa estoque" "$(banco 'SELECT status, consumo_estoque IS NULL FROM pedidos WHERE id = ?' "$pixAgenda")" "agendado|1"
+esperar "estoque permanece zerado" "$(banco 'SELECT estoque_atual FROM insumos WHERE id = ?' "$pixAgendaInsumo")" "0.000"
+banco 'UPDATE produtos SET disponivel=0 WHERE id = ?' "$pixAgendaProduto" >/dev/null
+
 echo "Limpeza"
 enviar "$gj" "$g/integracoes/asaas/desconectar" >/dev/null
 enviar "$gj" "$g/entrega-pagamento" aceita_entrega=1 aceita_retirada=1 pag_dinheiro=1 pag_debito=1 pag_credito=1 pag_pix_entrega=1 taxas_enviado=1 >/dev/null

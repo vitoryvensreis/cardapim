@@ -124,9 +124,13 @@
     $("[data-ap-texto]").textContent = t;
     document.title = `Pedido #${p.numero} · ${p.status_rotulo}`;
 
-    desenharPix(p.pix, p);
+    // Uma encomenda só mostra o Pix pela chave depois do aceite; o pedido normal não muda.
+    const agendaChave = Boolean(p.agendado_para && p.forma === "pix_comprovante");
+    const agendaPixPendente = agendaChave && p.status === "agendado" && p.pagamento_status === "pendente";
+    const pix = agendaChave && (p.status === "recebido" || p.pagamento_status === "pago" || p.final) ? null : p.pix;
+    desenharPix(pix, p);
     // Pix pela chave: o cliente fica na tela do QR ate o restaurante confirmar o Pix.
-    const pixChavePendente = !!(p.pix && p.pix.modo === "chave" && p.status !== "aguardando_pagamento");
+    const pixChavePendente = !!(pix && pix.modo === "chave" && p.status !== "aguardando_pagamento");
     const comp = p.comprovante;
     const esperandoConferir = !!(comp && comp.enviado && !comp.conferido && !p.final);
     $("[data-ap-comprovante-bloco]").hidden = !esperandoConferir;
@@ -140,6 +144,15 @@
       $("[data-ap-texto]").textContent = esperandoConferir
         ? "Aguardando o restaurante confirmar o Pix. Esta tela atualiza sozinha."
         : "Seu pedido já chegou ao restaurante. Assim que ele confirmar o Pix, você acompanha o preparo aqui.";
+      if (agendaPixPendente) {
+        $("[data-ap-titulo]").textContent = esperandoConferir ? "Comprovante enviado" : "Agendamento aceito! Pague o Pix";
+        const data = p.agendado_para.slice(0, 10).split("-").reverse().join("/");
+        $("[data-ap-texto]").textContent = (esperandoConferir
+          ? "Aguardando a conferência do Pix pelo restaurante."
+          : "O restaurante aceitou sua encomenda. Pague o Pix e envie o comprovante.") + ` Data agendada: ${data} às ${p.agendado_para.slice(11, 16)}.`;
+      }
+    } else if (agendaPixPendente) {
+      $("[data-ap-texto]").textContent = t + " O código Pix ainda não está disponível. Esta tela atualiza sozinha. Se necessário, fale com o restaurante.";
     } else if (esperandoConferir && p.status === "recebido") {
       $("[data-ap-titulo]").textContent = "Comprovante enviado";
       $("[data-ap-texto]").textContent = "O restaurante vai conferir o Pix e começar a preparar.";
@@ -220,7 +233,10 @@
     $("[data-ap-linha-obs]").hidden = !p.observacao;
     $("[data-ap-obs]").textContent = p.observacao;
 
-    if (esperavaPix && !pixChavePendente && p.status !== "cancelado") {
+    if (agendaPixPendente && pixChavePendente && ultimoStatus === "recebido") {
+      avisar("Agendamento aceito! Pague o Pix.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (esperavaPix && !pixChavePendente && p.status !== "cancelado" && (!agendaChave || p.pagamento_status === "pago")) {
       // O restaurante confirmou o Pix: a tela vira o acompanhamento do pedido.
       avisar("Pix confirmado pelo restaurante!");
       if (navigator.vibrate) navigator.vibrate(120);
@@ -236,7 +252,7 @@
     esperavaPix = pixChavePendente;
     controlarRastreio(p);
     window.clearTimeout(proxima);
-    if (!p.final) proxima = window.setTimeout(carregar, p.status === "aguardando_pagamento" || pixChavePendente ? 5000 : 15000);
+    if (!p.final) proxima = window.setTimeout(carregar, p.status === "aguardando_pagamento" || pixChavePendente || (agendaChave && p.status === "recebido") || agendaPixPendente ? 5000 : 15000);
   };
 
   const carregar = async () => {

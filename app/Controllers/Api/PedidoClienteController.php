@@ -227,6 +227,7 @@ final class PedidoClienteController
                 return Response::json(['erro' => 'Pedido não encontrado.'], 404);
             }
             $pedido = (new PixPedido($db))->acompanhar($pedido);
+            $pedido = PixChavePedido::acompanharAgendamento($db, $pedido);
             $idRest = (int) $pedido['id_restaurante'];
             if ($pedido['forma_pagamento'] === 'pix_comprovante' && $pedido['status'] === 'aguardando_pagamento'
                 && !empty($pedido['pix_expira_em']) && strtotime((string) $pedido['pix_expira_em']) <= time()) {
