@@ -42,7 +42,7 @@ final class Combo
      * @return array<int, array{maximo:?int, fixos:list<array{id_produto:int,nome:string,centavos:int,quantidade:int,disponivel:bool}>,
      *         grupos:list<array<string,mixed>>, disponivel:bool, faltando:list<string>}>
      */
-    public static function carregar(PDO $db, int $idRestaurante, array $idsProdutos): array
+    public static function carregar(PDO $db, int $idRestaurante, array $idsProdutos, bool $futuro = false): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $idsProdutos), static fn (int $i): bool => $i > 0)));
         if ($ids === [] || self::$carregando || !self::ativo($db)) {
@@ -64,7 +64,7 @@ final class Combo
                 . self::marcas($idsCombos) . ') ORDER BY id_combo, ordem, id_produto');
             $q->execute([$idRestaurante, ...$idsCombos]);
             $fixosRaw = $q->fetchAll(PDO::FETCH_ASSOC);
-            $grupos = Complementos::carregar($db, $idRestaurante, $idsCombos);
+            $grupos = Complementos::carregar($db, $idRestaurante, $idsCombos, $futuro);
             // Dentro do combo vale o limite do combo (sem configuracao: opcional, ate o maximo do grupo).
             $limites = [];
             if (Esquema::tem($db, 'combo_grupos')) {
@@ -117,7 +117,7 @@ final class Combo
                 foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $p) {
                     $info[(int) $p['id']] = ['nome' => (string) $p['nome'], 'centavos' => Numero::centavos((string) $p['preco'])];
                 }
-                $disp = (new DisponibilidadeProdutos($db))->verificar($idRestaurante, $componentes);
+                $disp = (new DisponibilidadeProdutos($db))->verificar($idRestaurante, $componentes, $futuro);
             }
             $saida = [];
             foreach ($combos as $id => $maximo) {

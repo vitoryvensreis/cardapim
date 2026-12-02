@@ -32,9 +32,9 @@ final class DisponibilidadeProdutos
      *         restante = quanto ainda pode ser vendido em milesimos (0,846 kg = 846); null = sem controle de estoque.
      *         Produto por peso fica indisponivel quando o que resta e menor que a venda minima (ou 1 g/1 ml).
      */
-    public function verificar(int $idRestaurante, array $idsProdutos = []): array
+    public function verificar(int $idRestaurante, array $idsProdutos = [], bool $futuro = false): array
     {
-        $sql = 'SELECT id, ativo, disponivel, controla_estoque, unidade_venda, venda_minima FROM produtos WHERE id_restaurante = ?';
+        $sql = 'SELECT id, ativo, disponivel, controla_estoque, unidade_venda, venda_minima' . (Esquema::tem($this->db, 'agendamentos') ? ', permite_agendamento, agendamento_antecedencia_minutos, agendamento_prazo_maximo_minutos' : '') . ' FROM produtos WHERE id_restaurante = ?';
         $params = [$idRestaurante];
         if ($idsProdutos !== []) {
             $ids = array_values(array_unique(array_map('intval', $idsProdutos)));
@@ -84,7 +84,7 @@ final class DisponibilidadeProdutos
                     if ($unidade === 'un') {
                         $cabe -= $cabe % 1000; // por unidade: so unidades inteiras
                     }
-                    if ($cabe < $minimo) {
+                    if (!$futuro && $cabe < $minimo) {
                         $motivo ??= self::MOTIVO_SEM_INSUMO;
                         $faltando[] = (string) $item['nome'];
                     }
@@ -109,10 +109,13 @@ final class DisponibilidadeProdutos
                 'unidade' => $unidade,
                 'faltando' => $faltando,
                 'pausa_insumo' => $pausaInsumo,
+                'permite_agendamento' => (int) ($p['permite_agendamento'] ?? 0) === 1,
+                'agendamento_antecedencia_minutos' => (int) ($p['agendamento_antecedencia_minutos'] ?? 1440),
+                'agendamento_prazo_maximo_minutos' => (int) ($p['agendamento_prazo_maximo_minutos'] ?? 43200),
             ];
         }
         $pausasFicha = array_map(static fn (array $d): bool => $d['pausa_insumo'], $resultado);
-        foreach (\Cardapim\Modules\Catalog\Complementos::carregar($this->db, $idRestaurante, array_keys($resultado)) as $idProduto => $grupos) {
+        foreach (\Cardapim\Modules\Catalog\Complementos::carregar($this->db, $idRestaurante, array_keys($resultado), $futuro) as $idProduto => $grupos) {
             $resultado[$idProduto]['pausa_insumo'] = $resultado[$idProduto]['pausa_insumo'] || \Cardapim\Modules\Catalog\Complementos::bloqueioPorPausa($grupos);
             if (($resultado[$idProduto]['disponivel'] ?? false) && \Cardapim\Modules\Catalog\Complementos::bloqueia($grupos)) {
                 $resultado[$idProduto]['disponivel'] = false;
@@ -122,7 +125,7 @@ final class DisponibilidadeProdutos
             }
         }
         // Combo: indisponivel se faltar item obrigatorio ou opcoes suficientes num grupo obrigatorio.
-        foreach (\Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, array_keys($resultado)) as $idProduto => $combo) {
+        foreach (\Cardapim\Modules\Catalog\Combo::carregar($this->db, $idRestaurante, array_keys($resultado), $futuro) as $idProduto => $combo) {
             // Para combos, vale o limite de escolhas do combo, nao o grupo original.
             $resultado[$idProduto]['pausa_insumo'] = !empty($pausasFicha[$idProduto]) || !empty($combo['pausa_insumo']);
             if (($resultado[$idProduto]['motivo'] ?? null) === self::MOTIVO_SEM_COMPLEMENTO && $combo['disponivel']) {

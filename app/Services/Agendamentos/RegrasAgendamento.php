@@ -79,6 +79,22 @@ final class RegrasAgendamento
         return $quando;
     }
 
+    /** Valida uma solicitação contra o cadastro e a disponibilidade futura, sem ignorar pausas. */
+    public static function validarProduto(\PDO $db, int $restaurante, int $produto, string $texto, ?DateTimeImmutable $agora = null): DateTimeImmutable
+    {
+        if (!\Cardapim\Shared\Esquema::tem($db, 'agendamentos')) {
+            throw new InvalidArgumentException('Agendamentos ainda não estão disponíveis.');
+        }
+        $d = (new \Cardapim\Modules\Inventory\DisponibilidadeProdutos($db))->verificar($restaurante, [$produto], true)[$produto] ?? [];
+        if (empty($d['permite_agendamento']) || empty($d['disponivel'])) {
+            throw new InvalidArgumentException('Este produto não está disponível para agendamento.');
+        }
+        if (preg_match('/\A(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})\z/', $texto, $m) !== 1) {
+            throw new InvalidArgumentException('Escolha uma data e horário válidos.');
+        }
+        return self::validarData($m[1], $m[2], $d['agendamento_antecedencia_minutos'], $d['agendamento_prazo_maximo_minutos'], $agora ?? new DateTimeImmutable('now'));
+    }
+
     /** Um item principal; complementos e quantidades pertencem ao mesmo item. */
     public static function validarExclusividade(int $linhas, bool $agendado): void
     {

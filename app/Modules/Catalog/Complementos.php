@@ -27,13 +27,13 @@ final class Complementos
      * @param list<int> $idsProdutos
      * @return array<int, list<array{id:int, nome:string, minimo:int, maximo:int, opcoes:list<array<string,mixed>>}>>
      */
-    public static function carregar(PDO $db, int $idRestaurante, array $idsProdutos): array
+    public static function carregar(PDO $db, int $idRestaurante, array $idsProdutos, bool $futuro = false): array
     {
         if ($idsProdutos === []) {
             return [];
         }
         // Meio a Meio: o grupo "Sabores" entra primeiro (MeioAMeio monta com a disponibilidade de cada sabor).
-        $meio = MeioAMeio::carregar($db, $idRestaurante, $idsProdutos);
+        $meio = MeioAMeio::carregar($db, $idRestaurante, $idsProdutos, $futuro);
         if (!Esquema::tem($db, 'complementos')) {
             return array_map(static fn (array $g): array => [$g], $meio);
         }
@@ -71,7 +71,7 @@ final class Complementos
                         $i = $estoque[$f['id_insumo']] ?? null;
                         $pausaInsumo = $pausaInsumo || ($i !== null && $i['excluido_em'] === null && (int) $i['ativo'] !== 1);
                         $ok = $ok && $i !== null && (int) $i['ativo'] === 1;
-                        if ($i !== null && (int) $i['controla_estoque'] === 1) {
+                        if (!$futuro && $i !== null && (int) $i['controla_estoque'] === 1) {
                             $ok = $ok && max(0, Quantidade::paraMilesimos((string) $i['estoque_atual'])) >= ControleInsumo::consumoPotencial($f);
                         }
                     }
