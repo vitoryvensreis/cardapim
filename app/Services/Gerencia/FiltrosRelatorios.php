@@ -11,6 +11,7 @@ final class FiltrosRelatorios
     public const VISOES = ['produto'=>'Por produto','hora'=>'Por horário','dia'=>'Por dia','pedido'=>'Pedidos e comandas'];
     public const SITUACOES = ['todos'=>'Todas','vendido'=>'Finalizados','aberto'=>'Em andamento','cancelado'=>'Cancelados'];
     public const DATAS = ['lancamento'=>'Lançamento do item','fechamento'=>'Fechamento do pedido'];
+    public const FORMAS_PEDIDO = [''=>'Todas','pix_online'=>'Pix online','pix_comprovante'=>'Pix pela chave','pix_entrega'=>'Pix na entrega/retirada','pix'=>'Pix no caixa','debito'=>'Cartão de débito','credito'=>'Cartão de crédito','dinheiro'=>'Dinheiro','misto'=>'Pagamento misto','ifood'=>'iFood'];
     public const POR_PAGINA = 50;
     public const MAX_EXPORTAR = 10000;
 
@@ -52,6 +53,8 @@ final class FiltrosRelatorios
             'hora_de'=>$hora($texto('hora_de',5)),
             'hora_ate'=>$hora($texto('hora_ate',5)),
         ];
+        $f['cliente']=$f['visao']==='pedido'?$texto('cliente',120):'';
+        $f['forma']=$f['visao']==='pedido'?$opcao($texto('forma',30),self::FORMAS_PEDIDO,''):'';
         if ($f['data_por']==='fechamento' && $f['situacao']!=='vendido') {
             $f['situacao']='vendido';
             $aviso=trim(($aviso ?? '') . ' Por fechamento, são exibidos somente itens vendidos em pedidos finalizados.');

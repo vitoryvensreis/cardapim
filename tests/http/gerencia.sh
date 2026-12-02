@@ -73,6 +73,14 @@ contem "relatorio de vendas" "$tmp/pagina.html" "Relatório de vendas"
 contem "campo de sugestoes" "$tmp/pagina.html" 'data-produtos-url='
 esperar "gerente consulta sugestoes" "$(pagina "$gj" "$g/financeiro/relatorios/produtos?q=cerveja")" "200"
 contem "resposta JSON sugestoes" "$tmp/pagina.html" '"produtos":'
+esperar "gerente abre visão por pedidos" "$(pagina "$gj" "$g/financeiro/relatorios?visao=pedido")" "200"
+contem "visão por pedidos tem pesquisa por cliente" "$tmp/pagina.html" 'name="cliente"'
+contem "visão por pedidos tem filtro de pagamento" "$tmp/pagina.html" 'name="forma"'
+esperar "caixa não consulta detalhe gerencial" "$(pagina "$cj" "$g/financeiro/relatorios/pedidos/1")" "403"
+esperar "outro gerente não consulta detalhe gerencial" "$(pagina "$oj" "$g/financeiro/relatorios/pedidos/1")" "403"
+esperar "pedido inexistente retorna 404" "$(pagina "$gj" "$g/financeiro/relatorios/pedidos/999999999999999999")" "404"
+esperar "gerente exporta visão por pedidos" "$(pagina "$gj" "$g/financeiro/relatorios?visao=pedido&exportar=1")" "200"
+contem "CSV possui os dois números" "$tmp/pagina.html" 'Número único'
 esperar "gerente exporta relatorios" "$(pagina "$gj" "$g/financeiro/relatorios?exportar=1")" "200"
 contem "cabecalho CSV" "$tmp/pagina.html" "Quantidade"
 esperar "POST sem CSRF volta com erro" "$(curl -s -o /dev/null -b "$gj" -w '%{http_code}' --data 'nome=Hack&unidade=un' "$g/estoque/insumos")" "303"

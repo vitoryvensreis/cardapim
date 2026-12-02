@@ -567,6 +567,16 @@ enviar "$cx" "$c/comandas/$agp/pagamentos" forma=debito valor= taxa_vista=0 >/de
 esperar "pagamento não conclui entrega futura" "$(banco 'SELECT status, tipo, pagamento_status FROM pedidos WHERE id = ?' "$agp")" "agendado|retirada|pago"
 esperar "agenda do caixa abre" "$(pagina "$cx" "$c/agendamentos?data=$agendaData")" "200"
 contem "encomenda na agenda do caixa" "$tmp/pagina.html" "Cliente Encomenda CI"
+esperar "relatório gerencial agrupa encomendas" "$(pagina "$gj" "$g/financeiro/relatorios?visao=pedido&cliente=Cliente%20Encomenda%20CI")" "200"
+contem "nome do cliente no relatório" "$tmp/pagina.html" 'Cliente Encomenda CI'
+contem "link de detalhes do pedido" "$tmp/pagina.html" "/financeiro/relatorios/pedidos/$agp"
+contem "número único na tabela" "$tmp/pagina.html" 'Número único'
+esperar "detalhe gerencial da encomenda" "$(pagina "$gj" "$g/financeiro/relatorios/pedidos/$agp?visao=pedido&cliente=Cliente%20Encomenda%20CI")" "200"
+contem "detalhe mostra itens" "$tmp/pagina.html" 'Itens do pedido'
+contem "detalhe mostra cliente" "$tmp/pagina.html" 'Cliente Encomenda CI'
+contem "detalhe mostra pagamento" "$tmp/pagina.html" 'Cartão de débito'
+contem "detalhe preserva filtro de retorno" "$tmp/pagina.html" 'cliente=Cliente'
+pagina "$cx" "$c/agendamentos?data=$agendaData" >/dev/null
 contem "seta anterior da agenda usa ícone existente" "$tmp/pagina.html" 'aria-label="Período anterior".*#arrow-left'
 contem "seta seguinte da agenda usa ícone existente" "$tmp/pagina.html" 'aria-label="Próximo período".*#arrow-right'
 esperar "agenda diária abre" "$(pagina "$cx" "$c/agendamentos?vista=dia&data=$agendaData")" "200"

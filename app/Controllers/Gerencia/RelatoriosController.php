@@ -19,6 +19,23 @@ final class RelatoriosController extends BaseGerencia
         return Guard::semCache(Response::json(['produtos'=>$s->sugestoes($busca)]));
     }
 
+    public function pedido(string $slug,string $id): Response
+    {
+        if ($r=$this->entrar($slug)) { return $r; }
+        $f=FiltrosRelatorios::daRequisicao(['visao'=>'pedido']+$_GET);
+        $voltar=$this->url('financeiro/relatorios').'?'.$f->query();
+        $d=ctype_digit($id)&&strlen($id)<=18
+            ? (new RelatoriosService($this->db,$this->restaurante['id']))->detalhePedido((int)$id) : null;
+        if ($d===null) {
+            return $this->tela('gerencia/financeiro/relatorio-pedido','financeiro','Pedido não encontrado',[
+                'd'=>null,'voltar'=>$voltar,'abaFinanceiro'=>'relatorios','pageStyles'=>['css/financeiro.css','css/relatorios.css'],
+            ],404);
+        }
+        return $this->tela('gerencia/financeiro/relatorio-pedido','financeiro','Detalhes do pedido',[
+            'd'=>$d,'voltar'=>$voltar,'abaFinanceiro'=>'relatorios','pageStyles'=>['css/financeiro.css','css/relatorios.css'],
+        ]);
+    }
+
     public function index(string $slug): Response
     {
         if ($r=$this->entrar($slug)) { return $r; }

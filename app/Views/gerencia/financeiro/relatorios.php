@@ -62,6 +62,12 @@ if ($v['produto']!=='') {
                 <label>Data final <input type="date" name="ate" value="<?= $e($periodo->ate) ?>"></label>
                 <small>Escolha Personalizado para usar as datas.</small>
             </div>
+            <?php if($detalhe): ?>
+                <div class="rel-grade">
+                    <label>Cliente ou número do pedido <input type="search" name="cliente" value="<?= $e($v['cliente']) ?>" maxlength="120" placeholder="Nome, número diário ou único"></label>
+                    <label>Forma de pagamento <?php $select('forma',F::FORMAS_PEDIDO,$v['forma']); ?></label>
+                </div>
+            <?php endif; ?>
             <details<?= $avancados?' open':'' ?>>
                 <summary>Mais filtros</summary>
                 <div class="rel-grade">
@@ -70,7 +76,7 @@ if ($v['produto']!=='') {
                     <label>Hora final <input type="time" name="hora_ate" value="<?= $e($v['hora_ate']) ?>"></label>
                     <label class="rel-produto-alternativo">Produto específico <?php $select('produto',$op('produto'),$v['produto']); ?></label>
                     <label>Categoria atual <?php $select('categoria',$op('categoria'),$v['categoria']); ?></label>
-                    <label>Número do pedido <input name="pedido" inputmode="numeric" maxlength="18" value="<?= $e($v['pedido']) ?>"></label>
+                    <label>Número do pedido (diário ou único) <input name="pedido" inputmode="numeric" maxlength="18" value="<?= $e($v['pedido']) ?>"></label>
                     <label>Nome ou número da comanda <input name="comanda" maxlength="60" value="<?= $e($v['comanda']) ?>"></label>
                     <label>Mesa <?php $select('mesa',$op('mesa'),$v['mesa']); ?></label>
                     <label>Origem <?php $select('origem',$op('origem'),$v['origem']); ?></label>
@@ -85,34 +91,39 @@ if ($v['produto']!=='') {
         </form>
     </section>
     <div class="rel-indicadores">
-        <?php foreach (['vendido'=>'Vendidos','aberto'=>'Em andamento','cancelado'=>'Cancelados'] as $status=>$rotulo):
+        <?php foreach (['vendido'=>$detalhe?'Finalizados':'Vendidos','aberto'=>'Em andamento','cancelado'=>'Cancelados'] as $status=>$rotulo):
             $grupos=array_values(array_filter($resumos,static fn($r)=>$r['situacao']===$status));
             $centavos=array_sum(array_map(static fn($r)=>Numero::centavos((string)$r['total']),$grupos));
+            $qtdPedidos=$detalhe?array_sum(array_column($grupos,'pedidos')):0;
             $total=intdiv(abs($centavos),100).'.'.sprintf('%02d',abs($centavos)%100);
             if($centavos<0){$total='-'.$total;}
         ?>
         <section class="indicador">
             <span class="indicador-topo"><?= $e($rotulo) ?></span>
             <strong><?= $e(Numero::reais($total)) ?></strong>
-            <small><?= $grupos===[]?'Nenhum item':$e(implode(' · ',array_map(static fn($r)=>S::quantidade((string)$r['quantidade'],(string)$r['unidade']),$grupos))) ?></small>
+            <small><?= $detalhe?$e($qtdPedidos.' '.($qtdPedidos===1?'pedido':'pedidos')):($grupos===[]?'Nenhum item':$e(implode(' · ',array_map(static fn($r)=>S::quantidade((string)$r['quantidade'],(string)$r['unidade']),$grupos)))) ?></small>
         </section>
         <?php endforeach; ?>
     </div>
-    <p class="rel-nota">Valores históricos dos itens, incluindo adicionais já incorporados e componentes de combos rateados. Não representam recebimentos líquidos: descontos gerais, taxas, troco e pagamentos são tratados no Financeiro.</p>
+    <?php if($detalhe): ?>
+    <p class="rel-nota">Totais dos pedidos encontrados, incluindo taxas e descontos registrados. Não representam recebimentos líquidos. A pesquisa por produto localiza o pedido inteiro; seu valor filtrado aparece separadamente.</p>
+    <?php else: ?><p class="rel-nota">Valores históricos dos itens, incluindo adicionais já incorporados e componentes de combos rateados. Não representam recebimentos líquidos: descontos gerais, taxas, troco e pagamentos são tratados no Financeiro.</p><?php endif; ?>
     <section class="bloco">
         <nav class="painel-abas rel-visoes" aria-label="Agrupar relatório">
             <?php foreach(F::VISOES as $k=>$label): ?>
-            <a href="<?= $e($link(['visao'=>$k,'pagina'=>1])) ?>"<?= $k===$v['visao']?' aria-current="page"':'' ?>><?= $e($label) ?></a>
+            <a href="<?= $e($link(['visao'=>$k,'pagina'=>1]+($k!=='pedido'?['cliente'=>'','forma'=>'']:[]))) ?>"<?= $k===$v['visao']?' aria-current="page"':'' ?>><?= $e($label) ?></a>
             <?php endforeach; ?>
         </nav>
         <?php if($linhas===[]): ?>
-            <div class="lista-vazia"><?= Icon::svg('search') ?><strong>Nenhum item encontrado</strong><p>Experimente outro período, produto ou situação.</p></div>
+            <div class="lista-vazia"><?= Icon::svg('search') ?><strong><?= $detalhe?'Nenhum pedido encontrado':'Nenhum item encontrado' ?></strong><p>Experimente outro período, produto ou situação.</p></div>
+        <?php elseif($detalhe): ?>
+            <?php require __DIR__.'/_relatorio-pedidos.php'; ?>
         <?php else: ?>
         <div class="rel-tabela" tabindex="0" role="region" aria-label="Resultados de vendas">
         <table>
             <thead><tr><th scope="col"><?= $e(match($v['visao']){'hora'=>'Hora','dia'=>'Data',default=>'Produto'}) ?></th>
-            <?php if($detalhe): ?><th scope="col">Pedido / comanda</th><th scope="col">Horário</th><th scope="col">Funcionário</th><?php endif; ?>
-            <th scope="col">Situação</th><th scope="col">Quantidade</th><?php if(!$detalhe): ?><th scope="col">Pedidos</th><?php endif; ?><th scope="col">Valor dos itens</th></tr></thead>
+            
+            <th scope="col">Situação</th><th scope="col">Quantidade</th><th scope="col">Pedidos</th><th scope="col">Valor dos itens</th></tr></thead>
             <tbody>
                 <?php foreach($linhas as $l): ?>
                 <tr>
@@ -120,16 +131,10 @@ if ($v['produto']!=='') {
                         <?php if($v['visao']==='produto'): ?>
                         <a href="<?= $e($link(['visao'=>'pedido','pagina'=>1,'produto'=>$l['produto_id']??'','busca'=>'','nome_historico'=>$l['rotulo'],'unidade'=>$l['unidade'],'situacao'=>$l['situacao']])) ?>"><?= $e($l['rotulo']) ?></a>
                         <?php else: ?><?= $e($v['visao']==='dia'?date('d/m/Y',strtotime($l['rotulo'])):$l['rotulo']) ?><?php endif; ?>
-                        <?php if($detalhe&&!empty($l['combo_nome'])): ?><small>Combo: <?= $e($l['combo_nome']) ?></small><?php endif; ?>
                     </td>
-                    <?php if($detalhe): ?>
-                    <td data-label="Pedido / comanda">#<?= $e((string) \Cardapim\Services\Pedidos\NumeroDoDia::de($l)) ?><small><?= $e(S::comanda($l)) ?> · <?= $e($l['origem']) ?></small></td>
-                    <td data-label="Horário"><?= $e(date('d/m/Y H:i',strtotime($l['momento']))) ?></td>
-                    <td data-label="Funcionário"><?= $e($l['funcionario']??'—') ?></td>
-                    <?php endif; ?>
                     <td data-label="Situação"><span class="rel-status rel-status-<?= $e($l['situacao']) ?>"><?= $e(S::situacao($l['situacao'])) ?></span></td>
                     <td data-label="Quantidade"><strong><?= $e(S::quantidade((string)$l['quantidade'],(string)$l['unidade'])) ?></strong></td>
-                    <?php if(!$detalhe): ?><td data-label="Pedidos"><?= $e($l['pedidos']) ?></td><?php endif; ?>
+                    <td data-label="Pedidos"><?= $e($l['pedidos']) ?></td>
                     <td data-label="Valor dos itens"><?= $e(Numero::reais($l['total'])) ?></td>
                 </tr>
                 <?php endforeach; ?>

@@ -228,3 +228,7 @@ Nas listas e no resumo do estoque, os formulários marcados com `data-estoque-ac
 ### Agendamentos de produtos
 
 O cadastro de produtos permite habilitar encomendas, com antecedência e prazo máximo por produto. No cardápio, itens sem saldo podem ser agendados separadamente; o caixa pode criar encomendas no balcão. Pedidos confirmados ficam na agenda (Caixa e Gerência, dia/semana/mês/ano), sem baixa nem envio à produção até a ação de liberar preparo. Pix online é cobrado depois do aceite. A atualização de banco usa o marcador de deploy `[cardapim-agendamentos]` e faz backup antes de aplicar as duas migrations de agendamento.
+
+### Relatórios: pedidos e comandas
+
+A visão **Pedidos e comandas** agrupa por ID interno (uma linha por pedido), mostra número diário, número corrido por restaurante, cliente, situação operacional e pagamento. O detalhe gerencial é somente leitura e está em `/{slug}/gerencia/financeiro/relatorios/pedidos/{id}`. Os filtros por produto e período selecionam pedidos correspondentes; o total integral e o valor dos itens filtrados são distintos. As demais visões permanecem baseadas nos itens. O CSV acompanha a visão selecionada.

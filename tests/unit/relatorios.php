@@ -13,4 +13,10 @@ $f=F::daRequisicao(['data_por'=>'fechamento','situacao'=>'cancelado','busca'=>'C
 relOk($f->f['situacao']==='vendido'&&str_contains($f->query(['pagina'=>2]),'pagina=2'));
 relOk(F::csvSeguro('=1+1')==="'=1+1"&&F::csvSeguro('  @x')==="'  @x"&&F::csvSeguro('Cerveja')==='Cerveja');
 relOk(S::quantidade('0.846','kg')==='0,846 kg'&&S::quantidade('42.000','un')==='42 un');
+$f=F::daRequisicao(['visao'=>'pedido','cliente'=>'#7','forma'=>'debito'],$hoje);
+relOk($f->f['cliente']==='#7'&&$f->f['forma']==='debito');
+$f=F::daRequisicao(['visao'=>'produto','cliente'=>'#7','forma'=>'debito'],$hoje);
+relOk($f->f['cliente']===''&&$f->f['forma']==='');
+relOk(S::pagamentoPedido(['pagamento_status'=>'pago','valor_registrado'=>'0.00'])==='Pago');
+relOk(S::pagamentoPedido(['pagamento_status'=>'pendente','valor_registrado'=>'5.00'])==='Parcialmente pago');
 echo "Relatórios: filtros, limites, unidades e CSV conferidos.\n";
