@@ -18,6 +18,7 @@ use Cardapim\Services\Ifood\IfoodAcoes;
 use Cardapim\Services\Ifood\IfoodConta;
 use Cardapim\Services\Pedidos\AvisosWhatsApp;
 use Cardapim\Services\Pedidos\CancelarPedido;
+use Cardapim\Services\Pedidos\PixPedido;
 use Cardapim\Services\Pedidos\StatusPedido;
 use Cardapim\Shared\Esquema;
 use Cardapim\Shared\Numero;
@@ -50,6 +51,7 @@ final class DeliveryService
      */
     private const MARCA_PAGO_NA_CONCLUSAO = 'Pagamento registrado no caixa';
     private const MARCA_JA_NO_CAIXA = 'Pagamento já estava no caixa.';
+    private const MARCA_PAGO_ANTECIPADO = 'Pagamento antecipado já registrado no financeiro.';
 
     /** Status atual => etapa anterior ("Voltar etapa"). O concluido depende do tipo (etapaAnterior). */
     private const ANTERIOR = ['em_preparo' => 'recebido', 'pronto' => 'em_preparo', 'saiu_entrega' => 'pronto'];
@@ -258,7 +260,12 @@ final class DeliveryService
         $agora = date('Y-m-d H:i:s');
         $aceitar = $p['status'] === 'recebido' && empty($p['agendado_para']);
         try {
-            if ($aceitar) {
+            if (PixPedido::pixAntecipadoAgendado($p)) {
+                $resultado = PixPedido::confirmarRecebimentoAgendado($this->db, $this->idRestaurante, $id, 'pix_comprovante', $this->autor->id);
+                if ($resultado !== 'confirmado') {
+                    return Resultado::falha('Este pedido já mudou de situação. Confira na tela.');
+                }
+            } elseif ($aceitar) {
                 $this->mudar($p, ['recebido'], 'em_preparo', 'Pix conferido pelo restaurante. Pedido aceito. Em preparo.', ['pagamento_status' => 'pago', 'pago_em' => $agora]);
             } else {
                 // Mesma etapa: so o pagamento muda (o cliente nao recebe aviso de etapa no WhatsApp).
@@ -358,7 +365,11 @@ final class DeliveryService
         try {
             $u = $this->db->prepare("UPDATE pedidos SET status = 'concluido', pagamento_status = 'pago', pago_em = COALESCE(pago_em, ?), concluido_em = ?, id_caixa = ?, atualizado_em = ?
                 WHERE id = ? AND id_restaurante = ? AND status = ?");
-            $idCaixa = !empty($p['agendado_para']) && $jaPago && !empty($p['id_caixa']) ? (int) $p['id_caixa'] : ($caixa !== null ? (int) $caixa['id'] : null);
+            // Um Pix antecipado externo já registrado não passa pelo caixa da retirada.
+            $pixAntecipadoRegistrado = PixPedido::pixAntecipadoAgendado($p) && $jaPago
+                && ComandaService::totalPago($this->db, $this->idRestaurante, $id) > 0;
+            $idCaixa = $pixAntecipadoRegistrado ? $p['id_caixa']
+                : (!empty($p['agendado_para']) && $jaPago && !empty($p['id_caixa']) ? (int) $p['id_caixa'] : ($caixa !== null ? (int) $caixa['id'] : null));
             $u->execute([$agora, $agora, $idCaixa, $agora, $id, $this->idRestaurante, $p['status']]);
             if ($u->rowCount() !== 1) {
                 $this->db->rollBack();
@@ -382,7 +393,7 @@ final class DeliveryService
                 }
             }
             $texto = ($p['tipo'] === 'entrega' ? 'Pedido entregue.' : 'Pedido retirado pelo cliente.')
-                . ($registrou ? ' ' . self::MARCA_PAGO_NA_CONCLUSAO . ': ' . Numero::reais((string) $p['total']) . '.' : ($jaNoCaixa ? ' ' . self::MARCA_JA_NO_CAIXA : ''));
+                . ($registrou ? ' ' . self::MARCA_PAGO_NA_CONCLUSAO . ': ' . Numero::reais((string) $p['total']) . '.' : ($jaNoCaixa ? ' ' . ($pixAntecipadoRegistrado ? self::MARCA_PAGO_ANTECIPADO : self::MARCA_JA_NO_CAIXA) : ''));
             $this->pedidos->registrarEvento($this->idRestaurante, $id, 'concluido', $texto, $this->autor->id);
             AvisosWhatsApp::enfileirar($this->db, $this->idRestaurante, $id, 'concluido');
             TempoReal::registrar($this->db, $this->idRestaurante, 'pedidos', 'pedido.atualizado', ['id' => $id, 'numero' => \Cardapim\Services\Pedidos\NumeroDoDia::de($p), 'status' => 'concluido']);
@@ -418,6 +429,11 @@ final class DeliveryService
             : ($p['pagamento_status'] === 'pago' ? (ComandaService::totalPago($this->db, $this->idRestaurante, $id) > 0
                 ? ' Ele já estava pago no caixa: devolva o valor ao cliente e registre a saída em Entradas e saídas.'
                 : ' Ele já estava pago: devolva o valor ao cliente pelo Asaas.') : '');
+        if (PixPedido::pixAntecipadoAgendado($p) && $p['pagamento_status'] === 'pago') {
+            $aviso = $p['forma_pagamento'] === 'pix_online'
+                ? ' Ele já estava pago: devolva o valor ao cliente pelo Asaas.'
+                : ' Ele já estava pago: devolva o Pix pela conta bancária que recebeu o pagamento.';
+        }
         Auditoria::registrar($this->autor, 'Pedido cancelado', sprintf('Pedido #%d (%s). Motivo: %s. Estoque devolvido.%s', \Cardapim\Services\Pedidos\NumeroDoDia::de($p), Numero::reais((string) $p['total']), $motivo, $aviso));
         return Resultado::sucesso('Pedido #' . \Cardapim\Services\Pedidos\NumeroDoDia::de($p) . ' cancelado. O estoque foi devolvido.' . $aviso);
     }
@@ -522,7 +538,8 @@ final class DeliveryService
         // vale o horario (pagamento lancado no momento da conclusao ou depois).
         $q = $this->db->prepare("SELECT descricao FROM pedido_eventos WHERE id_pedido = ? AND id_restaurante = ? AND status = 'concluido' ORDER BY id DESC LIMIT 1");
         $q->execute([(int) $p['id'], $this->idRestaurante]);
-        if (str_contains((string) $q->fetchColumn(), self::MARCA_JA_NO_CAIXA)) {
+        $evento = (string) $q->fetchColumn();
+        if (str_contains($evento, self::MARCA_JA_NO_CAIXA) || str_contains($evento, self::MARCA_PAGO_ANTECIPADO)) {
             return [];
         }
         $q = $this->db->prepare('SELECT id, id_caixa, forma, valor FROM pedido_pagamentos WHERE id_pedido = ? AND id_restaurante = ? AND criado_em >= ?' . ($travar ? ' FOR UPDATE' : ''));

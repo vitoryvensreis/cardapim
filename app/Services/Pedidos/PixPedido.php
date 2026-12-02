@@ -11,6 +11,7 @@ use Cardapim\Realtime\TempoReal;
 use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Repositories\PedidoRepository;
 use Cardapim\Shared\Numero;
+use Cardapim\Shared\Esquema;
 use PDO;
 use Throwable;
 
@@ -99,6 +100,87 @@ final class PixPedido
         }
     }
 
+    /** Só o Pix antecipado do cardápio: não interfere em Pix de mesa, balcão ou entrega. */
+    public static function pixAntecipadoAgendado(array $p): bool
+    {
+        return !empty($p['agendado_para']) && ($p['origem'] ?? '') === 'cardapio'
+            && in_array($p['forma_pagamento'] ?? '', ['pix_online', 'pix_comprovante'], true);
+    }
+
+    /**
+     * Confirma o recebimento da encomenda e grava seu pagamento externo na mesma transação.
+     * id_caixa nulo: dinheiro recebido no banco, não em um caixa físico.
+     * A taxa já está no total do pedido: não recalcular nem somar novamente.
+     * O mesmo bloqueio serve para webhook, consulta e confirmação manual.
+     */
+    public static function confirmarRecebimentoAgendado(PDO $db, int $idRestaurante, int $idPedido, string $forma,
+        ?int $idUser = null, ?string $idCobranca = null, ?string $valor = null): string
+    {
+        $db->beginTransaction();
+        try {
+            $trava = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $q = $db->prepare('SELECT * FROM pedidos WHERE id = ? AND id_restaurante = ?' . $trava);
+            $q->execute([$idPedido, $idRestaurante]);
+            $p = $q->fetch(PDO::FETCH_ASSOC);
+            if ($p === false || !self::pixAntecipadoAgendado($p) || $p['forma_pagamento'] !== $forma
+                || ($forma === 'pix_online' && ($idCobranca === null || $p['pix_cobranca_id'] !== $idCobranca))) {
+                $db->rollBack();
+                return 'nao_encontrado';
+            }
+            $total = Numero::centavos((string) $p['total']);
+            if ($forma === 'pix_online' && ($valor === null || Numero::centavos($valor) !== $total)) {
+                $db->rollBack();
+                return 'valor_diferente';
+            }
+            if ($p['status'] !== 'agendado' || empty($p['agendamento_confirmado_em']) || $p['pagamento_status'] !== 'pendente') {
+                $db->rollBack();
+                return 'repetido';
+            }
+            if ($total <= 0) {
+                throw new \RuntimeException('Valor inválido para receber Pix antecipado.');
+            }
+            $agora = date('Y-m-d H:i:s');
+            $formaRegistro = $forma === 'pix_online' ? 'pix_online' : 'pix';
+            $q = $db->prepare('SELECT forma, valor FROM pedido_pagamentos WHERE id_pedido = ? AND id_restaurante = ?' . $trava);
+            $q->execute([$idPedido, $idRestaurante]);
+            $existentes = $q->fetchAll(PDO::FETCH_ASSOC);
+            if ($existentes !== []) {
+                // Não sobrescrever histórico nem transformar um pagamento parcial em quitação.
+                if (count($existentes) !== 1 || $existentes[0]['forma'] !== $formaRegistro
+                    || Numero::centavos((string) $existentes[0]['valor']) !== $total) {
+                    throw new \RuntimeException('Recebimento da encomenda precisa de conciliação.');
+                }
+            } else {
+                if (Esquema::tem($db, 'taxas_contas')) {
+                    $taxa = min(Numero::centavos((string) ($p['taxa_pagamento'] ?? '0')), max(0, $total - 1));
+                    $db->prepare('INSERT INTO pedido_pagamentos (id_pedido, id_restaurante, id_caixa, forma, valor, taxa, taxa_rotulo, troco, id_user, criado_em)
+                        VALUES (?, ?, NULL, ?, ?, ?, ?, 0, ?, ?)')
+                        ->execute([$idPedido, $idRestaurante, $formaRegistro, (string) $p['total'], \Cardapim\Services\Caixa\CaixaService::dec($taxa),
+                            $taxa > 0 ? ($p['taxa_pagamento_rotulo'] ?? null) : null, $idUser, $agora]);
+                } else {
+                    $db->prepare('INSERT INTO pedido_pagamentos (id_pedido, id_restaurante, id_caixa, forma, valor, troco, id_user, criado_em)
+                        VALUES (?, ?, NULL, ?, ?, 0, ?, ?)')
+                        ->execute([$idPedido, $idRestaurante, $formaRegistro, (string) $p['total'], $idUser, $agora]);
+                }
+            }
+            $u = $db->prepare("UPDATE pedidos SET pagamento_status = 'pago', pago_em = ?, atualizado_em = ?
+                WHERE id = ? AND id_restaurante = ? AND status = 'agendado' AND pagamento_status = 'pendente'");
+            $u->execute([$agora, $agora, $idPedido, $idRestaurante]);
+            if ($u->rowCount() !== 1) {
+                $db->rollBack();
+                return 'repetido';
+            }
+            (new PedidoRepository($db))->registrarEvento($idRestaurante, $idPedido, 'agendado',
+                $forma === 'pix_online' ? 'Pagamento Pix da encomenda confirmado.' : 'Pix conferido pelo restaurante. Pagamento confirmado.', $idUser);
+            TempoReal::registrar($db, $idRestaurante, 'pedidos', 'pedido.atualizado', ['id' => $idPedido, 'numero' => NumeroDoDia::de($p), 'status' => 'agendado']);
+            $db->commit();
+            return 'confirmado';
+        } catch (Throwable $erro) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $erro;
+        }
+    }
+
     /**
      * Pix pago: o pedido vai para a cozinha. Repetido (o Asaas avisa "pelo menos uma vez") nao faz nada.
      * @return string confirmado | repetido | valor_diferente | pago_apos_cancelar | nao_encontrado
@@ -124,6 +206,9 @@ final class PixPedido
                 return 'pago_apos_cancelar';
             }
             return 'repetido';
+        }
+        if (self::pixAntecipadoAgendado($pedido) && $pedido['forma_pagamento'] === 'pix_online') {
+            return self::confirmarRecebimentoAgendado($this->db, $idRestaurante, $idPedido, 'pix_online', null, $idCobranca, $valor);
         }
         $this->db->beginTransaction();
         try {

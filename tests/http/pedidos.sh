@@ -247,6 +247,39 @@ esperar "consulta ao Asaas confirma o Pix" "$(json "$tmp/r.json" status)" "receb
 echo "Pix pela chave do restaurante (um Pix por vez, comprovante pelo WhatsApp)"
 banco() { php -r 'require "bootstrap/app.php"; $d = \Cardapim\Core\Database::connect(); $q = $d->prepare($argv[1]); $q->execute(array_slice($argv, 2)); echo implode("|", (array) $q->fetch(PDO::FETCH_NUM));' "$@"; }
 cx="$base/$slug/caixa"
+# Encomenda Asaas: confirmação antecipada, sem caixa aberto obrigatório, taxa congelada e sem duplicidade.
+echo "Recebimento antecipado da encomenda Asaas"
+esperar "Pix normal mantém lançamento na conclusão" "$(banco 'SELECT COUNT(*) FROM pedido_pagamentos WHERE id_pedido = ?' "$pedido3")" "0"
+read -r asaasAgendaProduto asaasAgendaInsumo < <(php tests/http/agendamento-ci.php "$slug" pix-asaas)
+asaasAgendaData="$(php -r 'echo date("Y-m-d", strtotime("+2 days"));')"T12:00
+esperar "cria encomenda Asaas" "$(post "$cj" "$csrf" "/api/v1/restaurantes/$slug/pedidos" "{\"chave\":\"$(chave)\",\"tipo\":\"retirada\",\"forma_pagamento\":\"pix_online\",\"taxa_pagamento_centavos\":200,\"itens\":[{\"id\":$asaasAgendaProduto,\"quantidade\":1,\"agendamento\":\"$asaasAgendaData\"}]}")" "201"
+asaasAgenda="$(json "$tmp/r.json" pedido.id)"
+esperar "sem recebimento antes do aceite" "$(banco 'SELECT COUNT(*) FROM pedido_pagamentos WHERE id_pedido = ?' "$asaasAgenda")" "0"
+enviar "$gj" "$cx/delivery/$asaasAgenda/aceitar" >/dev/null
+cobrancaAgenda="$(banco 'SELECT pix_cobranca_id FROM pedidos WHERE id = ?' "$asaasAgenda")"
+[[ -n "$cobrancaAgenda" ]] && ok "cobrança da encomenda criada" || falha "cobrança da encomenda ausente"
+esperar "aceite não lança recebimento" "$(banco 'SELECT COUNT(*) FROM pedido_pagamentos WHERE id_pedido = ?' "$asaasAgenda")" "0"
+curl -s "$fake/_teste/asaas-pagar/$cobrancaAgenda" >/dev/null
+eventoAgenda="{\"id\":\"evt_ci_agenda_$asaasAgenda\",\"event\":\"PAYMENT_RECEIVED\",\"payment\":{\"id\":\"$cobrancaAgenda\",\"value\":12.00,\"externalReference\":\"pedido:$asaasAgenda\",\"billingType\":\"PIX\"}}"
+esperar "webhook confirma encomenda" "$(curl -s -o /dev/null -w '%{http_code}' -H "asaas-access-token: $tk" -H 'Content-Type: application/json' --data "$eventoAgenda" "$base$caminho_wh")" "200"
+esperar "webhook repetido aceito" "$(curl -s -o /dev/null -w '%{http_code}' -H "asaas-access-token: $tk" -H 'Content-Type: application/json' --data "$eventoAgenda" "$base$caminho_wh")" "200"
+esperar "recebimento Asaas antecipado com data, taxa e sem caixa" "$(banco 'SELECT p.status,p.pagamento_status,pg.forma,pg.valor,pg.taxa,pg.id_caixa IS NULL,pg.criado_em=p.pago_em,p.total,p.consumo_estoque IS NULL FROM pedidos p JOIN pedido_pagamentos pg ON pg.id_pedido=p.id AND pg.id_restaurante=p.id_restaurante WHERE p.id=?' "$asaasAgenda")" "agendado|pago|pix_online|12.00|2.00|1|1|12.00|1"
+esperar "Asaas idempotente" "$(banco 'SELECT COUNT(*) FROM pedido_pagamentos WHERE id_pedido = ?' "$asaasAgenda")" "1"
+esperar "estoque não muda ao receber Pix Asaas" "$(banco 'SELECT estoque_atual FROM insumos WHERE id = ?' "$asaasAgendaInsumo")" "0.000"
+get "$cj" "/api/v1/pedidos/$asaasAgenda" >/dev/null
+esperar "cliente acompanha encomenda Asaas paga" "$(json "$tmp/r.json" status)|$(json "$tmp/r.json" pagamento_status)|$(json "$tmp/r.json" pix)" "agendado|pago|null"
+# Simula que o Pix entrou no dia anterior à retirada. Somente os registros recém-criados no CI.
+banco 'UPDATE pedidos SET pago_em = DATE_SUB(pago_em, INTERVAL 1 DAY) WHERE id = ?' "$asaasAgenda" >/dev/null
+banco 'UPDATE pedido_pagamentos SET criado_em = DATE_SUB(criado_em, INTERVAL 1 DAY) WHERE id_pedido = ?' "$asaasAgenda" >/dev/null
+recebimentoAgenda="$(banco 'SELECT id,criado_em,valor FROM pedido_pagamentos WHERE id_pedido=?' "$asaasAgenda")"
+banco 'UPDATE insumos SET estoque_atual=5 WHERE id = ?' "$asaasAgendaInsumo" >/dev/null
+enviar "$gj" "$cx/delivery/$asaasAgenda/liberar-agendamento" >/dev/null
+enviar "$gj" "$cx/delivery/$asaasAgenda/pronto" >/dev/null
+enviar "$gj" "$cx/delivery/$asaasAgenda/concluir" >/dev/null
+esperar "retirada Asaas preserva data, total e caixa externo" "$(banco 'SELECT status,pagamento_status,id_caixa IS NULL,DATE(pago_em)<DATE(concluido_em) FROM pedidos WHERE id=?' "$asaasAgenda")" "concluido|pago|1|1"
+esperar "retirada Asaas não cria outro lançamento" "$(banco 'SELECT id,criado_em,valor FROM pedido_pagamentos WHERE id_pedido=?' "$asaasAgenda")" "$recebimentoAgenda"
+banco 'UPDATE produtos SET disponivel=0 WHERE id = ?' "$asaasAgendaProduto" >/dev/null
+
 chave_ok=(pix_chave_enviado=1 pix_chave_tipo=email pix_chave=Pix@Restaurante.test "pix_recebedor=Restaurante Modelo São" "pix_cidade=São Paulo" "pix_whatsapp=(85) 98888-7777")
 esperar "Asaas e chave juntos recusado (422)" "$(enviar "$gj" "$g/entrega-pagamento" aceita_entrega=1 aceita_retirada=1 pag_pix_online=1 pag_pix_comprovante=1 pag_dinheiro=1 "${chave_ok[@]}" | cut -d' ' -f1)" "422"
 contem "aviso de um Pix por vez" "$tmp/resp.html" 'Você só pode usar um tipo de Pix por vez'
@@ -302,6 +335,7 @@ esperar "cliente continua no QR ate confirmar" "$(json "$tmp/r.json" pix.modo)" 
 esperar "concluir sem confirmar o Pix recusado" "$(enviar "$gj" "$cx/delivery/$pc1/concluir" >/dev/null; banco 'SELECT status FROM pedidos WHERE id = ?' "$pc1")" "em_preparo"
 enviar "$gj" "$cx/delivery/$pc1/confirmar-pix" >/dev/null
 esperar "Recebi o comprovante: pago, continua em preparo" "$(banco 'SELECT status, pagamento_status FROM pedidos WHERE id = ?' "$pc1")" "em_preparo|pago"
+esperar "Pix pela chave normal mantém lançamento na conclusão" "$(banco 'SELECT COUNT(*) FROM pedido_pagamentos WHERE id_pedido=?' "$pc1")" "0"
 get "$cj3" "/api/v1/pedidos/$pc1" >/dev/null
 esperar "cliente vai para o acompanhamento" "$(json "$tmp/r.json" pix)|$(json "$tmp/r.json" status)" "null|em_preparo"
 esperar "confirmar de novo nao muda nada" "$(enviar "$gj" "$cx/delivery/$pc1/confirmar-pix" | cut -d' ' -f1)" "303"
@@ -375,6 +409,17 @@ get "$cj3" "/api/v1/pedidos/$pixAgenda" >/dev/null
 esperar "Pix confirmado volta à agenda sem QR" "$(json "$tmp/r.json" status)|$(json "$tmp/r.json" pagamento_status)|$(json "$tmp/r.json" pix)" "agendado|pago|null"
 esperar "pagamento não inicia preparo ou baixa estoque" "$(banco 'SELECT status, consumo_estoque IS NULL FROM pedidos WHERE id = ?' "$pixAgenda")" "agendado|1"
 esperar "estoque permanece zerado" "$(banco 'SELECT estoque_atual FROM insumos WHERE id = ?' "$pixAgendaInsumo")" "0.000"
+esperar "Pix pela chave lança recebimento imediatamente com taxa" "$(banco 'SELECT pg.forma,pg.valor,pg.taxa,pg.id_caixa IS NULL,pg.id_user IS NOT NULL,pg.criado_em=p.pago_em,p.total FROM pedidos p JOIN pedido_pagamentos pg ON pg.id_pedido=p.id AND pg.id_restaurante=p.id_restaurante WHERE p.id=?' "$pixAgenda")" "pix|11.00|1.00|1|1|1|11.00"
+pixRegistro="$(banco 'SELECT id,criado_em,valor FROM pedido_pagamentos WHERE id_pedido=?' "$pixAgenda")"
+enviar "$gj" "$cx/delivery/$pixAgenda/confirmar-pix" >/dev/null
+esperar "confirmar Pix novamente preserva lançamento" "$(banco 'SELECT id,criado_em,valor FROM pedido_pagamentos WHERE id_pedido=?' "$pixAgenda")" "$pixRegistro"
+esperar "apenas um lançamento pela chave" "$(banco 'SELECT COUNT(*) FROM pedido_pagamentos WHERE id_pedido=?' "$pixAgenda")" "1"
+banco 'UPDATE insumos SET estoque_atual=5 WHERE id = ?' "$pixAgendaInsumo" >/dev/null
+enviar "$gj" "$cx/delivery/$pixAgenda/liberar-agendamento" >/dev/null
+enviar "$gj" "$cx/delivery/$pixAgenda/pronto" >/dev/null
+enviar "$gj" "$cx/delivery/$pixAgenda/concluir" >/dev/null
+esperar "retirada pela chave não muda caixa do recebimento" "$(banco 'SELECT status,pagamento_status,id_caixa IS NULL FROM pedidos WHERE id=?' "$pixAgenda")" "concluido|pago|1"
+esperar "retirada pela chave não duplica lançamento" "$(banco 'SELECT id,criado_em,valor FROM pedido_pagamentos WHERE id_pedido=?' "$pixAgenda")" "$pixRegistro"
 banco 'UPDATE produtos SET disponivel=0 WHERE id = ?' "$pixAgendaProduto" >/dev/null
 
 echo "Limpeza"

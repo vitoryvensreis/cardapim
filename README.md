@@ -227,7 +227,7 @@ Nas listas e no resumo do estoque, os formulários marcados com `data-estoque-ac
 
 ### Agendamentos de produtos
 
-O cadastro de produtos permite habilitar encomendas, com antecedência e prazo máximo por produto. No cardápio, itens sem saldo podem ser agendados separadamente; o caixa pode criar encomendas no balcão. Pedidos confirmados ficam na agenda (Caixa e Gerência, dia/semana/mês/ano), sem baixa nem envio à produção até a ação de liberar preparo. Pix online é cobrado depois do aceite. A atualização de banco usa o marcador de deploy `[cardapim-agendamentos]` e faz backup antes de aplicar as duas migrations de agendamento.
+O cadastro de produtos permite habilitar encomendas, com antecedência e prazo máximo por produto. No cardápio, itens sem saldo podem ser agendados separadamente; o caixa pode criar encomendas no balcão. Pedidos confirmados ficam na agenda (Caixa e Gerência, dia/semana/mês/ano), sem baixa nem envio à produção até a ação de liberar preparo. Pix online é cobrado depois do aceite. Para encomendas do cardápio, a confirmação do Pix pelo Asaas ou pela chave registra o recebimento em `pedido_pagamentos` na mesma transação, pela data da confirmação e sem vincular um caixa físico. O total e a taxa da encomenda permanecem inalterados; a entrega não duplica o pagamento. Pedidos comuns mantêm as regras anteriores. Não há ajuste automático de históricos ou estorno. A atualização de banco usa o marcador de deploy `[cardapim-agendamentos]` e faz backup antes de aplicar as duas migrations de agendamento.
 
 ### Relatórios: pedidos e comandas
 
