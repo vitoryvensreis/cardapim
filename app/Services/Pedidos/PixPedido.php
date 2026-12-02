@@ -64,6 +64,42 @@ final class PixPedido
     }
 
     /**
+     * Gera o Pix apenas depois do aceite. Trava o pedido para impedir duas geracoes concorrentes.
+     * Uma falha de integracao deixa a encomenda confirmada, sem liberar preparo; o acompanhamento tenta novamente.
+     */
+    public function prepararAgendado(int $idRestaurante, int $idPedido): void
+    {
+        if (!RateLimiter::padrao(1, 30)->permitir('pix-agendamento|' . $idPedido)) {
+            return;
+        }
+        $this->db->beginTransaction();
+        try {
+            $trava = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $q = $this->db->prepare('SELECT * FROM pedidos WHERE id = ? AND id_restaurante = ?' . $trava);
+            $q->execute([$idPedido, $idRestaurante]);
+            $pedido = $q->fetch(PDO::FETCH_ASSOC);
+            if ($pedido === false || $pedido['status'] !== 'agendado' || empty($pedido['agendado_para'])
+                || $pedido['forma_pagamento'] !== 'pix_online' || $pedido['pagamento_status'] !== 'pendente' || !empty($pedido['pix_cobranca_id'])) {
+                $this->db->commit();
+                return;
+            }
+            $q = $this->db->prepare('SELECT id, nome, whatsapp, cpf FROM clientes WHERE id = ?');
+            $q->execute([(int) $pedido['id_cliente']]);
+            $cliente = $q->fetch(PDO::FETCH_ASSOC);
+            if ($cliente === false || empty($cliente['cpf'])) {
+                throw new IntegracaoErro('CPF do cliente indisponivel para gerar o Pix.');
+            }
+            $q = $this->db->prepare('SELECT nome FROM restaurantes WHERE id = ?');
+            $q->execute([$idRestaurante]);
+            $this->gerar($pedido, $cliente, (string) $cliente['cpf'], (string) $q->fetchColumn());
+            $this->db->commit();
+        } catch (Throwable $erro) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            error_log('[Cardapim] Pix da encomenda ' . $idPedido . ': ' . get_class($erro));
+        }
+    }
+
+    /**
      * Pix pago: o pedido vai para a cozinha. Repetido (o Asaas avisa "pelo menos uma vez") nao faz nada.
      * @return string confirmado | repetido | valor_diferente | pago_apos_cancelar | nao_encontrado
      */
@@ -92,6 +128,15 @@ final class PixPedido
         $this->db->beginTransaction();
         try {
             $agora = date('Y-m-d H:i:s');
+            if (!empty($pedido['agendado_para'])) {
+                $q = $this->db->prepare("UPDATE pedidos SET pagamento_status = 'pago', pago_em = ?, atualizado_em = ? WHERE id = ? AND id_restaurante = ? AND status = 'agendado' AND pagamento_status = 'pendente'");
+                $q->execute([$agora, $agora, $idPedido, $idRestaurante]);
+                if ($q->rowCount() !== 1) { $this->db->rollBack(); return 'repetido'; }
+                $repo->registrarEvento($idRestaurante, $idPedido, 'agendado', 'Pagamento Pix da encomenda confirmado.');
+                TempoReal::registrar($this->db, $idRestaurante, 'pedidos', 'pedido.atualizado', ['id' => $idPedido, 'numero' => \Cardapim\Services\Pedidos\NumeroDoDia::de($pedido), 'status' => 'agendado']);
+                $this->db->commit();
+                return 'confirmado';
+            }
             $q = $this->db->prepare("UPDATE pedidos SET status = 'recebido', pagamento_status = 'pago', pago_em = ?, atualizado_em = ?
                 WHERE id = ? AND id_restaurante = ? AND status = 'aguardando_pagamento'");
             $q->execute([$agora, $agora, $idPedido, $idRestaurante]);
@@ -119,7 +164,11 @@ final class PixPedido
      */
     public function acompanhar(array $pedido): array
     {
-        if ($pedido['status'] !== 'aguardando_pagamento' || empty($pedido['pix_cobranca_id'])) {
+        if ($pedido['status'] === 'agendado' && $pedido['forma_pagamento'] === 'pix_online' && $pedido['pagamento_status'] === 'pendente' && empty($pedido['pix_cobranca_id'])) {
+            $this->prepararAgendado((int) $pedido['id_restaurante'], (int) $pedido['id']);
+            $pedido = (new PedidoRepository($this->db))->buscar((int) $pedido['id_restaurante'], (int) $pedido['id']) ?? $pedido;
+        }
+        if (!in_array($pedido['status'], ['aguardando_pagamento', 'agendado'], true) || $pedido['pagamento_status'] !== 'pendente' || empty($pedido['pix_cobranca_id'])) {
             return $pedido;
         }
         $idRestaurante = (int) $pedido['id_restaurante'];
@@ -158,7 +207,7 @@ final class PixPedido
     {
         $pedido = (new PedidoRepository($this->db))->buscar($idRestaurante, $idPedido);
         if ($pedido === null
-            || $pedido['status'] !== 'aguardando_pagamento'
+            || !in_array($pedido['status'], ['aguardando_pagamento', 'agendado'], true)
             || $pedido['pagamento_status'] !== 'pendente'
             || $pedido['forma_pagamento'] !== 'pix_online'
             || empty($pedido['pix_cobranca_id'])

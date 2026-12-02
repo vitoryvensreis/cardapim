@@ -78,7 +78,8 @@ final class DeliveryService
     public static function pixParaConferir(array $p): bool
     {
         return ($p['forma_pagamento'] ?? '') === 'pix_comprovante' && ($p['pagamento_status'] ?? '') === 'pendente'
-            && !in_array($p['status'] ?? '', ['concluido', 'cancelado'], true);
+            && !in_array($p['status'] ?? '', ['concluido', 'cancelado'], true)
+            && (empty($p['agendado_para']) || !empty($p['agendamento_confirmado_em']));
     }
 
     private readonly PedidoRepository $pedidos;
@@ -179,9 +180,18 @@ final class DeliveryService
             try {
                 $this->mudar($p, ['recebido'], 'agendado', 'Agendamento confirmado.', [
                     'agendamento_confirmado_em' => date('Y-m-d H:i:s'), 'agendamento_confirmado_por' => $this->autor->id,
-                ]);
+                ], function () use ($p): void {
+                    if ($p['forma_pagamento'] === 'pix_comprovante') {
+                        $chave = (new \Cardapim\Repositories\Gerencia\EntregaPagamentoRepository($this->db))->pixChave($this->idRestaurante);
+                        if (!$chave['ligado']) throw new \RuntimeException('Pix indisponivel.');
+                        \Cardapim\Services\Pedidos\PixChavePedido::gerar($this->db, $p, $chave);
+                    }
+                });
             } catch (\RuntimeException) {
                 return Resultado::falha('Este pedido já mudou de situação. Confira na tela.');
+            }
+            if ($p['forma_pagamento'] === 'pix_online') {
+                (new \Cardapim\Services\Pedidos\PixPedido($this->db))->prepararAgendado($this->idRestaurante, $id);
             }
             return Resultado::sucesso('Agendamento confirmado.');
         }
@@ -189,7 +199,7 @@ final class DeliveryService
             if (!$agendado || !empty($p['agendamento_liberado_em'])) {
                 return Resultado::falha('Esta encomenda já foi liberada ou não é um agendamento.');
             }
-            if ($p['forma_pagamento'] === 'pix_online' && $p['pagamento_status'] !== 'pago') {
+            if (in_array($p['forma_pagamento'], ['pix_online', 'pix_comprovante'], true) && $p['pagamento_status'] !== 'pago') {
                 return Resultado::falha('Aguarde a confirmação do pagamento Pix antes de iniciar o preparo.');
             }
             try {

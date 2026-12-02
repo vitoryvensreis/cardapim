@@ -23,7 +23,7 @@ final class CancelarPedido
         try {
             $agora = date('Y-m-d H:i:s');
             $filtroPix = $somentePixExpirado
-                ? " AND status = 'aguardando_pagamento' AND pagamento_status = 'pendente'
+                ? " AND status IN ('aguardando_pagamento', 'agendado') AND pagamento_status = 'pendente'
                     AND forma_pagamento IN ('pix_online', 'pix_comprovante') AND pix_expira_em <= ?"
                 : '';
             $q = $this->db->prepare("UPDATE pedidos SET status = 'cancelado', cancelado_em = ?, motivo_cancelamento = ?,

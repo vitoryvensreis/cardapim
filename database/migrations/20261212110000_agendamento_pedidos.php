@@ -39,6 +39,15 @@ return static function (PDO $db): void {
     if ((int) $indice === 0) {
         $db->exec('ALTER TABLE pedidos ADD INDEX idx_pedidos_agendamentos (id_restaurante, agendado_para, status)');
     }
+    $check = $db->query("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE()
+        AND CONSTRAINT_NAME = 'chk_pedido_avisos_evento'")->fetchColumn();
+    if ($check !== false && !str_contains((string) $check, "'agendado'")) {
+        $db->exec('ALTER TABLE pedido_avisos DROP CHECK chk_pedido_avisos_evento');
+        $check = false;
+    }
+    if ($check === false) {
+        $db->exec("ALTER TABLE pedido_avisos ADD CONSTRAINT chk_pedido_avisos_evento CHECK (evento IN ('recebido','agendado','em_preparo','pronto','saiu_entrega','concluido','cancelado'))");
+    }
     // Marcador do recurso: so existe quando todas as etapas anteriores foram aplicadas.
     if ($ler('pedidos', 'agendamento_necessidades') === false) {
         $db->exec('ALTER TABLE pedidos ADD COLUMN agendamento_necessidades JSON NULL');

@@ -197,7 +197,7 @@ final class CriarPedido
         $limite->permitir('pedido-ip|' . $ip);
         $agora = date('Y-m-d H:i:s');
         // Pix pelo Asaas espera o pagamento cair. Pix pela chave vai na hora para o restaurante (ele confirma o comprovante).
-        $status = $forma === 'pix_online' ? 'aguardando_pagamento' : 'recebido';
+        $status = $forma === 'pix_online' && $quando === null ? 'aguardando_pagamento' : 'recebido';
         $this->db->beginTransaction();
         try {
             if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
@@ -308,7 +308,7 @@ final class CriarPedido
                 $this->db->prepare('UPDATE pedidos SET consumo_estoque = ? WHERE id = ? AND id_restaurante = ?')
                     ->execute([json_encode($consumo, JSON_THROW_ON_ERROR), $idPedido, $idRest]);
             }
-            if ($forma === 'pix_comprovante') {
+            if ($forma === 'pix_comprovante' && $quando === null) {
                 // O QR sai junto com o pedido: se nao der para gerar, nada e gravado e o restaurante nao e avisado.
                 try {
                     PixChavePedido::gerar($this->db, $pedido + ['numero' => $numero], $pixChave);
@@ -320,6 +320,7 @@ final class CriarPedido
             }
             $repo = new PedidoRepository($this->db);
             $repo->registrarEvento($idRest, $idPedido, $status, match (true) {
+                $quando !== null => 'Solicitação de agendamento pelo cardápio online.',
                 $forma === 'pix_comprovante' => 'Pedido feito pelo cardápio online. Pix pela chave: solicitar o comprovante ao cliente.',
                 $status === 'recebido' => 'Pedido feito pelo cardápio online.',
                 default => 'Pedido feito. Aguardando o Pix.',
@@ -344,7 +345,7 @@ final class CriarPedido
 
         $this->lembrarDados($idCliente, $endereco, $cpf, $cliente);
 
-        if ($forma === 'pix_online') {
+        if ($forma === 'pix_online' && $quando === null) {
             try {
                 $this->pix->gerar($pedido + ['numero' => $numero], $cliente, (string) $cpf, (string) $restaurante['nome']);
             } catch (IntegracaoErro|Throwable $erro) {

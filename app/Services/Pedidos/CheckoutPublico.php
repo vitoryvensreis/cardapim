@@ -122,13 +122,13 @@ final class CheckoutPublico
             'criado_data' => substr((string) $p['criado_em'], 0, 10),
             'cancelado_motivo' => $p['status'] === 'cancelado' ? (string) ($p['motivo_cancelamento'] ?? '') : '',
             // Pix pela chave: o QR fica na tela ate o restaurante confirmar o Pix (o pedido ja esta com ele, sem prazo).
-            'pix' => ($p['status'] === 'aguardando_pagamento' || PixChavePedido::esperandoConfirmacao($p)) && !empty($p['pix_copia_cola']) ? [
+            'pix' => ($p['status'] === 'aguardando_pagamento' || ($p['status'] === 'agendado' && $p['forma_pagamento'] === 'pix_online' && $p['pagamento_status'] === 'pendente') || PixChavePedido::esperandoConfirmacao($p)) && !empty($p['pix_copia_cola']) ? [
                 'copia_cola' => (string) $p['pix_copia_cola'],
                 'expira_em_segundos' => !empty($p['pix_expira_em']) ? max(0, strtotime((string) $p['pix_expira_em']) - time()) : null,
                 // app = Asaas (confirma sozinho); chave = Pix pela chave do restaurante (cliente envia o comprovante).
                 'modo' => $p['forma_pagamento'] === 'pix_comprovante' ? 'chave' : 'app',
             ] : null,
-            'comprovante' => $p['forma_pagamento'] === 'pix_comprovante' && !in_array($p['status'], ['cancelado'], true) ? [
+            'comprovante' => $p['forma_pagamento'] === 'pix_comprovante' && !in_array($p['status'], ['cancelado'], true) && (empty($p['agendado_para']) || !empty($p['agendamento_confirmado_em'])) ? [
                 'enviado' => !empty($p['comprovante_enviado_em']),
                 'conferido' => $p['pagamento_status'] === 'pago',
                 'whatsapp' => $linkComprovante,
