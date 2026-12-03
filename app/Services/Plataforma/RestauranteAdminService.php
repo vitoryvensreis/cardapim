@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Cardapim\Services\Plataforma;
 
+use Cardapim\Core\RateLimiter;
+use Cardapim\Modules\Catalog\ImagemCardapio;
 use Cardapim\Modules\Restaurante\LogoUpload;
+use Cardapim\Modules\Restaurante\PopupUpload;
 use Cardapim\Repositories\Gerencia\AssinaturaRepository;
+use Cardapim\Repositories\Plataforma\ExclusaoRestauranteRepository;
 use Cardapim\Repositories\Plataforma\RestauranteAdminRepository;
 use Cardapim\Services\Auditoria;
 use Cardapim\Services\Auth\LoginLembrado;
 use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Services\Cadastro\CadastroRestaurante;
+use Cardapim\Services\Fiscal\ArquivosFiscais;
 use Cardapim\Services\Gerencia\AssinaturaService;
 use Cardapim\Services\Gerencia\PerfilService;
 use Cardapim\Services\Gerencia\Resultado;
@@ -20,7 +25,7 @@ use Throwable;
 
 /**
  * Restaurantes pela administracao da plataforma: cadastrar (com gerente e plano), editar dados, liberar/suspender/desativar,
- * trocar o plano (inclusive privado) e excluir quem ainda nao teve movimento. Tudo com log em log_user.
+ * trocar o plano (inclusive privado) e excluir (cadastro de engano ou de teste, inclusive com pedidos). Tudo com log em log_user.
  */
 final class RestauranteAdminService
 {
@@ -139,8 +144,17 @@ final class RestauranteAdminService
         return (new AssinaturaService($this->db, $this->autor, $id))->assinar($planoId, true);
     }
 
-    /** Exclui de vez so restaurante sem movimento; pede o endereco (slug) digitado para confirmar. */
-    public function excluir(int $id, string $confirmacao): Resultado
+    /** Situacoes em que o restaurante ja esta fora do ar (ninguem entra, cardapio fechado): exigidas para apagar historico. */
+    public const STATUS_PARA_APAGAR_HISTORICO = ['suspenso', 'inativo'];
+
+    /**
+     * Exclui de vez o restaurante. Camadas de seguranca, nesta ordem (qualquer falha para tudo antes de apagar):
+     * 1) endereco (slug) digitado e senha do administrador; 2) bloqueios legais e integracoes; 3) com historico: marcacao
+     * explicita e restaurante ja suspenso/desativado; 4) estrutura do banco conferida (catalogo fechado e indices);
+     * 5) copia de seguranca gravada; 6) cobranca do Asaas cancelada; 7) transacao com a linha travada; 8) arquivos apagados
+     * so depois do commit; 9) auditoria com a contagem por tabela e o nome da copia.
+     */
+    public function excluir(int $id, string $confirmacao, string $senha, bool $apagarHistorico = false): Resultado
     {
         $r = $this->repo->buscar($id);
         if ($r === null) {
@@ -149,67 +163,158 @@ final class RestauranteAdminService
         if (trim($confirmacao) !== (string) $r['slug']) {
             return Resultado::falha('Para excluir, digite exatamente o endereço do restaurante: ' . $r['slug']);
         }
-        $bloqueio = self::motivoNaoExcluir($this->repo->movimento($id));
+        $limite = RateLimiter::padrao(5, 900);
+        $chaveLimite = 'excluir-restaurante|' . $this->autor->id;
+        if ($limite->excedido($chaveLimite)) {
+            return Resultado::falha('Muitas tentativas com senha incorreta. Aguarde 15 minutos e tente de novo.');
+        }
+        if (!$this->senhaDoAutorConfere($senha)) {
+            $limite->permitir($chaveLimite);
+            Auditoria::registrar($this->autor, 'Exclusão de restaurante recusada', sprintf('%s (%s): senha do administrador incorreta.', $r['nome'], $r['slug']));
+            return Resultado::falha('Senha incorreta. Digite a senha da sua conta de administrador para confirmar.');
+        }
+        $limite->limpar($chaveLimite);
+        $movimento = $this->repo->movimento($id);
+        $bloqueio = self::motivoNaoExcluir($movimento);
         if ($bloqueio !== null) {
             return Resultado::falha($bloqueio);
         }
+        $historico = self::historico($movimento);
+        if ($historico !== null) {
+            if (!in_array((string) $r['status_rest'], self::STATUS_PARA_APAGAR_HISTORICO, true)) {
+                return Resultado::falha('Este restaurante tem ' . $historico . '. Antes de apagar o histórico, suspenda ou desative o restaurante (seção Situação) para ninguém lançar pedidos durante a exclusão.');
+            }
+            if (!$apagarHistorico) {
+                return Resultado::falha('Este restaurante já tem ' . $historico . '. Marque "Apagar também todo o histórico" para confirmar.');
+            }
+        }
+        $exclusao = new ExclusaoRestauranteRepository($this->db);
+        $estrutura = $exclusao->conferirEstrutura();
+        if ($estrutura !== null) {
+            return Resultado::falha($estrutura);
+        }
+        if ($exclusao->temContaDaPlataforma($id)) {
+            return Resultado::falha('Há uma conta de administrador da plataforma ligada a este restaurante. Mude essa conta antes de excluir.');
+        }
+        try {
+            $copia = $exclusao->copiar($id, (string) $r['slug']);
+        } catch (Throwable $erro) {
+            error_log('[Cardapim] Copia antes de excluir restaurante ' . $id . ': ' . $erro->getMessage());
+            return Resultado::falha('Não foi possível gravar a cópia de segurança, então nada foi apagado. Avise o suporte técnico.');
+        }
+        $midias = $exclusao->midias($id);
         $vigente = (new AssinaturaRepository($this->db))->vigente($id);
         if ($vigente !== null && $vigente['asaas_assinatura_id'] !== null) {
             $erro = (new AssinaturaCobranca($this->db))->remover($vigente);
             if ($erro !== null) {
-                return Resultado::falha('Não foi possível cancelar a cobrança no Asaas: ' . $erro);
+                return Resultado::falha('Não foi possível cancelar a cobrança no Asaas: ' . $erro . ' Nada foi apagado.');
             }
         }
         $contas = count($this->repo->idsContas($id));
         $this->db->beginTransaction();
         try {
-            $this->repo->excluir($id);
+            if (!$exclusao->travar($id)) {
+                $this->db->rollBack();
+                return Resultado::falha('Restaurante não encontrado. Ele pode já ter sido excluído.');
+            }
+            $apagadas = $exclusao->apagar($id);
             $this->db->commit();
         } catch (Throwable $erro) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            throw $erro;
+            error_log('[Cardapim] Excluir restaurante ' . $id . ': ' . $erro->getMessage());
+            return Resultado::falha('Não foi possível excluir: algum dado ainda está ligado a outro registro. Nada foi apagado'
+                . ($vigente !== null && $vigente['asaas_assinatura_id'] !== null ? ' (a cobrança no Asaas já foi cancelada).' : '.'));
         }
-        LogoUpload::apagar($r['logo_path'] !== null ? (string) $r['logo_path'] : null);
+        foreach ($midias as $caminho) {
+            LogoUpload::apagar($caminho);
+            ImagemCardapio::apagar($caminho);
+            PopupUpload::apagar($caminho);
+        }
+        self::apagarPastaFiscal($id);
         Auditoria::registrar($this->autor, 'Restaurante excluído', sprintf(
-            '%s (%s, CNPJ %s): restaurante sem movimento apagado com %d conta(s) de equipe, cardápio e configurações.',
+            '%s (%s, CNPJ %s): apagado com %d conta(s) de equipe%s. Linhas: %s. Cópia por %d dias: %s.',
             $r['nome'],
             $r['slug'],
             $r['cnpj'] !== null ? Documento::formatarCnpj((string) $r['cnpj']) : 'não informado',
             $contas,
+            $historico !== null ? '; histórico apagado junto: ' . $historico : '',
+            implode(', ', array_map(static fn (string $t, int $n): string => "$t=$n", array_keys($apagadas), $apagadas)) ?: 'nenhuma',
+            ExclusaoRestauranteRepository::DIAS_COPIA,
+            basename($copia),
         ));
         return Resultado::sucesso('Restaurante "' . $r['nome'] . '" excluído.');
     }
 
+    private function senhaDoAutorConfere(string $senha): bool
+    {
+        $q = $this->db->prepare("SELECT senha_hash FROM `user` WHERE id = ? AND cargo = 'adm_master' AND ativo = 1 LIMIT 1");
+        $q->execute([$this->autor->id]);
+        $hash = $q->fetchColumn();
+        return $senha !== '' && is_string($hash) && $hash !== '' && password_verify($senha, $hash);
+    }
+
+    /** XMLs de homologacao do restaurante (producao bloqueia a exclusao antes). So a pasta storage/fiscal/{id}. */
+    private static function apagarPastaFiscal(int $id): void
+    {
+        $pasta = ArquivosFiscais::raiz() . '/' . $id;
+        if ($id <= 0 || !is_dir($pasta) || is_link($pasta)) {
+            return;
+        }
+        $itens = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($pasta, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($itens as $item) {
+            $item->isDir() && !$item->isLink() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+        }
+        @rmdir($pasta);
+    }
+
     /**
-     * null = pode excluir. Com pedidos, caixas, contas, faturas pagas ou integracoes ligadas, so desativar.
-     * @param array{pedidos:int, caixas:int, contas_financeiras:int, faturas_pagas:int, integracoes:list<string>} $m
+     * O que IMPEDE excluir (null = pode). Notas fiscais de producao e faturas pagas sao guarda obrigatoria; integracoes
+     * ligadas precisam ser desconectadas antes para nao deixar nada ativo fora do Cardapim.
+     * @param array{notas_fiscais?:int, faturas_pagas:int, integracoes:list<string>} $m
      */
     public static function motivoNaoExcluir(array $m): ?string
+    {
+        $tem = [];
+        if (($m['notas_fiscais'] ?? 0) > 0) {
+            $tem[] = $m['notas_fiscais'] === 1 ? '1 nota fiscal emitida' : $m['notas_fiscais'] . ' notas fiscais emitidas';
+        }
+        if ($m['faturas_pagas'] > 0) {
+            $tem[] = 'mensalidades pagas à plataforma';
+        }
+        if ($tem !== []) {
+            return 'Este restaurante tem ' . implode(' e ', $tem) . ', que precisam ficar guardadas por lei. Use "Desativar" em vez de excluir.';
+        }
+        if ($m['integracoes'] !== []) {
+            return 'Desconecte antes as integrações do restaurante (' . implode(', ', array_map(static fn (string $p): string => match ($p) {
+                'whatsapp' => 'WhatsApp', 'whatsapp_oficial' => 'WhatsApp oficial', 'asaas' => 'Asaas', 'ifood' => 'iFood', default => $p,
+            }, $m['integracoes'])) . '): entre no painel dele > Integrações.';
+        }
+        return null;
+    }
+
+    /**
+     * Movimento que sera apagado junto, em texto ("3 pedidos, caixas e contas no financeiro"); null = cadastro sem uso.
+     * @param array{pedidos:int, caixas:int, contas_financeiras:int} $m
+     */
+    public static function historico(array $m): ?string
     {
         $tem = [];
         if ($m['pedidos'] > 0) {
             $tem[] = $m['pedidos'] === 1 ? '1 pedido' : $m['pedidos'] . ' pedidos';
         }
         if ($m['caixas'] > 0) {
-            $tem[] = 'caixas abertos';
+            $tem[] = $m['caixas'] === 1 ? '1 caixa' : $m['caixas'] . ' caixas';
         }
         if ($m['contas_financeiras'] > 0) {
             $tem[] = 'contas no financeiro';
         }
-        if ($m['faturas_pagas'] > 0) {
-            $tem[] = 'faturas pagas';
+        if ($tem === []) {
+            return null;
         }
-        if ($tem !== []) {
-            return 'Este restaurante já tem ' . implode(', ', $tem) . '. Para não perder o histórico, use "Desativar" em vez de excluir.';
-        }
-        if ($m['integracoes'] !== []) {
-            return 'Desconecte antes as integrações do restaurante (' . implode(', ', array_map(static fn (string $p): string => match ($p) {
-                'whatsapp' => 'WhatsApp', 'asaas' => 'Asaas', 'ifood' => 'iFood', default => $p,
-            }, $m['integracoes'])) . '): entre no painel dele > Integrações.';
-        }
-        return null;
+        $ultimo = array_pop($tem);
+        return $tem === [] ? $ultimo : implode(', ', $tem) . ' e ' . $ultimo;
     }
 
     public static function rotuloStatus(string $status): string

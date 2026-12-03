@@ -36,9 +36,24 @@ Rotas: `GET /painel/restaurantes` (`?busca=&status=&plano=&pagina=`), `GET /pain
 - **Situação**: Liberar (ativo), Suspender (pausa: equipe desconectada, cardápio fora do ar) e Desativar (fora do catálogo). Suspender e
   desativar pedem motivo, que vai para o log. Pendente e inadimplente continuam vindo da cobrança.
 - **Plano**: `AssinaturaService::assinar($plano, true)` aceita plano privado; plano pago gera/ajusta a cobrança no Asaas.
-- **Excluir**: só restaurante **sem movimento** (sem pedidos, caixas, contas no financeiro nem faturas pagas) e com as integrações
-  desconectadas; pede para digitar o endereço. Apaga contas, cardápio e configurações; os logs ficam (sem o vínculo com as contas
-  apagadas). Com movimento, a tela orienta a usar "Desativar".
+- **Excluir** (cadastro de engano ou de teste). Travas, nesta ordem; qualquer uma para tudo antes de apagar:
+  1. Digitar o endereço (slug) **e a senha do administrador** (5 erros = 15 min de bloqueio; erro fica no log).
+  2. Bloqueios fixos: NFC-e de produção enviada à SEFAZ (guarda legal), mensalidade paga à plataforma, integração ligada
+     (WhatsApp, WhatsApp oficial/Meta, Asaas, iFood: desconectar antes) e conta `adm_master` ligada ao restaurante.
+  3. Com histórico (pedidos, caixas, contas no financeiro): o restaurante precisa estar **Suspenso ou Desativado** (cardápio
+     fora do ar, ninguém lança pedido durante a exclusão) e é preciso marcar "Apagar também todo o histórico".
+  4. Estrutura do banco: catálogo **fechado** em `ExclusaoRestauranteRepository::TABELAS` (72 tabelas). Se aparecer tabela nova
+     com `id_restaurante` sem classificação, a exclusão trava até alguém incluí-la (o teste `tests/unit/excluir-restaurante.php`
+     falha antes, no CI). Toda tabela precisa de índice começando por `id_restaurante` (migration
+     `20261213100000_indices_exclusao_restaurante`), senão o DELETE varreria a tabela e travaria linhas de outros restaurantes.
+  5. Cópia de segurança em `storage/exclusoes/` (JSON compactado, permissão 0600, sem senhas, tokens, credenciais e
+     certificado), apagada automaticamente após 30 dias. Sem cópia, sem exclusão.
+  6. Cancela a assinatura no Asaas (se houver).
+  7. Transação com a linha do restaurante travada (`FOR UPDATE`); ordem das tabelas pelas chaves estrangeiras reais
+     (`OrdemExclusao`); `log_user.id_user` vira NULL (a auditoria fica). Se o banco recusar algo, nada é apagado.
+  8. Depois do commit: apaga logo, fotos do cardápio e popup que nenhum outro restaurante usa, e `storage/fiscal/{id}`.
+  9. Logs de auditoria: linhas apagadas por tabela e nome do arquivo de cópia.
+  Nunca são apagados: `log_user`, `clientes` (contas de cliente são da plataforma), `planos`, configurações globais.
 - Atalhos: "Ver cardápio" e "Abrir painel do restaurante" (o administrador entra em qualquer restaurante).
 
 ## Usuários

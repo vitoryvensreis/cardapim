@@ -177,17 +177,38 @@ $situacaoAssinatura = $assinatura === null ? 'Sem assinatura' : match ((string) 
     <section class="bloco bloco-perigo" id="excluir" aria-labelledby="titulo-excluir">
         <div class="bloco-cabecalho">
             <h2 id="titulo-excluir"><?= Icon::svg('trash') ?>Excluir restaurante</h2>
-            <p>Apaga de vez o restaurante, as contas, o cardápio e as configurações. Só para cadastros sem movimento (feitos por engano ou de teste).</p>
+            <p>Apaga de vez o restaurante, as contas, o cardápio e as configurações. Use para cadastros feitos por engano ou de teste. Para um cliente real que saiu, prefira "Desativar".</p>
         </div>
-        <?php if ($bloqueioExcluir !== null): ?>
-            <p class="notice notice-info"><?= Icon::svg('info') ?><span><?= $e($bloqueioExcluir) ?></span></p>
+        <?php
+        $foraDoAr = in_array((string) $rest['status_rest'], \Cardapim\Services\Plataforma\RestauranteAdminService::STATUS_PARA_APAGAR_HISTORICO, true);
+        $travaExcluir = $bloqueioExcluir ?? $estruturaExcluir
+            ?? ($historicoExcluir !== null && !$foraDoAr ? 'Este restaurante tem ' . $historicoExcluir . '. Para apagar junto o histórico, primeiro suspenda ou desative o restaurante (seção Situação), assim ninguém lança pedidos durante a exclusão.' : null);
+        ?>
+        <?php if ($travaExcluir !== null): ?>
+            <p class="notice notice-info"><?= Icon::svg('info') ?><span><?= $e($travaExcluir) ?></span></p>
         <?php else: ?>
+            <?php $confirmaTexto = $historicoExcluir !== null
+                ? 'Restaurante, contas, cardápio e também ' . $historicoExcluir . ' serão apagados. Isso não pode ser desfeito.'
+                : 'Restaurante, contas e cardápio serão apagados. Isso não pode ser desfeito.'; ?>
+            <?php if ($historicoExcluir !== null): ?>
+                <p class="notice notice-warning"><?= Icon::svg('triangle-exclamation-point') ?><span>Este restaurante já tem <?= $e($historicoExcluir) ?>. Excluir apaga também todo esse histórico, inclusive dos relatórios. Uma cópia de segurança fica guardada por <?= (int) \Cardapim\Repositories\Plataforma\ExclusaoRestauranteRepository::DIAS_COPIA ?> dias, só no servidor.</span></p>
+            <?php endif; ?>
             <form class="gestao-linha" method="post" action="/painel/restaurantes/<?= $idR ?>/excluir"
-                  data-confirm="Restaurante, contas e cardápio serão apagados. Isso não pode ser desfeito." data-confirm-titulo="Excluir <?= $e((string) $rest['nome']) ?>?" data-confirm-acao="Excluir restaurante" data-confirm-perigo="1">
+                  data-confirm="<?= $e($confirmaTexto) ?>" data-confirm-titulo="Excluir <?= $e((string) $rest['nome']) ?>?" data-confirm-acao="Excluir restaurante" data-confirm-perigo="1">
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <?php if ($historicoExcluir !== null): ?>
+                    <label class="gestao-check">
+                        <input type="checkbox" name="apagar_historico" value="1" required>
+                        <span>Apagar também todo o histórico (<?= $e($historicoExcluir) ?>). Era um cadastro de teste.</span>
+                    </label>
+                <?php endif; ?>
                 <label class="gestao-confirmar">
                     <span>Para confirmar, digite <strong><?= $e((string) $rest['slug']) ?></strong></span>
                     <input name="confirmacao" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+                </label>
+                <label class="gestao-confirmar">
+                    <span>Sua senha de administrador</span>
+                    <input type="password" name="senha" autocomplete="current-password" required>
                 </label>
                 <button class="btn btn-perigo btn-sm" type="submit"><?= Icon::svg('trash', 'icon-sm') ?>Excluir restaurante</button>
             </form>

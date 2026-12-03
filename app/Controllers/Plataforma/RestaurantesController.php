@@ -7,6 +7,7 @@ namespace Cardapim\Controllers\Plataforma;
 use Cardapim\Core\Response;
 use Cardapim\Repositories\Gerencia\AssinaturaRepository;
 use Cardapim\Repositories\PlanoRepository;
+use Cardapim\Repositories\Plataforma\ExclusaoRestauranteRepository;
 use Cardapim\Repositories\Plataforma\RestauranteAdminRepository;
 use Cardapim\Services\Plataforma\AssinaturaCobranca;
 use Cardapim\Services\Plataforma\RestauranteAdminService;
@@ -124,7 +125,7 @@ final class RestaurantesController extends BasePlataforma
         if ($rest === null) {
             return $this->voltar('/painel/restaurantes', 'erro', 'Restaurante não encontrado. Ele pode já ter sido excluído.');
         }
-        $res = (new RestauranteAdminService($this->db, $this->usuario))->excluir((int) $rest['id'], $this->post('confirmacao'));
+        $res = (new RestauranteAdminService($this->db, $this->usuario))->excluir((int) $rest['id'], $this->post('confirmacao'), is_string($_POST['senha'] ?? null) ? $_POST['senha'] : '', $this->post('apagar_historico') === '1');
         return $this->responder($res, $res->ok ? '/painel/restaurantes' : '/painel/restaurantes/' . (int) $rest['id'] . '#excluir');
     }
 
@@ -153,6 +154,8 @@ final class RestaurantesController extends BasePlataforma
             'contas' => $repo->contas((int) $rest['id']),
             'movimento' => $movimento,
             'bloqueioExcluir' => RestauranteAdminService::motivoNaoExcluir($movimento),
+            'historicoExcluir' => RestauranteAdminService::historico($movimento),
+            'estruturaExcluir' => (new ExclusaoRestauranteRepository($this->db))->conferirEstrutura(),
             'assinatura' => (new AssinaturaRepository($this->db))->vigente((int) $rest['id']),
             'planos' => array_values(array_filter((new PlanoRepository($this->db))->listarTodos(), static fn (array $p): bool => (int) $p['ativo'] === 1)),
             'pageStyles' => ['css/plataforma-gestao.css'],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cardapim\Repositories\Plataforma;
 
+use Cardapim\Shared\Esquema;
 use PDO;
 
 /** Restaurantes vistos pela administracao da plataforma (todos os restaurantes). */
@@ -85,6 +86,10 @@ final class RestauranteAdminRepository
         $desde = date('Y-m-d H:i:s', strtotime('-30 days'));
         $integracoes = $this->db->prepare("SELECT provedor FROM integracoes WHERE id_restaurante = ? AND status IN ('conectado', 'pendente') ORDER BY provedor");
         $integracoes->execute([$idRestaurante]);
+        $ligadas = array_map('strval', $integracoes->fetchAll(PDO::FETCH_COLUMN));
+        if (Esquema::tem($this->db, 'meta_restaurantes') && $um('SELECT 1 FROM meta_restaurantes WHERE id_restaurante = ? LIMIT 1')) {
+            $ligadas[] = 'whatsapp_oficial';
+        }
         return [
             'pedidos' => (int) $um('SELECT COUNT(*) FROM pedidos WHERE id_restaurante = ?'),
             'pedidos_30' => (int) $um("SELECT COUNT(*) FROM pedidos WHERE id_restaurante = ? AND status = 'concluido' AND concluido_em >= ?", [$desde]),
@@ -93,7 +98,9 @@ final class RestauranteAdminRepository
             'caixas' => (int) $um('SELECT COUNT(*) FROM caixas WHERE id_restaurante = ?'),
             'contas_financeiras' => (int) $um('SELECT COUNT(*) FROM contas_financeiras WHERE id_restaurante = ?'),
             'faturas_pagas' => (int) $um("SELECT COUNT(*) FROM assinatura_faturas WHERE id_restaurante = ? AND status = 'paga'"),
-            'integracoes' => array_map('strval', $integracoes->fetchAll(PDO::FETCH_COLUMN)),
+            // NFC-e de producao (ambiente 1) que chegou a SEFAZ: guarda obrigatoria, nunca apagar.
+            'notas_fiscais' => (int) $um("SELECT COUNT(*) FROM fiscal_documentos WHERE id_restaurante = ? AND ambiente = 1 AND status IN ('enviando', 'incerta', 'autorizada', 'cancelada')"),
+            'integracoes' => $ligadas,
             'produtos' => (int) $um('SELECT COUNT(*) FROM produtos WHERE id_restaurante = ?'),
         ];
     }
@@ -121,33 +128,6 @@ final class RestauranteAdminRepository
         $q = $this->db->prepare('SELECT id FROM `user` WHERE id_restaurante = ?');
         $q->execute([$idRestaurante]);
         return array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
-    }
-
-    /**
-     * Apaga um restaurante SEM movimento (o servico confere antes) e tudo que e so dele. Os logs ficam (sem o vinculo com as
-     * contas apagadas). Deve rodar dentro de transacao.
-     */
-    public function excluir(int $id): void
-    {
-        $contas = $this->idsContas($id);
-        if ($contas !== []) {
-            $marcas = implode(',', array_fill(0, count($contas), '?'));
-            $this->db->prepare("UPDATE log_user SET id_user = NULL WHERE id_user IN ($marcas)")->execute($contas);
-            $this->db->prepare("UPDATE contas_financeiras SET id_user = NULL WHERE id_user IN ($marcas)")->execute($contas);
-            foreach (['user_sessoes_lembradas', 'user_codigos_recuperacao', 'entregador_posicoes'] as $tabela) {
-                $this->db->prepare("DELETE FROM $tabela WHERE id_user IN ($marcas)")->execute($contas);
-            }
-        }
-        $tabelas = [
-            'produto_insumos', 'produtos', 'categorias', 'insumos', 'mesas', 'restaurante_horarios', 'restaurante_areas_entrega',
-            'restaurante_entrega_pagamento', 'restaurante_avisos_whatsapp', 'integracao_eventos', 'integracoes', 'outbox_eventos',
-            'asaas_clientes', 'asaas_clientes_salao', 'assinatura_faturas', 'assinaturas', 'contas_financeiras', 'entregador_posicoes',
-        ];
-        foreach ($tabelas as $tabela) {
-            $this->db->prepare("DELETE FROM $tabela WHERE id_restaurante = ?")->execute([$id]);
-        }
-        $this->db->prepare('DELETE FROM `user` WHERE id_restaurante = ?')->execute([$id]);
-        $this->db->prepare('DELETE FROM restaurantes WHERE id = ?')->execute([$id]);
     }
 
     /** @return array{0:string,1:list<mixed>} */
