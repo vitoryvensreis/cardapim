@@ -43,4 +43,30 @@ final class OrdemExclusao
         } while ($avancou && $restantes !== []);
         return [...$ordem, ...array_keys($restantes)];
     }
+
+    /**
+     * Tabelas que ficam presas em ciclo (nenhuma ordem resolve so com estas arestas).
+     * @param list<string> $tabelas @param list<array{0:string,1:string}> $arestas
+     * @return list<string>
+     */
+    public static function emCiclo(array $tabelas, array $arestas): array
+    {
+        $ordem = self::ordenar($tabelas, $arestas);
+        $resolvidas = [];
+        $dentro = array_flip($tabelas);
+        foreach ($ordem as $t) {
+            $livre = true;
+            foreach ($arestas as [$filho, $pai]) {
+                if ($pai === $t && $filho !== $pai && isset($dentro[$filho]) && !isset($resolvidas[$filho])) {
+                    $livre = false;
+                    break;
+                }
+            }
+            if (!$livre) {
+                break;
+            }
+            $resolvidas[$t] = true;
+        }
+        return array_values(array_diff($ordem, array_keys($resolvidas)));
+    }
 }
