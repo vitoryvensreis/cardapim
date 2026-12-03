@@ -63,3 +63,7 @@
 }
 .config-email-erro .icon { flex: 0 0 auto; margin-top: .15rem; }
 .config-email-teste { margin-top: 1.25rem; max-width: 32rem; }
+
+/* Excluir restaurante com historico (cadastro de teste) */
+.gestao-check { display: flex; align-items: flex-start; gap: .6rem; flex: 1 1 100%; color: var(--c-ink); font-size: .9rem; cursor: pointer; }
+.gestao-check input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .1rem; accent-color: var(--c-wine); }

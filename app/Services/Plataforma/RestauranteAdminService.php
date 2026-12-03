@@ -20,7 +20,7 @@ use Throwable;
 
 /**
  * Restaurantes pela administracao da plataforma: cadastrar (com gerente e plano), editar dados, liberar/suspender/desativar,
- * trocar o plano (inclusive privado) e excluir quem ainda nao teve movimento. Tudo com log em log_user.
+ * trocar o plano (inclusive privado) e excluir (cadastro de engano ou de teste, inclusive com pedidos). Tudo com log em log_user.
  */
 final class RestauranteAdminService
 {
@@ -139,8 +139,11 @@ final class RestauranteAdminService
         return (new AssinaturaService($this->db, $this->autor, $id))->assinar($planoId, true);
     }
 
-    /** Exclui de vez so restaurante sem movimento; pede o endereco (slug) digitado para confirmar. */
-    public function excluir(int $id, string $confirmacao): Resultado
+    /**
+     * Exclui de vez o restaurante. Pede o endereco (slug) digitado e, se ja houve pedidos, caixas ou financeiro (cadastro
+     * de teste), tambem a marcacao "apagar o historico". Nunca apaga NFC-e de producao nem faturas pagas a plataforma.
+     */
+    public function excluir(int $id, string $confirmacao, bool $apagarHistorico = false): Resultado
     {
         $r = $this->repo->buscar($id);
         if ($r === null) {
@@ -149,9 +152,14 @@ final class RestauranteAdminService
         if (trim($confirmacao) !== (string) $r['slug']) {
             return Resultado::falha('Para excluir, digite exatamente o endereço do restaurante: ' . $r['slug']);
         }
-        $bloqueio = self::motivoNaoExcluir($this->repo->movimento($id));
+        $movimento = $this->repo->movimento($id);
+        $bloqueio = self::motivoNaoExcluir($movimento);
         if ($bloqueio !== null) {
             return Resultado::falha($bloqueio);
+        }
+        $historico = self::historico($movimento);
+        if ($historico !== null && !$apagarHistorico) {
+            return Resultado::falha('Este restaurante já tem ' . $historico . '. Marque "Apagar também todo o histórico" para confirmar.');
         }
         $vigente = (new AssinaturaRepository($this->db))->vigente($id);
         if ($vigente !== null && $vigente['asaas_assinatura_id'] !== null) {
@@ -169,40 +177,37 @@ final class RestauranteAdminService
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            throw $erro;
+            error_log('Excluir restaurante ' . $id . ': ' . $erro->getMessage());
+            return Resultado::falha('Não foi possível excluir: algum dado do restaurante ainda está ligado a outro registro. Nada foi apagado.');
         }
         LogoUpload::apagar($r['logo_path'] !== null ? (string) $r['logo_path'] : null);
         Auditoria::registrar($this->autor, 'Restaurante excluído', sprintf(
-            '%s (%s, CNPJ %s): restaurante sem movimento apagado com %d conta(s) de equipe, cardápio e configurações.',
+            '%s (%s, CNPJ %s): restaurante apagado com %d conta(s) de equipe, cardápio e configurações%s.',
             $r['nome'],
             $r['slug'],
             $r['cnpj'] !== null ? Documento::formatarCnpj((string) $r['cnpj']) : 'não informado',
             $contas,
+            $historico !== null ? '; histórico apagado junto: ' . $historico : '',
         ));
         return Resultado::sucesso('Restaurante "' . $r['nome'] . '" excluído.');
     }
 
     /**
-     * null = pode excluir. Com pedidos, caixas, contas, faturas pagas ou integracoes ligadas, so desativar.
-     * @param array{pedidos:int, caixas:int, contas_financeiras:int, faturas_pagas:int, integracoes:list<string>} $m
+     * O que IMPEDE excluir (null = pode). Notas fiscais de producao e faturas pagas sao guarda obrigatoria; integracoes
+     * ligadas precisam ser desconectadas antes para nao deixar nada ativo fora do Cardapim.
+     * @param array{notas_fiscais?:int, faturas_pagas:int, integracoes:list<string>} $m
      */
     public static function motivoNaoExcluir(array $m): ?string
     {
         $tem = [];
-        if ($m['pedidos'] > 0) {
-            $tem[] = $m['pedidos'] === 1 ? '1 pedido' : $m['pedidos'] . ' pedidos';
-        }
-        if ($m['caixas'] > 0) {
-            $tem[] = 'caixas abertos';
-        }
-        if ($m['contas_financeiras'] > 0) {
-            $tem[] = 'contas no financeiro';
+        if (($m['notas_fiscais'] ?? 0) > 0) {
+            $tem[] = $m['notas_fiscais'] === 1 ? '1 nota fiscal emitida' : $m['notas_fiscais'] . ' notas fiscais emitidas';
         }
         if ($m['faturas_pagas'] > 0) {
-            $tem[] = 'faturas pagas';
+            $tem[] = 'mensalidades pagas à plataforma';
         }
         if ($tem !== []) {
-            return 'Este restaurante já tem ' . implode(', ', $tem) . '. Para não perder o histórico, use "Desativar" em vez de excluir.';
+            return 'Este restaurante tem ' . implode(' e ', $tem) . ', que precisam ficar guardadas por lei. Use "Desativar" em vez de excluir.';
         }
         if ($m['integracoes'] !== []) {
             return 'Desconecte antes as integrações do restaurante (' . implode(', ', array_map(static fn (string $p): string => match ($p) {
@@ -210,6 +215,29 @@ final class RestauranteAdminService
             }, $m['integracoes'])) . '): entre no painel dele > Integrações.';
         }
         return null;
+    }
+
+    /**
+     * Movimento que sera apagado junto, em texto ("3 pedidos, caixas e contas no financeiro"); null = cadastro sem uso.
+     * @param array{pedidos:int, caixas:int, contas_financeiras:int} $m
+     */
+    public static function historico(array $m): ?string
+    {
+        $tem = [];
+        if ($m['pedidos'] > 0) {
+            $tem[] = $m['pedidos'] === 1 ? '1 pedido' : $m['pedidos'] . ' pedidos';
+        }
+        if ($m['caixas'] > 0) {
+            $tem[] = $m['caixas'] === 1 ? '1 caixa' : $m['caixas'] . ' caixas';
+        }
+        if ($m['contas_financeiras'] > 0) {
+            $tem[] = 'contas no financeiro';
+        }
+        if ($tem === []) {
+            return null;
+        }
+        $ultimo = array_pop($tem);
+        return $tem === [] ? $ultimo : implode(', ', $tem) . ' e ' . $ultimo;
     }
 
     public static function rotuloStatus(string $status): string

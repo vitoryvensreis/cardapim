@@ -93,6 +93,8 @@ final class RestauranteAdminRepository
             'caixas' => (int) $um('SELECT COUNT(*) FROM caixas WHERE id_restaurante = ?'),
             'contas_financeiras' => (int) $um('SELECT COUNT(*) FROM contas_financeiras WHERE id_restaurante = ?'),
             'faturas_pagas' => (int) $um("SELECT COUNT(*) FROM assinatura_faturas WHERE id_restaurante = ? AND status = 'paga'"),
+            // NFC-e de producao (ambiente 1) que chegou a SEFAZ: guarda obrigatoria, nunca apagar.
+            'notas_fiscais' => (int) $um("SELECT COUNT(*) FROM fiscal_documentos WHERE id_restaurante = ? AND ambiente = 1 AND status IN ('enviando', 'incerta', 'autorizada', 'cancelada')"),
             'integracoes' => array_map('strval', $integracoes->fetchAll(PDO::FETCH_COLUMN)),
             'produtos' => (int) $um('SELECT COUNT(*) FROM produtos WHERE id_restaurante = ?'),
         ];
@@ -124,30 +126,88 @@ final class RestauranteAdminRepository
     }
 
     /**
-     * Apaga um restaurante SEM movimento (o servico confere antes) e tudo que e so dele. Os logs ficam (sem o vinculo com as
-     * contas apagadas). Deve rodar dentro de transacao.
+     * Apaga o restaurante e TUDO que e dele (o servico confere antes o que impede). As tabelas saem do proprio banco
+     * (toda tabela com id_restaurante), entao modulos novos entram sozinhos. Referencias de fora que aceitam vazio
+     * (ex.: log_user.id_user) viram NULL: os logs ficam. Deve rodar dentro de transacao.
      */
     public function excluir(int $id): void
     {
-        $contas = $this->idsContas($id);
-        if ($contas !== []) {
-            $marcas = implode(',', array_fill(0, count($contas), '?'));
-            $this->db->prepare("UPDATE log_user SET id_user = NULL WHERE id_user IN ($marcas)")->execute($contas);
-            $this->db->prepare("UPDATE contas_financeiras SET id_user = NULL WHERE id_user IN ($marcas)")->execute($contas);
-            foreach (['user_sessoes_lembradas', 'user_codigos_recuperacao', 'entregador_posicoes'] as $tabela) {
-                $this->db->prepare("DELETE FROM $tabela WHERE id_user IN ($marcas)")->execute($contas);
+        $tabelas = $this->tabelasDoRestaurante();
+        $chaves = $this->chavesEstrangeiras();
+        $apagar = array_fill_keys([...$tabelas, 'restaurantes'], true);
+
+        // 1) Referencias opcionais (coluna aceita NULL e sem regra automatica) sao esvaziadas, quebrando ciclos.
+        $arestas = [];
+        foreach ($chaves as $fk) {
+            if (!isset($apagar[$fk['pai']]) || in_array($fk['regra'], ['CASCADE', 'SET NULL'], true)) {
+                continue;
             }
+            $deFora = !isset($apagar[$fk['filho']]);
+            if (!$fk['opcional']) {
+                if (!$deFora) {
+                    $arestas[] = [$fk['filho'], $fk['pai']];
+                }
+                continue; // de fora e obrigatoria: o banco recusa e a transacao desfaz.
+            }
+            $sets = implode(', ', array_map(static fn (string $c): string => self::id($c) . ' = NULL', $fk['colunas']));
+            if ($deFora) {
+                $alvo = $fk['pai'] === 'restaurantes' ? '?' : 'SELECT ' . self::id($fk['referencias'][0]) . ' FROM ' . self::id($fk['pai']) . ' WHERE id_restaurante = ?';
+                if (count($fk['colunas']) !== 1 || ($fk['pai'] === 'restaurantes' && $fk['referencias'][0] !== 'id')) {
+                    continue; // composta vinda de fora: rara; o banco decide.
+                }
+                $sql = 'UPDATE ' . self::id($fk['filho']) . " SET $sets WHERE " . self::id($fk['colunas'][0]) . " IN ($alvo)";
+            } elseif ($fk['filho'] !== 'restaurantes') {
+                $sql = 'UPDATE ' . self::id($fk['filho']) . " SET $sets WHERE id_restaurante = ?";
+            } else {
+                continue;
+            }
+            $this->db->prepare($sql)->execute([$id]);
         }
-        $tabelas = [
-            'produto_insumos', 'produtos', 'categorias', 'insumos', 'mesas', 'restaurante_horarios', 'restaurante_areas_entrega',
-            'restaurante_entrega_pagamento', 'restaurante_avisos_whatsapp', 'integracao_eventos', 'integracoes', 'outbox_eventos',
-            'asaas_clientes', 'asaas_clientes_salao', 'assinatura_faturas', 'assinaturas', 'contas_financeiras', 'entregador_posicoes',
-        ];
-        foreach ($tabelas as $tabela) {
-            $this->db->prepare("DELETE FROM $tabela WHERE id_restaurante = ?")->execute([$id]);
+
+        // 2) Apaga das folhas para a raiz.
+        foreach (OrdemExclusao::ordenar($tabelas, $arestas) as $tabela) {
+            $this->db->prepare('DELETE FROM ' . self::id($tabela) . ' WHERE id_restaurante = ?')->execute([$id]);
         }
-        $this->db->prepare('DELETE FROM `user` WHERE id_restaurante = ?')->execute([$id]);
         $this->db->prepare('DELETE FROM restaurantes WHERE id = ?')->execute([$id]);
+    }
+
+    /** @return list<string> tabelas (nao views) com coluna id_restaurante */
+    private function tabelasDoRestaurante(): array
+    {
+        $q = $this->db->query(
+            "SELECT c.TABLE_NAME FROM information_schema.COLUMNS c
+               JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME AND t.TABLE_TYPE = 'BASE TABLE'
+              WHERE c.TABLE_SCHEMA = DATABASE() AND c.COLUMN_NAME = 'id_restaurante' AND c.TABLE_NAME <> 'restaurantes'"
+        );
+        return array_values(array_filter(array_map('strval', $q->fetchAll(PDO::FETCH_COLUMN)), static fn (string $t): bool => preg_match('/^\w+$/', $t) === 1));
+    }
+
+    /** @return list<array{filho:string, pai:string, colunas:list<string>, referencias:list<string>, regra:string, opcional:bool}> */
+    private function chavesEstrangeiras(): array
+    {
+        $q = $this->db->query(
+            "SELECT k.CONSTRAINT_NAME AS nome, k.TABLE_NAME AS filho, k.REFERENCED_TABLE_NAME AS pai, k.COLUMN_NAME AS coluna,
+                    k.REFERENCED_COLUMN_NAME AS referencia, r.DELETE_RULE AS regra, c.IS_NULLABLE AS nulo
+               FROM information_schema.KEY_COLUMN_USAGE k
+               JOIN information_schema.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND r.TABLE_NAME = k.TABLE_NAME
+               JOIN information_schema.COLUMNS c ON c.TABLE_SCHEMA = k.TABLE_SCHEMA AND c.TABLE_NAME = k.TABLE_NAME AND c.COLUMN_NAME = k.COLUMN_NAME
+              WHERE k.TABLE_SCHEMA = DATABASE() AND k.REFERENCED_TABLE_NAME IS NOT NULL
+              ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION"
+        );
+        $fks = [];
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $l) {
+            $k = $l['filho'] . '.' . $l['nome'];
+            $fks[$k] ??= ['filho' => (string) $l['filho'], 'pai' => (string) $l['pai'], 'colunas' => [], 'referencias' => [], 'regra' => strtoupper((string) $l['regra']), 'opcional' => true];
+            $fks[$k]['colunas'][] = (string) $l['coluna'];
+            $fks[$k]['referencias'][] = (string) $l['referencia'];
+            $fks[$k]['opcional'] = $fks[$k]['opcional'] && strtoupper((string) $l['nulo']) === 'YES';
+        }
+        return array_values(array_filter($fks, static fn (array $f): bool => preg_match('/^\w+$/', $f['filho'] . $f['pai'] . implode('', $f['colunas']) . implode('', $f['referencias'])) === 1));
+    }
+
+    private static function id(string $nome): string
+    {
+        return '`' . $nome . '`';
     }
 
     /** @return array{0:string,1:list<mixed>} */

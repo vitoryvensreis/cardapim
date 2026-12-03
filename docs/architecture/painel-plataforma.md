@@ -36,9 +36,14 @@ Rotas: `GET /painel/restaurantes` (`?busca=&status=&plano=&pagina=`), `GET /pain
 - **Situação**: Liberar (ativo), Suspender (pausa: equipe desconectada, cardápio fora do ar) e Desativar (fora do catálogo). Suspender e
   desativar pedem motivo, que vai para o log. Pendente e inadimplente continuam vindo da cobrança.
 - **Plano**: `AssinaturaService::assinar($plano, true)` aceita plano privado; plano pago gera/ajusta a cobrança no Asaas.
-- **Excluir**: só restaurante **sem movimento** (sem pedidos, caixas, contas no financeiro nem faturas pagas) e com as integrações
-  desconectadas; pede para digitar o endereço. Apaga contas, cardápio e configurações; os logs ficam (sem o vínculo com as contas
-  apagadas). Com movimento, a tela orienta a usar "Desativar".
+- **Excluir** (cadastro de engano ou de teste): pede para digitar o endereço. Se o restaurante já tem pedidos, caixas ou contas no
+  financeiro, a tela avisa o que será apagado e exige marcar "Apagar também todo o histórico". Continua **bloqueado** com NFC-e de
+  produção enviada à SEFAZ (guarda legal), com mensalidade paga à plataforma e com integração ligada (desconectar antes). Para cliente
+  real que saiu, usar "Desativar".
+  A exclusão (`RestauranteAdminRepository::excluir`) lê do próprio banco (`information_schema`) todas as tabelas com `id_restaurante`
+  e as chaves estrangeiras: esvazia as referências opcionais (ex.: `log_user.id_user`, os logs ficam), apaga das tabelas filhas para as
+  pais (`OrdemExclusao`) e por fim o restaurante, tudo em uma transação. Tabelas novas entram sozinhas. Se algo ainda impedir, nada é
+  apagado e a tela mostra o erro. Registro em Logs de auditoria com o histórico apagado.
 - Atalhos: "Ver cardápio" e "Abrir painel do restaurante" (o administrador entra em qualquer restaurante).
 
 ## Usuários

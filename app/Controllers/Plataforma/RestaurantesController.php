@@ -124,7 +124,7 @@ final class RestaurantesController extends BasePlataforma
         if ($rest === null) {
             return $this->voltar('/painel/restaurantes', 'erro', 'Restaurante não encontrado. Ele pode já ter sido excluído.');
         }
-        $res = (new RestauranteAdminService($this->db, $this->usuario))->excluir((int) $rest['id'], $this->post('confirmacao'));
+        $res = (new RestauranteAdminService($this->db, $this->usuario))->excluir((int) $rest['id'], $this->post('confirmacao'), $this->post('apagar_historico') === '1');
         return $this->responder($res, $res->ok ? '/painel/restaurantes' : '/painel/restaurantes/' . (int) $rest['id'] . '#excluir');
     }
 
@@ -153,6 +153,7 @@ final class RestaurantesController extends BasePlataforma
             'contas' => $repo->contas((int) $rest['id']),
             'movimento' => $movimento,
             'bloqueioExcluir' => RestauranteAdminService::motivoNaoExcluir($movimento),
+            'historicoExcluir' => RestauranteAdminService::historico($movimento),
             'assinatura' => (new AssinaturaRepository($this->db))->vigente((int) $rest['id']),
             'planos' => array_values(array_filter((new PlanoRepository($this->db))->listarTodos(), static fn (array $p): bool => (int) $p['ativo'] === 1)),
             'pageStyles' => ['css/plataforma-gestao.css'],

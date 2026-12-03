@@ -86,7 +86,7 @@ return static function (Router $router): void {
     $router->post('/painel/planos/{id}/ativo', [PlanosController::class, 'alternar']);
     $router->post('/painel/planos/{id}/excluir', [PlanosController::class, 'excluir']);
 
-    // Restaurantes: lista, cadastrar (com gerente e plano), ver/editar, situacao, plano e excluir (sem movimento).
+    // Restaurantes: lista, cadastrar (com gerente e plano), ver/editar, situacao, plano e excluir (engano ou teste).
     $router->get('/painel/restaurantes', [RestaurantesController::class, 'lista']);
     $router->get('/painel/restaurantes/novo', [RestaurantesController::class, 'novo']);
     $router->post('/painel/restaurantes', [RestaurantesController::class, 'criar']);
