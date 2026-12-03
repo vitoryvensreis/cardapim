@@ -124,10 +124,17 @@ esperar "conta excluida nao abre" "$(curl -s -o /dev/null -b "$aj" -w '%{http_co
 
 echo "Restaurantes: excluir"
 pagina "$aj" "$p/restaurantes/$rmodelo" >/dev/null
-contem "restaurante com pedidos nao pode excluir" "$tmp/pagina.html" 'use &quot;Desativar&quot; em vez de excluir\|use "Desativar" em vez de excluir'
-enviar "$aj" "$p/restaurantes/$rid/excluir" confirmacao=errado >/dev/null; aviso "$aj" "$p/restaurantes/$rid" > "$tmp/msg.txt"
+contem "restaurante ativo com pedidos nao mostra o excluir" "$tmp/pagina.html" 'suspenda ou desative o restaurante\|Desconecte antes as integrações'
+enviar "$aj" "$p/restaurantes/$rmodelo/excluir" "confirmacao=$slug" "senha=$senha" >/dev/null; aviso "$aj" "$p/restaurantes/$rmodelo" > "$tmp/msg.txt"
+contem "restaurante ativo com pedidos recusado no servidor" "$tmp/msg.txt" 'suspenda ou desative o restaurante\|Desconecte antes as integrações\|Apagar também todo o histórico'
+esperar "restaurante modelo continua existindo" "$(pagina "$aj" "$p/restaurantes/$rmodelo")" "200"
+enviar "$aj" "$p/restaurantes/$rid/excluir" confirmacao=errado "senha=$senha" >/dev/null; aviso "$aj" "$p/restaurantes/$rid" > "$tmp/msg.txt"
 contem "excluir com endereco errado" "$tmp/msg.txt" "Para excluir, digite exatamente o endereço do restaurante: $rslug"
-esperar "exclui o restaurante sem movimento" "$(enviar "$aj" "$p/restaurantes/$rid/excluir" "confirmacao=$rslug")" "303 $p/restaurantes"
+enviar "$aj" "$p/restaurantes/$rid/excluir" "confirmacao=$rslug" >/dev/null; aviso "$aj" "$p/restaurantes/$rid" > "$tmp/msg.txt"
+contem "excluir sem senha recusado" "$tmp/msg.txt" "Senha incorreta"
+enviar "$aj" "$p/restaurantes/$rid/excluir" "confirmacao=$rslug" "senha=senha-errada" >/dev/null; aviso "$aj" "$p/restaurantes/$rid" > "$tmp/msg.txt"
+contem "excluir com senha errada recusado" "$tmp/msg.txt" "Senha incorreta"
+esperar "exclui o restaurante sem movimento" "$(enviar "$aj" "$p/restaurantes/$rid/excluir" "confirmacao=$rslug" "senha=$senha")" "303 $p/restaurantes"
 esperar "restaurante excluido nao abre" "$(curl -s -o /dev/null -b "$aj" -w '%{http_code} %{redirect_url}' "$p/restaurantes/$rid")" "303 $p/restaurantes"
 esperar "gerente do restaurante excluido nao entra" "$(login "$nj" "maria.$id" Praia-milho-4821 | cut -d' ' -f1)" "401"
 esperar "cardapio excluido some" "$(curl -s -o /dev/null -w '%{http_code}' "$base/$rslug")" "404"
