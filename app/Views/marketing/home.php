@@ -437,7 +437,7 @@ $sprite = AssetUrl::asset('icons/lucide.svg');
 <?php if ($descricaoPlano !== ''): ?>
     <p class="oferta-plano-descricao"><?= $descricaoPlano ?></p>
 <?php endif; ?>
-    <a class="btn btn-primary" href="/cadastro?plano_id=<?= (int) $plano['id'] ?>" aria-label="Criar minha conta no plano <?= $nome ?>">Criar minha conta</a>
+    <a class="btn btn-primary" href="/cadastro?plano_id=<?= (int) $plano['id'] ?>" aria-label="Assinar agora o plano <?= $nome ?>">Assinar agora</a>
   </article>
 <?php endforeach; ?>
 </div>
