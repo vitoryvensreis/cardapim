@@ -236,3 +236,7 @@ A visão **Pedidos e comandas** agrupa por ID interno (uma linha por pedido), mo
 ### Página inicial nova (landing)
 
 A home usa `layouts/home.php` com identidade própria (`public/assets/css/home.css`, fontes locais em `public/assets/fonts/`) isolada em `body.page-home`: a paleta global e as demais telas não mudam. Seções: hero com impressora de comandas, canais, mesas em tempo real (`#recursos`), link de pedido (`#como-funciona`), planos do banco (`#planos`) e chamada final. Animações em `public/assets/js/home-*.js`, locais e sem API. Detalhes em `docs/brand/identidade-visual.md`.
+
+### Cliente conectado até tocar em Sair
+
+No cardápio, quem entra com o código do WhatsApp continua conectado no aparelho até tocar em **Sair**, sem pedir outro código a cada visita. O cookie `cardapim_cliente` tem prazo de 400 dias, renovado no uso, e o token não é mais trocado a cada requisição (a troca desconectava o cliente com requisições simultâneas ou respostas perdidas). Detalhes em `docs/architecture/cardapio-cliente.md`.

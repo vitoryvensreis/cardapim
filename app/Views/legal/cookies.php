@@ -30,7 +30,7 @@ $legalLead = 'Quais cookies e registros no navegador o ' . marca() . ' usa, para
                 </div>
                 <div class="legal-item">
                     <h3><code>cardapim_cliente</code><span class="legal-tag">Necessário</span></h3>
-                    <p>Mantém o cliente conectado nos cardápios depois de confirmar o WhatsApp. Dura até 60 dias no mesmo aparelho.</p>
+                    <p>Mantém o cliente conectado nos cardápios depois de confirmar o WhatsApp, até ele tocar em "Sair". Sem uso por 400 dias, expira sozinho.</p>
                 </div>
                 <div class="legal-item">
                     <h3><code>cardapim_consentimento</code><span class="legal-tag">Necessário</span></h3>

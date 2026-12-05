@@ -83,7 +83,18 @@
 
   const avisar = () => ouvintes.forEach((f) => f(cliente));
 
-  const chamar = async (url, corpo) => {
+  // 419 = sessao do navegador renovada (ex.: pagina aberta por horas). O cliente continua conectado pelo
+  // aparelho lembrado: busca um token novo e repete o envio uma vez, sem pedir para recarregar a pagina.
+  const chamar = async (url, corpo, repetiu = false) => {
+    const dados = await enviar(url, corpo);
+    if (dados.http === 419 && corpo !== undefined && !repetiu) {
+      await enviar("/api/v1/cliente");
+      return chamar(url, corpo, true);
+    }
+    return dados;
+  };
+
+  const enviar = async (url, corpo) => {
     const opcoes = { credentials: "same-origin", headers: { Accept: "application/json" } };
     if (corpo !== undefined) {
       opcoes.method = "POST";

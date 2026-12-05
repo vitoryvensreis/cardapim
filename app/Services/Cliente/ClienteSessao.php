@@ -14,13 +14,18 @@ use Throwable;
 
 /**
  * Login do cliente final. Separado do login da equipe: usa a chave "cliente_id" na sessao e o cookie
- * "cardapim_cliente" (continua conectado por 60 dias no aparelho, com troca do token a cada uso).
+ * "cardapim_cliente": o cliente continua conectado no aparelho ate tocar em "Sair" (o prazo de 400 dias,
+ * limite dos navegadores, renova sozinho a cada uso). Assim nao gastamos outro codigo (WhatsApp/SMS) a cada visita.
+ * O token do aparelho NAO e trocado a cada requisicao: com troca, duas requisicoes ao mesmo tempo (ou uma
+ * resposta perdida no 4G) deixavam o cookie "velho" e desconectavam o cliente. Sair apaga o token no banco.
  * Logs em log_user sem id_user (eventos de cliente), com o numero mascarado.
  */
 final class ClienteSessao
 {
     public const COOKIE = 'cardapim_cliente';
-    public const DIAS = 60;
+    public const DIAS = 400;
+    /** Renova prazo e cookie no maximo uma vez por dia (evita escrita no banco a cada requisicao). */
+    private const RENOVAR_APOS_SEGUNDOS = 86400;
     private const CHAVE = 'cliente_id';
     private const MAX_APARELHOS = 10;
 
@@ -146,32 +151,37 @@ final class ClienteSessao
         self::enviarCookie($seletor . ':' . $validador, $expira);
     }
 
-    /** id do cliente se o cookie for valido (ja com o token trocado). Token errado = cookie copiado: encerra todos. */
+    /**
+     * id do cliente se o cookie for valido. O token continua o mesmo (requisicoes simultaneas nao se atrapalham);
+     * so o prazo e renovado, uma vez por dia. Validador errado: recusa este cookie e registra o alerta.
+     */
     private static function validarLembrado(PDO $db, string $cookie): ?int
     {
         if (preg_match('/\A([a-f0-9]{24}):([a-f0-9]{64})\z/', $cookie, $m) !== 1) {
             return null;
         }
-        $q = $db->prepare('SELECT id, id_cliente, validador_hash, expira_em FROM cliente_sessoes WHERE seletor = ?');
+        $q = $db->prepare('SELECT id, id_cliente, validador_hash, expira_em, ultimo_uso_em FROM cliente_sessoes WHERE seletor = ?');
         $q->execute([$m[1]]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
             return null;
         }
-        if ((string) $row['expira_em'] < date('Y-m-d H:i:s')) {
+        $agora = time();
+        if ((string) $row['expira_em'] < date('Y-m-d H:i:s', $agora)) {
             $db->prepare('DELETE FROM cliente_sessoes WHERE id = ?')->execute([(int) $row['id']]);
             return null;
         }
         if (!hash_equals((string) $row['validador_hash'], hash('sha256', $m[2]))) {
-            $db->prepare('DELETE FROM cliente_sessoes WHERE id_cliente = ?')->execute([(int) $row['id_cliente']]);
-            self::log($db, 'Cliente: alerta de segurança', sprintf('Cookie do cliente #%d inválido (possível cópia). Todos os aparelhos foram desconectados.', (int) $row['id_cliente']), (string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+            self::log($db, 'Cliente: alerta de segurança', sprintf('Cookie do cliente #%d com token inválido foi recusado neste aparelho.', (int) $row['id_cliente']), (string) ($_SERVER['REMOTE_ADDR'] ?? ''));
             return null;
         }
-        $novo = bin2hex(random_bytes(32));
-        $expira = time() + self::DIAS * 86400;
-        $db->prepare('UPDATE cliente_sessoes SET validador_hash = ?, expira_em = ?, ultimo_uso_em = ? WHERE id = ?')
-            ->execute([hash('sha256', $novo), date('Y-m-d H:i:s', $expira), date('Y-m-d H:i:s'), (int) $row['id']]);
-        self::enviarCookie($m[1] . ':' . $novo, $expira);
+        $ultimoUso = strtotime((string) ($row['ultimo_uso_em'] ?? '')) ?: 0;
+        if ($agora - $ultimoUso >= self::RENOVAR_APOS_SEGUNDOS) {
+            $expira = $agora + self::DIAS * 86400;
+            $db->prepare('UPDATE cliente_sessoes SET expira_em = ?, ultimo_uso_em = ? WHERE id = ?')
+                ->execute([date('Y-m-d H:i:s', $expira), date('Y-m-d H:i:s', $agora), (int) $row['id']]);
+            self::enviarCookie($cookie, $expira);
+        }
         return (int) $row['id_cliente'];
     }
 
