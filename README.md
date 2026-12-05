@@ -232,3 +232,7 @@ O cadastro de produtos permite habilitar encomendas, com antecedência e prazo m
 ### Relatórios: pedidos e comandas
 
 A visão **Pedidos e comandas** agrupa por ID interno (uma linha por pedido), mostra número diário, número corrido por restaurante, cliente, situação operacional e pagamento. O detalhe gerencial é somente leitura e está em `/{slug}/gerencia/financeiro/relatorios/pedidos/{id}`. Os filtros por produto e período selecionam pedidos correspondentes; o total integral e o valor dos itens filtrados são distintos. As demais visões permanecem baseadas nos itens. O CSV acompanha a visão selecionada.
+
+### Página inicial nova (landing)
+
+A home usa `layouts/home.php` com identidade própria (`public/assets/css/home.css`, fontes locais em `public/assets/fonts/`) isolada em `body.page-home`: a paleta global e as demais telas não mudam. Seções: hero com impressora de comandas, canais, mesas em tempo real (`#recursos`), link de pedido (`#como-funciona`), planos do banco (`#planos`) e chamada final. Animações em `public/assets/js/home-*.js`, locais e sem API. Detalhes em `docs/brand/identidade-visual.md`.
