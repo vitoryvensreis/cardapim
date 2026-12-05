@@ -99,7 +99,7 @@
 
 - `/{slug-do-restaurante}`: cardapio para o cliente pedir pelo celular, no estilo dos apps de delivery: capa, status aberto/fechado, horarios, busca, abas de categoria que acompanham a rolagem e produtos com botao "+". O status e o recebimento de pedidos do link próprio seguem o horário cadastrado em **Gerência > Perfil**, independentemente da disponibilidade no iFood.
 - **Sacola**: folha que sobe de baixo com observacao e quantidade; barra fixa "Ver sacola" no celular e painel lateral no computador; guardada no aparelho por 2 dias e **conferida no servidor** (preco e disponibilidade atuais) ao abrir a pagina.
-- **Login do cliente sem senha**: so numero do WhatsApp e nome. Codigo de 6 digitos enviado pelo **WhatsApp da plataforma** (`/painel/integracoes/whatsapp` precisa estar conectado), valido por 10 min, com limites de envio e tentativas; aparelho lembrado por 60 dias.
+- **Login do cliente sem senha**: so numero do WhatsApp e nome. Codigo de 6 digitos enviado pelo **WhatsApp da plataforma** (`/painel/integracoes/whatsapp` precisa estar conectado), valido por 10 min, com limites de envio e tentativas; aparelho lembrado ate o cliente tocar em Sair.
 - Tabelas `clientes` (nome, WhatsApp, CPF, endereco completo, ultimo acesso) e `cliente_sessoes`.
 - O botao "Continuar" leva para a finalizacao do pedido (secao acima).
 - **Seus pedidos**: na conta do cliente (botão com o nome no topo), o histórico de pedidos deste restaurante ou de todos, com status, itens e total; cada pedido abre o acompanhamento. Pedido em andamento aparece em destaque no topo do cardápio com "Acompanhar": basta voltar pelo link do restaurante.

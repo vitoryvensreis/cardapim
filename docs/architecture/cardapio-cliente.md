@@ -73,8 +73,12 @@ POSTs do cliente exigem o cabecalho `X-CSRF-Token` (419 sem ele) e corpo JSON de
 - SMS: texto curto sem acentos; a ultima linha `@deliveryzim.com.br #123456` deixa o Chrome no Android preencher o codigo
   sozinho (WebOTP, `cliente.js`); no iPhone o campo usa `autocomplete="one-time-code"`.
 - Sessao do cliente (`cliente_id`) separada da equipe; `session_regenerate_id` ao entrar.
-- "Lembrar aparelho": cookie `cardapim_cliente` (60 dias, HttpOnly, Secure, SameSite=Lax), seletor + validador com hash SHA-256 em `cliente_sessoes`,
-  rotacionado a cada uso; reuso de cookie antigo revoga todas as sessoes do cliente.
+- "Lembrar aparelho": cookie `cardapim_cliente` (HttpOnly, Secure, SameSite=Lax), seletor + validador com hash SHA-256 em `cliente_sessoes`.
+  O cliente continua conectado ate tocar em **Sair** (apaga o token no banco e o cookie): o prazo de 400 dias (limite dos
+  navegadores) renova sozinho, no maximo uma vez por dia. O token **nao** e trocado a cada uso: com a troca, requisicoes
+  simultaneas ou uma resposta perdida no 4G desconectavam o cliente e gastavam outro codigo de WhatsApp/SMS.
+  Validador errado: o cookie e recusado e o alerta vai para `log_user`. Ate 10 aparelhos por cliente.
+- `cliente.js`: se um envio voltar 419 (sessao do navegador renovada), busca um CSRF novo e repete uma vez.
 - Auditoria em `log_user` (sem `id_user`): "Cliente: login", "Cliente: cadastro", "Cliente: saiu", "Cliente: alerta de seguranca".
 - O navegador recebe so nome, primeiro nome e WhatsApp formatado; **nunca** CPF ou endereco.
 

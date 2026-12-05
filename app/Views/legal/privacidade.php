@@ -68,7 +68,7 @@ $legalLead = 'Quais dados o ' . marca() . ' usa, para quê, com quem compartilha
             <h2>6. Por quanto tempo guardamos</h2>
             <ul>
                 <li><strong>Sessão da equipe:</strong> encerra após 2 horas sem uso ou 12 horas desde o login. Com "Lembrar de mim", até 30 dias.</li>
-                <li><strong>Sessão do cliente no cardápio:</strong> até 60 dias no mesmo aparelho.</li>
+                <li><strong>Sessão do cliente no cardápio:</strong> até o cliente tocar em "Sair" no aparelho. Sem uso por 400 dias, encerra sozinha.</li>
                 <li><strong>Localização do entregador:</strong> só enquanto o turno está aberto.</li>
                 <li><strong>Registros de acesso:</strong> pelo menos 6 meses, como exige o Marco Civil da Internet.</li>
                 <li><strong>Pedidos, pagamentos e faturas:</strong> pelo prazo exigido pela legislação fiscal e contábil, em geral 5 anos.</li>

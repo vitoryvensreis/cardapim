@@ -112,12 +112,23 @@ nao_contem "resposta nao traz CPF nem endereco" "$tmp/r.json" 'cpf'
 echo "Continua conectado e sai"
 lj="$tmp/so-cookie"
 grep -E 'cardapim_cliente' "$cj" > "$lj" || true
+cp "$lj" "$tmp/so-cookie-original"
 sessao "$lj" >/dev/null
 esperar "aparelho lembrado entra sozinho" "$(json "$tmp/sessao.json" cliente.nome)" "Cliente Teste CI"
+# O token do aparelho nao muda a cada uso: requisicoes ao mesmo tempo (ou uma resposta perdida) nao desconectam.
+for n in 1 2 3; do cp "$tmp/so-cookie-original" "$tmp/paralelo-$n"; done
+for n in 1 2 3; do curl -s -b "$tmp/paralelo-$n" -o "$tmp/paralelo-$n.json" "$base/api/v1/cliente" & done; wait
+for n in 1 2 3; do esperar "requisicao simultanea $n continua conectada" "$(json "$tmp/paralelo-$n.json" cliente.nome)" "Cliente Teste CI"; done
+cp "$tmp/so-cookie-original" "$tmp/cookie-de-novo"
+sessao "$tmp/cookie-de-novo" >/dev/null
+esperar "mesmo cookie usado de novo continua conectado" "$(json "$tmp/sessao.json" cliente.nome)" "Cliente Teste CI"
 csrf="$(sessao "$cj")"
 esperar "sair" "$(api "$cj" "$csrf" sair '{}')" "200"
 esperar "desconectado" "$(json "$tmp/r.json" cliente)" "null"
 grep -E 'cardapim_cliente' "$cj" | grep -q '[a-f0-9]\{24\}:' && falha "cookie continua valido apos sair" || ok "cookie apagado ao sair"
+cp "$tmp/so-cookie-original" "$tmp/cookie-apos-sair"
+sessao "$tmp/cookie-apos-sair" >/dev/null
+esperar "depois de Sair o cookie antigo nao entra mais" "$(json "$tmp/sessao.json" cliente)" "null"
 
 echo "Login de quem ja tem conta"
 cj2="$tmp/cliente2"
