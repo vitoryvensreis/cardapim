@@ -328,7 +328,8 @@ jobs:
           [[ "$page" == *'Demonstração Mensal'* ]]
           [[ "$page" == *'Demonstração Semestral'* ]]
           [[ "$page" == *'Demonstração Anual'* ]]
-          printf '%s' "$page" | grep -Eq 'href="/cadastro\?plano_id=[1-9][0-9]*"'
+          # Here-string em vez de pipe: com pipefail, grep -q sai no primeiro acerto e o printf de uma pagina grande recebe SIGPIPE (141).
+          grep -Eq 'href="/cadastro\?plano_id=[1-9][0-9]*"' <<< "$page"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/rota-inexistente)" = "404"
           # Views reais (o cadastro de verdade e testado em tests/http/planos-cadastro.sh).
           login="$(curl --fail --silent --show-error http://127.0.0.1:18080/login)"
