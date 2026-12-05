@@ -313,9 +313,13 @@ jobs:
           ws_pid=$!
           trap 'kill "$server_pid" "$fake_pid" "$ws_pid" 2>/dev/null || true; cat /tmp/cardapim-ws.log || true; echo "--- erros do servidor PHP ---"; grep -i "error\|warning\|exception" /tmp/cardapim-php.log | grep -v "padrao usad" | tail -n 40 || true' EXIT
           sleep 2
+          echo "DIAG inicio"; curl -s -o /tmp/diag-home.html -w 'DIAG home %{http_code} %{size_download}\n' http://127.0.0.1:18080/ || true
+          for s in '/assets/img/logo-colorida.svg' 'Seu restaurante cresce' 'id="planos"' 'Demonstração Mensal' 'Demonstração Semestral' 'Demonstração Anual' 'plano_id='; do grep -qF -- "$s" /tmp/diag-home.html && echo "DIAG ok $s" || echo "DIAG FALTA $s"; done
+          grep -o '<img[^>]*>' /tmp/diag-home.html | head -5 || true
           for path in / /login /cadastro /assets/css/core.css /assets/css/site.css /assets/css/pages.css /assets/js/core.js /assets/js/site.js /assets/js/forms.js /assets/icons/lucide.svg /assets/img/icone.svg; do
-            curl --fail --silent --show-error "http://127.0.0.1:18080$path" >/dev/null
+            echo "DIAG get $path"; curl --fail --silent --show-error "http://127.0.0.1:18080$path" >/dev/null
           done
+          echo "DIAG loop ok"
           code="$(curl --silent --show-error -o /tmp/cardapim-status.json -w '%{http_code}' -H 'Accept: application/json' http://127.0.0.1:18080/status)"
           test "$code" = "200"
           # Publico: so o campo "status" (healthcheck do deploy). Pagina e detalhes sao do adm master (tests/http/painel-adm.sh).
