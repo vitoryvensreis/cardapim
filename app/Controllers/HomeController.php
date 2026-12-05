@@ -33,6 +33,6 @@ final class HomeController
             'seo' => ['jsonLd' => Seo::jsonLdInicio(), 'palavrasChave' => Seo::palavrasChaveInicio()],
             'planos' => $planos,
             'planosIndisponiveis' => $planosIndisponiveis,
-        ]));
+        ], 'layouts/home'));
     }
 }

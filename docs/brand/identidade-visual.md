@@ -38,20 +38,17 @@ Os arquivos CSS antes padronizados em 900 foram ajustados para 700, evitando uma
 
 Os arquivos das logomarcas e ícones oficiais permanecem intactos.
 
-## Hero e demonstração da landing
+## Página inicial (landing) — versão 12/2026
 
-A home mantém título, descrição, ações, três vantagens e o painel interativo na ordem estabelecida. A headline usa `letter-spacing: -.018em` em telas amplas e `-.012em` em celulares para legibilidade consistente. O mockup **não é screenshot nem sistema real**: é uma demonstração local isolada da API e do banco, baseada na organização visual do painel gerencial e do caixa.
+A home tem layout e identidade próprios, sem alterar o restante do sistema:
 
-- `app/Views/marketing/_demo.php`: estrutura semântica com botões para Visão geral, Pedidos e Caixa
-- `public/assets/css/site-demo.css`: estilos próprios, rolagem interna, navegação por teclado e alvos de toque confortáveis
-- `public/assets/js/site-demo.js`: roteiro de chegada do pedido, aceite, abertura do caixa e adição de produto ilustrativo; interação manual com os mesmos controles
-- O roteiro é **contínuo e cumulativo**: chega pedido, o status muda, o caixa abre e entram itens, sem zerar números nem exigir reinício. Métricas de exemplo começam em 248 pedidos, R$ 18.475,90 e 12 em preparo
-- Hover não pausa nem reinicia. Ao interagir por mouse, toque ou teclado, a tela escolhida fica estável para não atrapalhar os controles, enquanto os indicadores continuam se atualizando
-- Sem botão Reiniciar, aviso "Demonstração", som, vibração, tilt ou requisições à API
-- Em `prefers-reduced-motion`, a animação automática não inicia, mas os botões permanecem operantes
-- No celular, os três destinos são apresentados como abas superiores e o conteúdo interno pode rolar sem recortar controles. Em tablets e desktops, a navegação lateral se assemelha à interface real
-
-O selo "Tudo conectado" e o efeito 3D ao mover o mouse foram removidos. As demais seções da landing e a identidade vinho, branco e laranja foram mantidas.
+- `app/Views/layouts/home.php`: mesmo `partials/head.php` (SEO, aviso de cookies, rastreamento), rodapé e aviso de cookies das páginas públicas; `body.page-marketing.page-home`.
+- `public/assets/css/home.css`: paleta carvão `#1b1210`, laranja `#ff4a1c`, creme `#fff3dc`, verde-limão `#d7f34a`; DM Sans (texto) e Novecento UltraBold (títulos). Todos os tokens ficam em `.page-home`, então `core.css` (vinho `#651424`) e as demais telas não mudam.
+- `public/assets/fonts/`: DM Sans 400/500/700 e Novecento 800 servidas localmente (não dependem do aceite de cookies). Licença da Novecento confirmada pelo responsável do produto.
+- `app/Views/marketing/home.php`, na ordem: hero com impressora de comandas (botões iFood, Cardápio online e Salão; papel destacável), faixa de canais (WhatsApp API oficial, 99Food em breve), **Recursos** `#recursos` (mesas em tempo real), **Como funciona** `#como-funciona` (link de pedido: celular do cliente e painel da loja em loop), **Planos** `#planos` (planos públicos do banco, funções iguais em todos, módulo fiscal e Agente de IA "Em breve", Personalizado sob consulta) e chamada final.
+- `public/assets/js/home-impressora.js`, `home-tempo-real.js` e `home-link-demo.js`: animações locais, sem API nem banco. Pausam fora da tela e respeitam `prefers-reduced-motion` (estado estático).
+- Dados das animações (Restaurante Modelo, Smash duplo, clientes) são ilustrativos.
+- A demonstração antiga (`marketing/_demo.php`, `site-demo.css/js`) saiu da home; os arquivos continuam no repositório e `layouts/marketing.php` segue igual para as outras páginas públicas.
 
 ## Regras de implementacao
 

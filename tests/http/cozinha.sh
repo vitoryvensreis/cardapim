@@ -58,7 +58,7 @@ igual "$(status "$tmp/outro" "$g/cozinha/conteudo")" 403 'fragmento isolado'
 
 # A landing continua publica, sem o balão removido da hero.
 igual "$(curl -s -o "$tmp/pagina.html" -w '%{http_code}' "$base/")" 200 'landing publica sem login'
-tem 'data-hero-demo'
+tem 'data-impressora'
 nao_tem 'class="float-connected"'
 nao_tem '<small>ao vivo</small>'
 nao_tem 'class="live-dot"'

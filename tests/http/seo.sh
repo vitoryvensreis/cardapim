@@ -51,67 +51,55 @@ contem "home preserva como funciona" "$tmp/home.html" 'id="como-funciona"'
 contem "headline nova e curta" "$tmp/home.html" 'Seu restaurante cresce.'
 contem "headline apresenta a marca" "$tmp/home.html" 'Deliveryzim acompanha.'
 nao_contem "texto anterior removido" "$tmp/home.html" 'A bagunça não precisa acompanhar.'
-contem "demonstracao navegavel da home" "$tmp/home.html" 'data-hero-demo'
-contem "demo tem aba de pedidos" "$tmp/home.html" 'data-demo-screen="orders"'
-contem "demo tem aba de caixa" "$tmp/home.html" 'data-demo-screen="cash"'
-contem "pedido recebido no modo demo" "$tmp/home.html" 'data-demo-action="receive"'
-contem "caixa pode ser aberto no modo demo" "$tmp/home.html" 'data-demo-action="open"'
-contem "produto pode ser adicionado no modo demo" "$tmp/home.html" 'data-demo-action="add"'
-contem "demo preserva icones e dados ilustrativos" "$tmp/home.html" 'Restaurante Modelo'
-contem "painel inicia com pedidos expressivos" "$tmp/home.html" 'data-demo-count>248'
-contem "painel inicia com faturamento expressivo" "$tmp/home.html" 'R$ 18.475,90'
-contem "painel inicia com cozinha movimentada" "$tmp/home.html" 'data-demo-preparing>12'
-nao_contem "sem aviso demonstração" "$tmp/home.html" '>Demonstração</span>'
-nao_contem "sem texto ilustrativo" "$tmp/home.html" 'Movimento ilustrativo'
-nao_contem "sem botao de reiniciar" "$tmp/home.html" 'data-demo-action="restart"'
-nao_contem "sem explicacao de simulacao" "$tmp/home.html" 'Simular chegada de pedido'
-nao_contem "mockup antigo removido" "$tmp/home.html" 'class="dashboard"'
-nao_contem "sem balão tudo conectado" "$tmp/home.html" 'float-connected'
-nao_contem "sem efeito de mouse no mockup" "$tmp/home.html" 'data-tilt'
-contem "lista de vantagens preservada" "$tmp/home.html" 'class="hero-points"'
-contem "botões de ação preservados" "$tmp/home.html" 'class="hero-actions"'
-# Garante ordem semântica e a configuração responsiva no CSS externo.
+# Landing nova: layout proprio (layouts/home.php), identidade isolada em css/home.css e animacoes em js/home-*.js.
+contem "layout proprio da home" "$tmp/home.html" 'class="page-marketing page-home"'
+contem "CSS da home carregado" "$tmp/home.html" '/assets/css/home.css'
+contem "animacao da impressora carregada" "$tmp/home.html" '/assets/js/home-impressora.js'
+contem "animacao das mesas carregada" "$tmp/home.html" '/assets/js/home-tempo-real.js'
+contem "animacao do link de pedido carregada" "$tmp/home.html" '/assets/js/home-link-demo.js'
+nao_contem "demo antiga fora da home" "$tmp/home.html" 'data-hero-demo'
+nao_contem "CSS da demo antiga fora da home" "$tmp/home.html" '/assets/css/site-demo.css'
+nao_contem "home sem FAQ" "$tmp/home.html" 'id="faq"'
+contem "impressora de pedidos na hero" "$tmp/home.html" 'data-impressora'
+contem "botoes de canal na impressora" "$tmp/home.html" 'data-canal="ifood"'
+contem "faixa de canais" "$tmp/home.html" 'class="section canais"'
+contem "WhatsApp pela API oficial" "$tmp/home.html" 'API oficial'
+contem "recursos aponta o tempo real" "$tmp/home.html" 'class="section tempo-real" id="recursos"'
+contem "mesas clicaveis" "$tmp/home.html" 'class="tr-mesa" data-mesa="8"'
+contem "como funciona aponta o link de pedido" "$tmp/home.html" 'class="section link-pedido" id="como-funciona"'
+contem "demonstracao do link de pedido" "$tmp/home.html" 'data-link-demo'
+contem "demo preserva dados ilustrativos" "$tmp/home.html" 'Restaurante Modelo'
+contem "planos apontam a secao de assinatura" "$tmp/home.html" 'class="section oferta" id="planos"'
+contem "funcoes iguais em todos os planos" "$tmp/home.html" 'Tudo isso em todos os planos'
+contem "modulo fiscal listado" "$tmp/home.html" 'Módulo fiscal (NFC-e)'
+contem "agente de IA marcado como em breve" "$tmp/home.html" 'Agente de IA no WhatsApp <em>Em breve</em>'
+contem "plano leva ao cadastro" "$tmp/home.html" '/cadastro?plano_id='
+contem "chamada final" "$tmp/home.html" 'a partir de hoje.'
+contem "icones do sprite oficial" "$tmp/home.html" '/assets/icons/lucide.svg'
+nao_contem "sem caminhos do pacote estatico" "$tmp/home.html" '../_comum'
+# Ordem das secoes.
 if php -r '
   $html = file_get_contents($argv[1]);
-  $start = strpos($html, "<section class=\"hero\"");
-  $finish = strpos($html, "<section class=\"channels\"");
-  if ($start === false || $finish === false || $finish <= $start) exit(1);
-  $hero = substr($html, $start, $finish - $start);
-  $tokens = ["class=\"hero-title\"", "class=\"hero-lead\"", "class=\"hero-actions\"", "class=\"hero-points\"", "class=\"hero-visual\""];
-  $previous = -1;
-  foreach ($tokens as $token) {
-    $current = strpos($hero, $token);
-    if ($current === false || $current <= $previous) exit(1);
-    $previous = $current;
+  $ordem = ["<section class=\"hero\"", "<section class=\"section canais\"", "id=\"recursos\"", "id=\"como-funciona\"", "id=\"planos\"", "class=\"section planos-final\""];
+  $anterior = -1;
+  foreach ($ordem as $token) {
+    $atual = strpos($html, $token);
+    if ($atual === false || $atual <= $anterior) exit(1);
+    $anterior = $atual;
   }
-' "$tmp/home.html"; then ok "ordem hero: titulo, descricao, acoes, vantagens, painel"; else falha "ordem visual da hero alterada"; fi
-curl -s "$base/assets/css/site.css" > "$tmp/site.css"
-curl -s "$base/assets/css/site-demo.css" > "$tmp/site-demo.css"
-curl -s "$base/assets/js/site-demo.js" > "$tmp/site-demo.js"
-contem "CSS do demo carregado na pagina" "$tmp/home.html" '/assets/css/site-demo.css'
-contem "JS do demo carregado na pagina" "$tmp/home.html" '/assets/js/site-demo.js'
-contem "demo rola internamente sem cortar controles" "$tmp/site-demo.css" 'overflow-y: auto'
-contem "demo usa toque sem atraso" "$tmp/site-demo.css" 'touch-action: manipulation'
-contem "demo tem estilo proprio para celular" "$tmp/site-demo.css" '@media (max-width: 39.99rem)'
-contem "demo tem estilo proprio para tablet" "$tmp/site-demo.css" '@media (max-width: 63.99rem)'
-nao_contem "mouse nao interrompe roteiro" "$tmp/site-demo.js" 'pointerenter'
-contem "teclado fixa tela sem pausar metricas" "$tmp/site-demo.js" 'focusin'
-contem "roteiro pausa ao ocultar pagina" "$tmp/site-demo.js" 'document.hidden'
-contem "animacao em ciclo continuo" "$tmp/site-demo.js" 'window.setInterval'
-contem "sequencia sem reset" "$tmp/site-demo.js" 'nextStep = (nextStep + 1) % sequence.length'
-contem "atualizacao visual das metricas" "$tmp/site-demo.css" 'hero-demo-value'
-nao_contem "sem bloqueio por hover" "$tmp/site-demo.js" 'pointerInside'
-nao_contem "sem funcao reset" "$tmp/site-demo.js" 'function reset()'
-nao_contem "sem bloqueio por clique" "$tmp/site-demo.js" 'state.manual) return'
-
-contem "respeita reducao de movimento" "$tmp/site-demo.js" 'prefers-reduced-motion'
-nao_contem "roteiro sem API real" "$tmp/site-demo.js" 'fetch('
-nao_contem "sem tilt do cursor" "$tmp/site-demo.js" 'rotateY('
-contem "layout de hero centralizado" "$tmp/site.css" 'flex-direction: column; align-items: center; gap: 0'
-contem "titulo com espacamento natural" "$tmp/site.css" 'letter-spacing: -.018em'
-contem "breakpoint celular" "$tmp/site.css" '@media (max-width: 39.99rem)'
-contem "demo possui altura controlada no celular" "$tmp/site-demo.css" 'height: min(31rem, 78svh)'
-contem "breakpoint tablet" "$tmp/site.css" '@media (min-width: 40rem) and (max-width: 63.99rem)'
+' "$tmp/home.html"; then ok "ordem: hero, canais, tempo real, link de pedido, planos, chamada final"; else falha "ordem das secoes da home alterada"; fi
+curl -s "$base/assets/css/home.css" > "$tmp/home.css"
+curl -s "$base/assets/js/home-tempo-real.js" > "$tmp/home-tempo-real.js"
+curl -s "$base/assets/js/home-link-demo.js" > "$tmp/home-link-demo.js"
+contem "identidade isolada na home" "$tmp/home.css" '.page-home {'
+contem "fonte local DM Sans" "$tmp/home.css" '../fonts/DMSans-Regular.ttf'
+contem "fonte local Novecento" "$tmp/home.css" '../fonts/Novecentosans-UltraBold.otf'
+esperar "fonte DM Sans publicada" "$(curl -s -o /dev/null -w '%{http_code}' "$base/assets/fonts/DMSans-Regular.ttf")" "200"
+esperar "fonte Novecento publicada" "$(curl -s -o /dev/null -w '%{http_code}' "$base/assets/fonts/Novecentosans-UltraBold.otf")" "200"
+contem "home respeita reducao de movimento (CSS)" "$tmp/home.css" 'prefers-reduced-motion'
+contem "mesas respeitam reducao de movimento" "$tmp/home-tempo-real.js" 'prefers-reduced-motion'
+contem "link de pedido respeita reducao de movimento" "$tmp/home-link-demo.js" 'prefers-reduced-motion'
+nao_contem "animacao sem API real" "$tmp/home-link-demo.js" 'fetch('
 contem "titulo padrao da pagina inicial" "$tmp/home.html" '<title>[^<]*Sistema para restaurantes, bares e delivery</title>'
 contem "descricao padrao" "$tmp/home.html" 'name="description" content="Organize pedidos, mesas, comandas'
 contem "og:locale pt_BR" "$tmp/home.html" 'property="og:locale" content="pt_BR"'
