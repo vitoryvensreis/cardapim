@@ -155,6 +155,14 @@ Guia da VPS: [docs/deploy/cloudpanel.md](docs/deploy/cloudpanel.md).
 
 A lista completa e o motivo de cada regra estão no [Mapa, seção 14](docs/MAPA-DO-PROJETO.md#14-regras-que-nunca-podem-ser-quebradas).
 
+### Cabeçalhos de segurança e proteção contra inundação
+
+- Toda resposta sai com `X-Frame-Options: SAMEORIGIN` (nenhuma tela abre dentro de outro site), `HSTS` (só em HTTPS), `Referrer-Policy`, `Permissions-Policy` e `nosniff` (`app/Core/CabecalhosSeguranca.php`).
+- A política de conteúdo (CSP) começa em modo de observação: não bloqueia nada e registra no log do PHP (`[Cardapim][CSP]`) o que bloquearia, via `POST /api/v1/seguranca/csp`. `CSP_MODO=bloquear` no `.env` liga o bloqueio depois de conferidos os avisos.
+- `Response::redirect` recusa qualquer endereço que o navegador trataria como outro domínio (`//`, `/\`, espaços e caracteres de controle).
+- Contadores do limite de tentativas vencidos são apagados a cada hora (`bin/limpar-rate-limit.php`, instalado pelo deploy).
+- Cloudflare + Nginx (IP real, limites por IP, firewall): [docs/deploy/cloudflare.md](docs/deploy/cloudflare.md).
+
 ## Licença
 
 Licença a definir. Até a inclusão de um arquivo `LICENSE`, não presuma direito de redistribuição ou uso comercial.

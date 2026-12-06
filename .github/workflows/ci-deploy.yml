@@ -69,6 +69,8 @@ jobs:
           find app bin bootstrap config database deploy dev public routes tests -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
           bash -n deploy/scripts/activate-release.sh
           bash -n deploy/scripts/install-expirar-pix-cron.sh
+          bash -n deploy/scripts/install-limpar-rate-limit-cron.sh
+          bash -n deploy/scripts/gerar-nginx-cloudflare-ips.sh
 
       - name: Validar Composer
         run: composer validate --no-check-publish
@@ -118,6 +120,7 @@ jobs:
           php tests/unit/saudacao.php
           php tests/unit/complementos.php
           php tests/unit/importar-cardapio.php
+          php tests/unit/seguranca-cabecalhos.php
           php tests/unit/whatsapp-sessoes.php
           php tests/unit/whatsapp-waha.php
           php tests/unit/avisos-loja.php
