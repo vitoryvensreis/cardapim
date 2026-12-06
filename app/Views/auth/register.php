@@ -8,7 +8,8 @@ use Cardapim\Services\Gerencia\AssinaturaService;
 
 $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $valor = static fn (string $c): string => (string) ($valores[$c] ?? '');
-$asideTitle = 'Comece pelo seu restaurante. O resto a gente organiza.';
+$asideTitle = 'Comece pelo seu restaurante.';
+$asideTitleEm = 'O resto a gente organiza.';
 $asideItems = [
     ['clipboard-list', 'Mesas e comandas', 'Veja o salão inteiro e feche contas sem confusão.'],
     ['bike', 'Delivery no mesmo fluxo', 'Pedidos de entrega junto com os do salão.'],
@@ -59,7 +60,7 @@ $temPago = array_filter($planos, static fn (array $p): bool => (float) $p['valor
     <div class="shell auth-layout">
         <?php require __DIR__ . '/../partials/auth-aside.php'; ?>
         <div class="auth-card auth-card-wide" data-reveal>
-            <h1 id="register-title">Crie sua conta.</h1>
+            <h1 id="register-title">Crie sua conta.<br> <em>Comece hoje.</em></h1>
             <p class="auth-lead">Em poucos minutos o seu restaurante está pronto para usar.</p>
 
             <?php if (isset($erros['geral'])): ?>

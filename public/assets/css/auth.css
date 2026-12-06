@@ -1,0 +1,305 @@
+/*
+ * Telas de acesso: login, cadastro, recuperar senha, senha nova e verificacao em duas etapas
+ * (app/Views/auth/*.php + layouts/auth.php).
+ * Mesma identidade da home (css/home.css): fundo laranja com ondas, cartao creme com borda carvao
+ * e sombra dura, titulos em Novecento. Tudo fica dentro de body.page-auth: nao altera core.css,
+ * o painel nem as outras paginas publicas. Carrega por ultimo, depois de pages.css.
+ */
+
+/* ---------- Fontes locais (as mesmas da home) ---------- */
+@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Novecento"; src: url("../fonts/Novecentosans-UltraBold.otf") format("opentype"); font-weight: 800; font-display: swap; }
+
+/* ---------- Tokens da home, escopados nas telas de acesso ---------- */
+.page-auth {
+  --c-wine: #1b1210;
+  --c-orange: #ff4a1c;
+  --c-orange-700: #d63f12;
+  --c-orange-100: #ffe7de;
+  --c-surface: #fffbf2;
+  --c-wine-950: #1b1210;
+  --c-wine-900: #231e1d;
+  --c-wine-800: #2d2827;
+  --c-wine-600: #443e3d;
+  --c-wine-400: #645c59;
+  --c-cream: #fff3dc;
+  --c-blush: #f7efe1;
+  --c-ink: #1b1210;
+  --c-muted: #645c59;
+  --c-line: #e6dccb;
+  --c-tracejado: #a18c70;
+  --f-display: "Novecento", "DM Sans", system-ui, sans-serif;
+  --f-head: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --r-button: 999px;
+  --sh-sm: 0 1px 2px rgb(27 18 16 / 6%), 0 2px 8px rgb(27 18 16 / 5%);
+  --sh-md: 0 10px 30px -12px rgb(27 18 16 / 22%);
+  --sh-lg: 0 30px 70px -28px rgb(27 18 16 / 45%);
+  --sh-orange: 0 14px 30px -12px rgb(255 74 28 / 60%);
+  font-family: var(--f-body);
+}
+.page-auth ::selection { background: var(--c-orange); color: var(--c-ink); }
+.page-auth .skip-link { background: var(--c-surface); }
+.page-auth .btn { border-radius: var(--r-button); }
+.page-auth .btn-primary { --btn-fg: var(--c-ink); }
+.page-auth .site-footer::before { background: radial-gradient(circle, rgb(255 74 28 / 16%), transparent 65%); }
+
+/* Aviso de cookies compacto, como na home. */
+.page-auth .consentimento { gap: .5rem; max-width: 34rem; padding: .75rem .9rem; background: var(--c-ink); max-height: calc(100dvh - 1.5rem); overflow-y: auto; color: var(--c-cream); }
+.page-auth .consentimento h2 { font-size: .95rem; color: var(--c-cream); }
+.page-auth .consentimento p { font-size: .8125rem; line-height: 1.4; color: var(--c-cream); }
+.page-auth .consentimento a { color: var(--c-cream); }
+.page-auth .consentimento-acoes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+.page-auth .consentimento-acoes .btn { min-height: 2.25rem; padding: .35rem .5rem; font-size: .78rem; text-align: center; white-space: normal; }
+.page-auth .consentimento-acoes .btn-primary { --btn-fg: var(--c-ink); box-shadow: none; }
+@media (min-width: 48rem) {
+  .page-auth .consentimento { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .page-auth .consentimento-acoes { justify-content: end; }
+}
+
+.page-auth {
+  --carvao: #1b1210;
+  --brasa: #7a1606;
+  --carvao-hover: #3a2a24;
+  --auth-campo: #fffaf0;
+  --auth-borda: 2px solid var(--carvao);
+  --auth-sombra: 5px 6px 0 var(--carvao);
+  --auth-sombra-sm: 3px 4px 0 var(--carvao);
+  --auth-ondas: repeating-radial-gradient(circle at 100% 100%, transparent 0 24px, rgb(27 18 16 / 10%) 25px 26px, transparent 27px 44px);
+  background: var(--c-cream);
+}
+.page-auth > svg[hidden] { display: none; }
+
+/* ---------- Cabeçalho igual ao da home ---------- */
+.page-auth .site-header--light {
+  background: rgb(255 243 220 / 98%);
+  border-bottom: 2px solid var(--carvao);
+  color: var(--c-ink);
+  box-shadow: none;
+}
+.page-auth .site-header--light.is-scrolled {
+  background: rgb(255 243 220 / 95%);
+  box-shadow: 0 12px 30px -23px #1b121070;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.page-auth .navbar { min-height: 4rem; }
+.page-auth .navbar .brand img { width: clamp(6.4rem, 12vw, 9rem); height: auto; }
+.page-auth .nav-links { background: var(--c-cream); }
+.page-auth .nav-links a { color: var(--c-ink); font-weight: 700; }
+.page-auth .nav-links a:is(:hover, [aria-current="page"]) { color: var(--c-orange-700); }
+.page-auth .nav-links .nav-links-mobile-only {
+  padding: .4rem .75rem;
+  border-radius: var(--r-button);
+  background: #c7390f;
+  color: var(--c-cream);
+}
+.page-auth .nav-login {
+  border-radius: var(--r-button);
+  background: transparent;
+  color: var(--c-ink);
+  border: 1px solid var(--c-line);
+}
+.page-auth .nav-login:hover { background: var(--c-blush); }
+.page-auth .nav-login[aria-current="page"] { border-color: var(--carvao); }
+.page-auth .nav-signup {
+  --btn-bg: #c7390f;
+  --btn-fg: var(--c-cream);
+  background-color: #c7390f;
+  border-color: #c7390f;
+  color: var(--c-cream);
+  box-shadow: none;
+  white-space: nowrap;
+}
+.page-auth .nav-signup:hover { --btn-bg: #aa2d0b; background-color: #aa2d0b; border-color: #aa2d0b; }
+.page-auth .nav-signup[aria-current="page"] { outline: 2px solid var(--carvao); outline-offset: 2px; }
+.page-auth .menu-toggle {
+  background: var(--c-surface);
+  color: var(--c-ink);
+  border-color: var(--c-line);
+}
+@media (max-width: 63.99rem) {
+  .page-auth .site-header .nav-links { top: calc(4rem + .35rem); border: 1px solid var(--c-line); }
+}
+@media (min-width: 64rem) {
+  .page-auth .nav-links { background: transparent; border: 0; box-shadow: none; }
+}
+@media (max-width: 23.75rem) {
+  .page-auth .nav-signup { padding-inline: .7rem; font-size: .85rem; }
+}
+
+/* ---------- Fundo laranja com ondas (como o hero) ---------- */
+.page-auth .auth {
+  padding-block: clamp(1.5rem, 5vw, 4rem) clamp(2rem, 6vw, 4.5rem);
+  background-color: var(--c-orange);
+  background-image: var(--auth-ondas);
+  border-bottom: 2px solid var(--carvao);
+}
+.page-auth .auth::before,
+.page-auth .auth::after { content: none; }
+
+/* Celular: o laranja vira uma faixa no topo e o cartão fica sobre o creme. */
+@media (max-width: 39.99rem) {
+  .page-auth .auth {
+    background-color: var(--c-cream);
+    background-image: var(--auth-ondas), linear-gradient(var(--c-orange), var(--c-orange));
+    background-size: 100% 9rem, 100% 9rem;
+    background-repeat: no-repeat;
+    border-bottom: 0;
+  }
+}
+
+/* ---------- Texto ao lado do formulário ---------- */
+.page-auth .auth-aside { color: var(--carvao); }
+.page-auth .auth-aside h2 {
+  max-width: 30rem;
+  margin-top: 0;
+  color: var(--carvao);
+  font: 800 clamp(2.1rem, 3.3vw, 3.1rem)/.98 var(--f-display);
+  letter-spacing: 0;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.page-auth .auth-aside h2 em { display: block; color: var(--brasa); font-style: normal; }
+.page-auth .auth-benefits { gap: .85rem; margin-top: 1.75rem; }
+.page-auth .auth-benefits li {
+  max-width: 27rem;
+  padding: .8rem 1rem;
+  border: var(--auth-borda);
+  border-radius: 1.1rem;
+  background: var(--c-surface);
+  box-shadow: var(--auth-sombra-sm);
+}
+.page-auth .auth-benefits strong { color: var(--carvao); }
+.page-auth .auth-benefits li > span:last-child { color: rgb(27 18 16 / 78%); }
+.page-auth .auth-benefit-icon {
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 0;
+  border-radius: .65rem;
+  background: var(--c-orange);
+  color: var(--carvao);
+}
+.page-auth .auth-benefit-icon .icon { width: 1.2rem; height: 1.2rem; }
+
+/* ---------- Cartão do formulário ---------- */
+.page-auth .auth-card {
+  border: var(--auth-borda);
+  border-radius: 1.65rem;
+  background: var(--c-cream);
+  box-shadow: var(--auth-sombra);
+}
+@media (max-width: 39.99rem) {
+  .page-auth .auth-card { box-shadow: var(--auth-sombra-sm); border-radius: 1.25rem; }
+}
+.page-auth .auth-card h1 {
+  margin-top: 0;
+  color: var(--carvao);
+  font: 800 clamp(1.9rem, 1.3rem + 2vw, 2.6rem)/.98 var(--f-display);
+  letter-spacing: 0;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.page-auth .auth-card h1 em { display: block; color: var(--brasa); font-style: normal; }
+.page-auth .auth-lead { margin: .85rem 0 1.5rem; color: rgb(27 18 16 / 78%); }
+.page-auth .auth-help { color: rgb(27 18 16 / 72%); }
+.page-auth .auth-help .icon { color: var(--brasa); }
+
+/* Etapas do cadastro: número em laranja, como os ícones dos canais. */
+.page-auth .form-group legend { color: var(--carvao); font-size: 1rem; }
+.page-auth .form-group legend span {
+  border-radius: .5rem;
+  background: var(--c-orange);
+  color: var(--carvao);
+  font-weight: 800;
+}
+
+/* ---------- Campos ---------- */
+.page-auth .field label { color: var(--carvao); }
+body.page-auth .auth .field-control input:not([type="checkbox"], [type="radio"]) {
+  border: var(--auth-borda);
+  border-radius: .8rem;
+  background: var(--auth-campo);
+  color: var(--carvao);
+}
+body.page-auth .auth .field-control input:not([type="checkbox"], [type="radio"]):hover { border-color: var(--carvao-hover); }
+body.page-auth .auth .field-control input:not([type="checkbox"], [type="radio"]):focus {
+  border-color: var(--c-orange-700);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgb(255 74 28 / 22%);
+  outline: none;
+}
+body.page-auth .auth .field-control input:focus-visible { outline: none; }
+.page-auth .field-icon { color: rgb(27 18 16 / 60%); }
+.page-auth .field-control:focus-within .field-icon { color: var(--c-orange-700); }
+.page-auth .field-action { border-radius: .6rem; color: rgb(27 18 16 / 65%); }
+.page-auth .field-action:hover { background: var(--c-blush); color: var(--carvao); }
+.page-auth .field-msg { color: rgb(27 18 16 / 70%); }
+body.page-auth .auth .field.is-invalid .field-control input { border-color: var(--c-danger); background: #fff8f7; }
+body.page-auth .auth .field.is-valid .field-control input { border-color: #495312; }
+.page-auth .field.is-valid .field-icon { color: #495312; }
+.page-auth .strength span { height: .35rem; border-radius: 999px; }
+
+/* Caixa de seleção */
+.page-auth .check-box { border: var(--auth-borda); border-radius: .35rem; background: var(--auth-campo); }
+.page-auth .check input:checked + .check-box { border-color: var(--carvao); background: var(--carvao); color: var(--c-cream); }
+.page-auth .check { color: rgb(27 18 16 / 78%); }
+.page-auth .check-remember strong { color: rgb(27 18 16 / 78%); }
+
+/* ---------- Escolha do plano (mesmos cards da home) ---------- */
+.page-auth .plano-cadastro {
+  padding: .9rem 1rem .9rem 2.7rem;
+  border: var(--auth-borda);
+  border-top-width: 5px;
+  border-top-color: var(--c-orange);
+  border-radius: 1rem;
+  background: var(--c-surface);
+  transition: transform var(--t-fast), box-shadow var(--t-fast), background-color var(--t-fast);
+}
+.page-auth .plano-cadastro:hover { border-color: var(--carvao); border-top-color: var(--c-orange); }
+.page-auth .plano-cadastro input { top: 1.05rem; accent-color: var(--carvao); }
+.page-auth .plano-cadastro:has(input:checked) {
+  border-color: var(--carvao);
+  border-top-color: var(--c-orange);
+  background: #ffe7de;
+  box-shadow: var(--auth-sombra-sm);
+  transform: translate(-2px, -2px);
+}
+.page-auth .plano-cadastro-nome { color: var(--carvao); }
+.page-auth .plano-cadastro-preco { color: rgb(27 18 16 / 72%); }
+.page-auth .plano-cadastro-preco strong { color: var(--carvao); font: 800 1.3rem/1 var(--f-display); }
+.page-auth .plano-cadastro-desc { color: rgb(27 18 16 / 68%); }
+@media (prefers-reduced-motion: reduce) {
+  .page-auth .plano-cadastro { transition: none; }
+  .page-auth .plano-cadastro:has(input:checked) { transform: none; }
+}
+
+/* ---------- Botão principal: carvão, em pílula (como "Quero conhecer") ---------- */
+.page-auth .auth-form .btn-wine {
+  --btn-bg: var(--carvao);
+  --btn-fg: var(--c-cream);
+  min-height: 3.35rem;
+  border: 2px solid var(--carvao);
+  border-radius: var(--r-button);
+  background-color: var(--carvao);
+  color: var(--c-cream);
+  box-shadow: none;
+}
+.page-auth .auth-form .btn-wine:hover {
+  --btn-bg: var(--carvao-hover);
+  background-color: var(--carvao-hover);
+  border-color: var(--carvao-hover);
+}
+.page-auth .auth-form .btn-wine:focus-visible { outline: 3px solid var(--c-orange); outline-offset: 3px; box-shadow: none; }
+
+/* ---------- Links ---------- */
+.page-auth :is(.auth-esqueci a, .auth-switch a, .check a) { color: var(--brasa); }
+.page-auth .auth-switch {
+  border-top: 1px dashed var(--c-tracejado);
+  color: rgb(27 18 16 / 72%);
+}
+
+/* Avisos do servidor dentro do cartão continuam legíveis sobre o creme. */
+.page-auth .auth-card :is(.notice, .alert) { border-radius: .9rem; }

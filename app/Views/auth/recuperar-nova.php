@@ -4,7 +4,8 @@ use Cardapim\Core\Icon;
 
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $erros ??= [];
-$asideTitle = 'Uma senha nova, e pronto.';
+$asideTitle = 'Uma senha nova,';
+$asideTitleEm = 'e pronto.';
 $asideItems = [
     ['key-round', 'Senha forte', 'Use 8 ou mais caracteres, misturando letras e números.'],
     ['smartphone', 'Aparelhos desconectados', 'Onde você estava conectado vai pedir a senha nova.'],
@@ -34,7 +35,7 @@ $campo = static function (string $nome, string $rotulo, string $auto, bool $forc
         <?php require __DIR__ . '/../partials/auth-aside.php'; ?>
         <div class="auth-card" data-reveal>
             <?php if (!empty($invalido)): ?>
-                <h1 id="nova-title">Este link não vale mais.</h1>
+                <h1 id="nova-title">Este link<br> <em>não vale mais.</em></h1>
                 <div class="notice notice-warning" role="alert">
                     <?= Icon::svg('clock') ?>
                     <div>
@@ -45,7 +46,7 @@ $campo = static function (string $nome, string $rotulo, string $auto, bool $forc
                 <a class="btn btn-wine btn-lg btn-block" href="/recuperar-senha"><?= Icon::svg('send') ?><span>Pedir um link novo</span></a>
                 <p class="auth-switch"><a href="/login">Voltar para entrar</a></p>
             <?php else: ?>
-                <h1 id="nova-title">Crie uma senha nova.</h1>
+                <h1 id="nova-title">Crie uma<br> <em>senha nova.</em></h1>
                 <p class="auth-lead">Para a conta <strong><?= $e((string) $usuario) ?></strong>. Depois é só entrar com ela.</p>
                 <?php if ($erros !== []): ?>
                     <div class="notice notice-warning" role="alert">

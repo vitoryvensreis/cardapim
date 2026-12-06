@@ -50,6 +50,14 @@ A home tem layout e identidade próprios, sem alterar o restante do sistema:
 - Dados das animações (Restaurante Modelo, Smash duplo, clientes) são ilustrativos.
 - A demonstração antiga (`marketing/_demo.php`, `site-demo.css/js`) saiu da home; os arquivos continuam no repositório e `layouts/marketing.php` segue igual para as outras páginas públicas.
 
+## Telas de acesso — versão 12/2026
+
+Login, cadastro, recuperar senha, senha nova e verificação em duas etapas seguem a identidade da home:
+
+- `app/Views/layouts/auth.php`: cabeçalho igual ao da home (Recursos, Como funciona, Planos, Restaurantes; Entrar e Criar conta, com `aria-current` na tela atual); `body.page-public.page-auth`.
+- `public/assets/css/auth.css`: repete os tokens e as fontes da home dentro de `.page-auth` (sem tocar em `core.css`). Fundo laranja com ondas, que no celular vira uma faixa no topo; cartão creme com borda carvão de 2px e sombra dura; títulos em Novecento com a segunda linha em vinho-escuro `#7a1606`; campos com borda carvão e foco laranja; botão principal carvão em pílula; planos do cadastro como os cards da home (faixa laranja em cima).
+- Decisão: layout separado (e não mudar `layouts/public.php`) para que páginas legais, 404 e catálogo continuem iguais.
+
 ## Regras de implementacao
 
 - Nao recriar o logotipo com texto ou fonte.

@@ -4,7 +4,8 @@ use Cardapim\Core\Icon;
 
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $porEmail = $metodo === 'email';
-$asideTitle = 'Sua conta protegida em duas etapas.';
+$asideTitle = 'Sua conta protegida';
+$asideTitleEm = 'em duas etapas.';
 $asideItems = [
     ['shield-check', 'Mais segurança', 'Mesmo que alguém descubra sua senha, não consegue entrar sem o código.'],
     ['smartphone', 'Código no celular', 'O código muda sozinho a cada 30 segundos no aplicativo.'],
@@ -15,7 +16,7 @@ $asideItems = [
     <div class="shell auth-layout">
         <?php require __DIR__ . '/../partials/auth-aside.php'; ?>
         <div class="auth-card" data-reveal>
-            <h1 id="verificacao-title">Confirme que é você.</h1>
+            <h1 id="verificacao-title">Confirme<br> <em>que é você.</em></h1>
             <p class="auth-lead">
                 <?= $porEmail
                     ? 'Digite o código de 6 números que enviamos para o seu e-mail.'

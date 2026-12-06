@@ -215,7 +215,7 @@ final class AuthController
             'testeDias' => $teste,
             'valores' => $valores,
             'erros' => $erros,
-        ], 'layouts/public');
+        ], 'layouts/auth');
         return Guard::semCache(Response::html($html, $status));
     }
 
@@ -238,7 +238,7 @@ final class AuthController
             'erro' => $erro,
             'aviso' => $aviso ?? (is_string($flash) ? $flash : null),
             'metodo' => $metodo,
-        ], 'layouts/public');
+        ], 'layouts/auth');
         return Guard::semCache(Response::html($html, $status));
     }
 
@@ -257,7 +257,7 @@ final class AuthController
             'senhaAlterada' => $erro === null && ($_GET['senha'] ?? '') === 'alterada',
             'identificacao' => mb_substr($identificacao, 0, 190),
             'lembrar' => $lembrar,
-        ], 'layouts/public');
+        ], 'layouts/auth');
         return Guard::semCache(Response::html($html, $status));
     }
 
