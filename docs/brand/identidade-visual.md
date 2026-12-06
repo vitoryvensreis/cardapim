@@ -27,14 +27,14 @@ Os assets originais foram preservados; os tokens e estilos CSS utilizam os valor
 
 ## Tipografia oficial
 
-Toda a plataforma utiliza **Google Sans Flex** (família variável, peso 100–900), pelos tokens `--f-head` e `--f-body` no `public/assets/css/core.css`.
+Desde 12/2026 todo o sistema usa as fontes da home, servidas localmente em `public/assets/fonts/` e declaradas no `public/assets/css/core.css` (não dependem do Google Fonts nem do aceite de cookies):
 
-- **400 Regular:** textos, formulários, notas e conteúdos operacionais
-- **600 Semibold:** destaques e rótulos pontuais quando necessário
-- **700 Bold:** títulos, botões e indicadores prioritários
-- Pesos extremos 100/900 ficam disponíveis, mas não são o padrão de leitura da interface
+- **DM Sans** (`--f-head` e `--f-body`): todo o texto, menus, botões, tabelas e formulários. Pesos 400 (texto), 500 e 700 (títulos, botões e destaques); pesos 600/800/900 pedidos no CSS caem no 700.
+- **Novecento UltraBold** (`--f-display`, peso 800): títulos de página (`h1`, em caixa alta) e números de destaque (indicadores, totais e troco do caixa, total da comanda do garçom, valor do Pix, contador e número do pedido na cozinha, resumo do entregador, preços dos planos). Só nas áreas do sistema (`body.page-painel`, `.page-app`, `.page-cozinha`); no site, login e cadastro ela aparece pelos estilos próprios (`home.css`, `auth.css`).
+- Impressões não mudam: a impressão pelo navegador usa fonte monoespaçada e o cupom do servidor usa as fontes escolhidas em Aparência do cupom.
+- Códigos (chave fiscal, códigos de cliente) continuam em fonte monoespaçada.
 
-Os arquivos CSS antes padronizados em 900 foram ajustados para 700, evitando uma interface excessivamente pesada. O Google Fonts só carrega após aceite opcional de cookies: `app/Views/partials/head.php` e `public/assets/js/consentimento.js`; sem consentimento usa-se a fonte de fallback local.
+O link opcional do Google Fonts (Google Sans Flex, após aceite de cookies) continua em `partials/head.php` e `consentimento.js`, mas não é mais usado pela interface.
 
 Os arquivos das logomarcas e ícones oficiais permanecem intactos.
 

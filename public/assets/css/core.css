@@ -3,6 +3,12 @@
    Carregado por todas as paginas publicas. Mobile-first, sem dependencias.
    ========================================================================== */
 
+/* ---------- Fontes locais (mesmas da home e das telas de acesso; sem Google Fonts nem aceite de cookies) ---------- */
+@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Novecento"; src: url("../fonts/Novecentosans-UltraBold.otf") format("opentype"); font-weight: 800; font-display: swap; }
+
 /* ---------- Tokens ---------- */
 :root {
   /* Paleta oficial */
@@ -29,9 +35,10 @@
   --c-danger-bg: #fdecea;
 
   /* Tipografia */
-  /* Google Sans Flex: familia variável de 100 a 900; titulos 700, corpo 400. */
-  --f-head: "Google Sans Flex", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --f-body: "Google Sans Flex", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* DM Sans (400, 500, 700) em todo o texto; Novecento UltraBold so em titulos de pagina e numeros de destaque. */
+  --f-head: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-display: "Novecento", "DM Sans", system-ui, sans-serif;
   --f-weight-light: 300;
   --f-weight-normal: 400;
   --f-weight-strong: 700;
@@ -324,3 +331,23 @@ p { margin: 0; }
   }
   .will-reveal { opacity: 1; transform: none; }
 }
+
+/* ---------- Titulos e numeros de destaque (Novecento, como na home) ----------
+   So nas areas do sistema (painel, caixa, garcom, cozinha, entregador). Textos, menus, botoes, tabelas e
+   campos continuam em DM Sans. As impressoes nao mudam (usam fonte monoespacada ou o desenho do servidor). */
+body:is(.page-painel, .page-app, .page-cozinha) h1,
+body:is(.page-painel, .page-app, .page-cozinha) :is(
+  .indicador strong, .plano-opcao .preco, .plano-atual .preco, .plano-admin .preco,
+  .pagar-falta strong, .troco-ao-vivo strong, .troco-destaque strong, .pagar-taxa-cobrar strong,
+  .confirmar-pix-valor strong, .pagamento-total,
+  .comanda-resumo-total, .gc-falta strong, .pix-valor,
+  .kds-contador strong, .kds-numero, .entregador-resumo strong
+) {
+  font-family: var(--f-display);
+  font-weight: 800;
+  letter-spacing: 0;
+}
+body:is(.page-painel, .page-app, .page-cozinha) h1 { text-transform: uppercase; text-wrap: balance; }
+/* Novecento tem letras mais baixas: o numero do pedido na TV da cozinha sobe um pouco para manter a leitura de longe. */
+.page-cozinha .kds-numero { font-size: clamp(1.9rem, 1.7vw + 1.4rem, 2.8rem); }
+
