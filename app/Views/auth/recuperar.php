@@ -3,7 +3,8 @@
 use Cardapim\Core\Icon;
 
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-$asideTitle = 'Volte a entrar em poucos minutos.';
+$asideTitle = 'Volte a entrar';
+$asideTitleEm = 'em poucos minutos.';
 $asideItems = [
     ['mail', 'Link no seu e-mail', 'Mandamos um link para você criar uma senha nova.'],
     ['clock', 'Vale por 1 hora', 'O link funciona uma única vez, por segurança.'],
@@ -15,7 +16,7 @@ $asideItems = [
         <?php require __DIR__ . '/../partials/auth-aside.php'; ?>
         <div class="auth-card" data-reveal>
             <?php if (!empty($enviado)): ?>
-                <h1 id="recuperar-title">Confira seu e-mail.</h1>
+                <h1 id="recuperar-title">Confira<br> <em>seu e-mail.</em></h1>
                 <div class="notice notice-success" role="status">
                     <?= Icon::svg('mail') ?>
                     <div>
@@ -31,7 +32,7 @@ $asideItems = [
                 <a class="btn btn-wine btn-lg btn-block" href="/login"><?= Icon::svg('log-in') ?><span>Voltar para entrar</span></a>
                 <p class="auth-switch"><a href="/recuperar-senha">Pedir de novo</a></p>
             <?php else: ?>
-                <h1 id="recuperar-title">Esqueceu a senha?</h1>
+                <h1 id="recuperar-title">Esqueceu<br> <em>a senha?</em></h1>
                 <p class="auth-lead">Digite o e-mail ou o nome de usuário da sua conta. Enviamos um link para você criar uma senha nova.</p>
 
                 <?php if (!empty($erro)): ?>

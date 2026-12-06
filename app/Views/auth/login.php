@@ -2,7 +2,8 @@
 use Cardapim\Core\Icon;
 
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-$asideTitle = 'Sua operação inteira em uma tela.';
+$asideTitle = 'Sua operação inteira';
+$asideTitleEm = 'em uma tela.';
 $asideItems = [
     ['receipt', 'Pedidos organizados', 'Salão, balcão e delivery na mesma fila.'],
     ['chef-hat', 'Cozinha conectada', 'A equipe vê o que preparar, na hora certa.'],
@@ -13,7 +14,7 @@ $asideItems = [
     <div class="shell auth-layout">
         <?php require __DIR__ . '/../partials/auth-aside.php'; ?>
         <div class="auth-card" data-reveal>
-            <h1 id="login-title">Entre na sua conta.</h1>
+            <h1 id="login-title">Entre na<br> <em>sua conta.</em></h1>
             <p class="auth-lead">Use seu e-mail ou nome de usuário. Você será levado direto para a sua área.</p>
 
             <?php if (!empty($erro)): ?>

@@ -117,7 +117,7 @@ final class RecuperarSenhaController
             'csrf' => Session::tokenCsrf(),
             'erro' => null,
             ...$dados,
-        ], 'layouts/public');
+        ], 'layouts/auth');
         return Guard::semCache(Response::html($html, $status))->comCabecalhos(['Referrer-Policy' => 'no-referrer']);
     }
 }
