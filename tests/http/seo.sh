@@ -92,8 +92,11 @@ curl -s "$base/assets/css/home.css" > "$tmp/home.css"
 curl -s "$base/assets/js/home-tempo-real.js" > "$tmp/home-tempo-real.js"
 curl -s "$base/assets/js/home-link-demo.js" > "$tmp/home-link-demo.js"
 contem "identidade isolada na home" "$tmp/home.css" '.page-home {'
-contem "fonte local DM Sans" "$tmp/home.css" '../fonts/DMSans-Regular.ttf'
-contem "fonte local Novecento" "$tmp/home.css" '../fonts/Novecentosans-UltraBold.otf'
+# As fontes da home valem para o sistema todo: @font-face em core.css, que a home carrega antes de home.css.
+curl -s "$base/assets/css/core.css" > "$tmp/core.css"
+contem "fonte local DM Sans" "$tmp/core.css" '../fonts/DMSans-Regular.ttf'
+contem "fonte local Novecento" "$tmp/core.css" '../fonts/Novecentosans-UltraBold.otf'
+contem "home carrega core.css" "$tmp/home.html" '/assets/css/core.css'
 esperar "fonte DM Sans publicada" "$(curl -s -o /dev/null -w '%{http_code}' "$base/assets/fonts/DMSans-Regular.ttf")" "200"
 esperar "fonte Novecento publicada" "$(curl -s -o /dev/null -w '%{http_code}' "$base/assets/fonts/Novecentosans-UltraBold.otf")" "200"
 contem "home respeita reducao de movimento (CSS)" "$tmp/home.css" 'prefers-reduced-motion'

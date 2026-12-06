@@ -6,11 +6,7 @@
  * o painel nem as outras paginas publicas. Carrega por ultimo, depois de pages.css.
  */
 
-/* ---------- Fontes locais (as mesmas da home) ---------- */
-@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
-@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Novecento"; src: url("../fonts/Novecentosans-UltraBold.otf") format("opentype"); font-weight: 800; font-display: swap; }
+/* Fontes (DM Sans e Novecento): declaradas em core.css, que carrega antes. */
 
 /* ---------- Tokens da home, escopados nas telas de acesso ---------- */
 .page-auth {
