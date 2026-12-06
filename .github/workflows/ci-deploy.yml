@@ -333,7 +333,8 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/rota-inexistente)" = "404"
           # Views reais (o cadastro de verdade e testado em tests/http/planos-cadastro.sh).
           login="$(curl --fail --silent --show-error http://127.0.0.1:18080/login)"
-          [[ "$login" == *'Entre na sua conta.'* ]]
+          [[ "$login" == *'Entre na<br> <em>sua conta.</em>'* ]]
+          [[ "$login" == *'/assets/css/auth.css'* ]]
           [[ "$login" == *'autocomplete="current-password"'* ]]
           [[ "$login" == *'name="_csrf"'* ]]
           [[ "$login" == *'action="/login"'* ]]
