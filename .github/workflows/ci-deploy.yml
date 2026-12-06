@@ -448,6 +448,8 @@ jobs:
           suite_http tests/http/meio-a-meio.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
           suite_http tests/http/complementos.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
           suite_http tests/http/importar-cardapio.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
+          # Isolamento por ID (IDOR): gerente de outro restaurante nao le nem altera registros do modelo.
+          suite_http tests/http/isolamento.sh http://127.0.0.1:18080
           php tests/http/verificar-alerta-ci.php
           IFOOD_BASE_URL=http://127.0.0.1:18099/ifood IFOOD_CLIENT_ID=ifood-ci IFOOD_CLIENT_SECRET=ifood-segredo-ci APP_URL=https://cardapim.test \
             suite_http tests/http/ifood.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
