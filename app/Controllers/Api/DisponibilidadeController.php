@@ -18,6 +18,12 @@ final class DisponibilidadeController
     /** Limite por IP para dificultar varredura de e-mails cadastrados. */
     private const MAX_POR_JANELA = 60;
     private const JANELA_SEGUNDOS = 300;
+    /**
+     * E-mail tem limite proprio, menor: a resposta "ja cadastrado" revela quem e cliente.
+     * Quem passa do limite continua podendo enviar o formulario (o cadastro confere de novo no servidor).
+     */
+    private const MAX_EMAIL_POR_JANELA = 15;
+    private const JANELA_EMAIL_SEGUNDOS = 900;
 
     public function verificar(): Response
     {
@@ -33,6 +39,15 @@ final class DisponibilidadeController
                 ['erro' => 'Muitas verificações em pouco tempo. Aguarde alguns minutos.'],
                 429,
                 ['Retry-After' => (string) self::JANELA_SEGUNDOS],
+            );
+        }
+
+        if ($campo === 'email'
+            && !RateLimiter::padrao(self::MAX_EMAIL_POR_JANELA, self::JANELA_EMAIL_SEGUNDOS)->permitir('disponibilidade-email|' . $ip)) {
+            return Response::json(
+                ['erro' => 'Vamos conferir o e-mail quando você enviar o formulário.'],
+                429,
+                ['Retry-After' => (string) self::JANELA_EMAIL_SEGUNDOS],
             );
         }
 

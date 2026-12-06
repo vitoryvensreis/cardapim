@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cardapim\Controllers;
 
 use Cardapim\Core\Database;
+use Cardapim\Core\RateLimiter;
 use Cardapim\Core\Response;
 use Cardapim\Core\View;
 use Cardapim\Repositories\RestauranteRepository;
@@ -220,6 +221,11 @@ final class RestauranteController
     {
         if (!Slug::formatoValido($slug) || Slug::reservado($slug)) {
             return Response::json(['erro' => 'Restaurante não encontrado.'], 404);
+        }
+        // Chamado uma vez ao abrir o cardapio com itens na sacola: o limite so pega robos.
+        // Se recusar, o cardapio segue normal (o pedido e recalculado no servidor ao finalizar).
+        if (!RateLimiter::padrao(120, 60)->permitir('sacola|' . (string) ($_SERVER['REMOTE_ADDR'] ?? ''))) {
+            return Response::json(['erro' => 'Muitas consultas em pouco tempo. Tente de novo em instantes.'], 429, ['Retry-After' => '60']);
         }
         $corpo = (string) file_get_contents('php://input', false, null, 0, 16385);
         $dados = strlen($corpo) <= 16384 ? json_decode($corpo, true) : null;
