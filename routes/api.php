@@ -14,6 +14,8 @@ use Cardapim\Core\Router;
 // Rotas /api/v1 (JSON). Registradas antes da rota coringa /{slug}.
 return static function (Router $router): void {
     $router->get('/api/v1/cadastro/disponibilidade', [DisponibilidadeController::class, 'verificar']);
+    // Avisos da politica de conteudo (CSP em modo observacao); ver Core\CabecalhosSeguranca.
+    $router->post('/api/v1/seguranca/csp', [\Cardapim\Controllers\Api\SegurancaController::class, 'csp']);
     $router->get('/api/v1/restaurantes', [CatalogoController::class, 'listar']);
     $router->get('/api/v1/tempo-real/ticket', [TempoRealController::class, 'ticket']);
     // Agente local Windows: login da equipe + vinculo seguro; eventos tenant-scoped por token.

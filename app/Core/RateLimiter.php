@@ -39,6 +39,33 @@ final class RateLimiter
         @unlink($this->directory . '/' . hash('sha256', $chave) . '.json');
     }
 
+    /**
+     * Apaga contadores sem uso ha mais de $idadeSegundos (cron bin/limpar-rate-limit.php).
+     * A maior janela usada no sistema e de 1 hora; o padrao (6 h) nao zera nenhum limite em andamento.
+     * Sem isso, um ataque com muitos IPs cria um arquivo por IP e pode encher o disco.
+     */
+    public static function limparVencidos(?string $directory = null, int $idadeSegundos = 21600, int $maximo = 200000): int
+    {
+        $directory ??= dirname(__DIR__, 2) . '/storage/cache/rate-limit';
+        if (!is_dir($directory)) {
+            return 0;
+        }
+        $limite = time() - max(3600, $idadeSegundos);
+        $removidos = 0;
+        foreach (new \DirectoryIterator($directory) as $arquivo) {
+            if ($removidos >= $maximo) {
+                break;
+            }
+            if ($arquivo->isDot() || !$arquivo->isFile() || preg_match('/\A[a-f0-9]{64}\.json\z/', $arquivo->getFilename()) !== 1) {
+                continue;
+            }
+            if ($arquivo->getMTime() < $limite && @unlink($arquivo->getPathname())) {
+                $removidos++;
+            }
+        }
+        return $removidos;
+    }
+
     /** Registra uma tentativa e informa se ainda esta dentro do limite. */
     public function permitir(string $chave): bool
     {

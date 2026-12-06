@@ -29,7 +29,9 @@ final class Response
 
     public static function redirect(string $path, int $status = 302): self
     {
-        if (!str_starts_with($path, '/') || str_starts_with($path, '//')) {
+        // "/\\site.com" e "/\tsite.com" o navegador trata como "//site.com" (outro dominio).
+        if (!str_starts_with($path, '/') || str_starts_with($path, '//') || preg_match('~\A/[\\\\\s]~', $path) === 1
+            || preg_match('/[\x00-\x1F\x7F]/', $path) === 1) {
             throw new \InvalidArgumentException('Redirecionamento deve ser local.');
         }
         return new self('', $status, ['Location' => $path]);
@@ -43,13 +45,23 @@ final class Response
     public function send(): void
     {
         http_response_code($this->status);
-        header('X-Content-Type-Options: nosniff');
-        header('Referrer-Policy: strict-origin-when-cross-origin');
-        foreach ($this->headers as $name => $value) {
+        $seguranca = CabecalhosSeguranca::para($this->headers, CabecalhosSeguranca::requisicaoHttps(), self::modoCsp());
+        foreach ([...$seguranca, ...$this->headers] as $name => $value) {
             header($name . ': ' . $value);
         }
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'HEAD') {
             echo $this->body;
         }
+    }
+
+    /** CSP_MODO no .env: observar (padrao, nao bloqueia nada) | bloquear | desligado. */
+    private static function modoCsp(): string
+    {
+        try {
+            $modo = strtolower(trim(Config::get('CSP_MODO', 'observar')));
+        } catch (\Throwable) {
+            return 'observar';
+        }
+        return in_array($modo, ['observar', 'bloquear', 'desligado'], true) ? $modo : 'observar';
     }
 }
