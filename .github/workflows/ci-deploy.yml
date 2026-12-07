@@ -71,6 +71,9 @@ jobs:
           bash -n deploy/scripts/install-expirar-pix-cron.sh
           bash -n deploy/scripts/install-limpar-rate-limit-cron.sh
           bash -n deploy/scripts/gerar-nginx-cloudflare-ips.sh
+          bash -n deploy/scripts/banco-usuarios.sh
+          bash -n deploy/scripts/instalar-backup.sh
+          bash -n deploy/backup/backup.sh
 
       - name: Validar Composer
         run: composer validate --no-check-publish

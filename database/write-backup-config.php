@@ -33,8 +33,10 @@ $value = static function (string $key, string $default = '') use ($settings): st
 
 $host = $value('DB_HOST', '127.0.0.1');
 $port = $value('DB_PORT', '3306');
-$user = $value('DB_USERNAME');
-$password = $value('DB_PASSWORD');
+// Backup antes de migration usa a conta de migracao quando existe (le views e gatilhos);
+// sem ela, segue com a conta do site, como antes.
+$user = $value('DB_MIGRATE_USERNAME') !== '' ? $value('DB_MIGRATE_USERNAME') : $value('DB_USERNAME');
+$password = $value('DB_MIGRATE_USERNAME') !== '' ? $value('DB_MIGRATE_PASSWORD') : $value('DB_PASSWORD');
 $name = $value('DB_DATABASE');
 
 if ($name !== 'cardapim' || $host === '' || $user === '' || $password === ''

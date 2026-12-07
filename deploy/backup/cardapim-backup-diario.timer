@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup diario do Cardapim (madrugada)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 America/Fortaleza
+RandomizedDelaySec=10min
+Persistent=true
+Unit=cardapim-backup@diario.service
+
+[Install]
+WantedBy=timers.target

@@ -29,6 +29,7 @@ foreach ($files as $file) {
 }
 
 try {
+    \Cardapim\Core\Database::usarContaDeMigracao();
     $db = \Cardapim\Core\Database::connect();
     $db->exec(
         'CREATE TABLE IF NOT EXISTS schema_migrations (

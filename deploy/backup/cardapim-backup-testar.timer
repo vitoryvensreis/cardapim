@@ -1,0 +1,10 @@
+[Unit]
+Description=Teste mensal de restauracao do backup do Cardapim
+
+[Timer]
+OnCalendar=*-*-01 05:00:00 America/Fortaleza
+Persistent=true
+Unit=cardapim-backup@testar.service
+
+[Install]
+WantedBy=timers.target

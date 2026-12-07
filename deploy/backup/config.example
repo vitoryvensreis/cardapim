@@ -1,0 +1,17 @@
+# /etc/cardapim-backup/config  (root, permissao 600)
+# Lido por /usr/local/lib/cardapim-backup/backup.sh. Guia: docs/deploy/banco-protecao-e-backup.md
+
+# Destino fora da VPS, no formato "remote:bucket" do rclone (remote definido em rclone.conf).
+# Exemplo Cloudflare R2: DESTINO="r2:deliveryzim-backups"
+DESTINO=""
+
+# Por quantos dias guardar os backups no destino e na propria VPS.
+RETENCAO_REMOTA_DIAS=35
+RETENCAO_LOCAL_DIAS=3
+
+# Opcional: URL de um monitor (ex.: healthchecks.io). Recebe um aviso a cada backup diario e
+# "/fail" quando algo falha. Sem aviso por mais de 1 dia = backup parou.
+ALERTA_URL=""
+
+SITE_DIR="/home/escotilhaprodutora-cardapim/apps/cardapim"
+LOCAL_DIR="/var/backups/cardapim"

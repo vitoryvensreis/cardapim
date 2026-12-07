@@ -1,0 +1,10 @@
+[Unit]
+Description=Envio dos binary logs do Cardapim (de hora em hora)
+
+[Timer]
+OnCalendar=*-*-* *:10:00
+Persistent=true
+Unit=cardapim-backup@binlogs.service
+
+[Install]
+WantedBy=timers.target
