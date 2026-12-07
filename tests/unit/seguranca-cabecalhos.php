@@ -25,6 +25,7 @@ $ok('CSP padrao so observa (nao bloqueia)', isset($html['Content-Security-Policy
 $ok('CSP sem unsafe-inline', !str_contains($html['Content-Security-Policy-Report-Only'] ?? '', 'unsafe-inline'));
 $ok('CSP libera Tag Manager e pixel', str_contains($html['Content-Security-Policy-Report-Only'] ?? '', 'https://www.googletagmanager.com')
     && str_contains($html['Content-Security-Policy-Report-Only'] ?? '', 'https://connect.facebook.net'));
+$ok('CSP libera o script do chat do iFood', str_contains($html['Content-Security-Policy-Report-Only'] ?? '', 'https://widgets.ifood.com.br'));
 $ok('CSP aponta o relatorio', str_contains($html['Content-Security-Policy-Report-Only'] ?? '', 'report-uri /api/v1/seguranca/csp'));
 $http = CabecalhosSeguranca::para(['Content-Type' => 'text/html'], false);
 $ok('sem HSTS em HTTP', !isset($http['Strict-Transport-Security']));

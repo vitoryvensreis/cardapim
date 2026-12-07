@@ -74,6 +74,7 @@ return static function (Router $router): void {
     // Client ID / Client Secret do app da plataforma em cada marketplace (iFood, 99Food).
     $router->get('/painel/integracoes/aplicativos/{provedor}', [IntegracoesController::class, 'aplicativo']);
     $router->post('/painel/integracoes/aplicativos/{provedor}', [IntegracoesController::class, 'aplicativoSalvar']);
+    $router->post('/painel/integracoes/aplicativos/ifood/widget', [IntegracoesController::class, 'ifoodWidgetSalvar']);
     $router->post('/painel/integracoes/aplicativos/{provedor}/remover', [IntegracoesController::class, 'aplicativoRemover']);
 
     // Planos: publicos (site) e privados (link de convite), vitalicio gratis.

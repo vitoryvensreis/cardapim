@@ -20,6 +20,7 @@ final class IfoodConta
         'aceitar_automatico' => false,
         'sincronizar_estoque' => true,
         'horario_proprio' => false, // false = o iFood segue o horario do Perfil
+        'chat_widget' => true, // botao do chat do iFood no caixa e na gerencia (ChatIfood)
     ];
 
     private readonly IntegracaoRepository $integracoes;

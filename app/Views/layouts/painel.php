@@ -12,6 +12,7 @@
  *     'botao_ifood' => ?['situacao' => url, 'abrir' => url] (botao "Abrir loja no iFood", ao lado do "Abrir caixa"),
  *     'tempo_real' => ?['ticket' => url, 'canais' => string],
  *     'alerta_pedido' => ?string (url do delivery: liga o aviso de pedido novo com luz, tremida e som),
+ *     'chat_ifood' => ?['widget_id' => uuid, 'lojas' => list<uuid>] (chat oficial do iFood, Services/Ifood/ChatIfood),
  *   ]
  * @var \Cardapim\Services\Auth\UsuarioLogado $usuario
  */
@@ -38,6 +39,10 @@ $avisoLoja = $painel['aviso_loja'] ?? null;
 if ($avisoLoja !== null) {
     $styles[] = 'css/aviso-loja.css';
     $scripts[] = 'js/aviso-loja.js';
+}
+$chatIfood = $painel['chat_ifood'] ?? null;
+if ($chatIfood !== null) {
+    $scripts[] = 'js/ifood-chat.js';
 }
 $alertaPedido = $tempoReal !== null ? ($painel['alerta_pedido'] ?? null) : null;
 if ($alertaPedido !== null) {
@@ -163,6 +168,9 @@ if ($alertaPedido !== null) {
                 <button class="btn btn-outline btn-sm" type="button" data-alerta-ok>Ok, vi</button>
             </div>
         </section>
+    <?php endif; ?>
+    <?php if ($chatIfood !== null): ?>
+        <div hidden data-ifood-chat data-widget="<?= $e($chatIfood['widget_id']) ?>" data-lojas="<?= $e(implode(',', $chatIfood['lojas'])) ?>"></div>
     <?php endif; ?>
     <?php if ($avisoLoja !== null) { require __DIR__ . '/../partials/aviso-loja.php'; } ?>
     <dialog class="confirmar" data-confirmar-dialogo aria-labelledby="confirmar-titulo">

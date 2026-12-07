@@ -9,7 +9,9 @@ use Cardapim\Core\Session;
 use Cardapim\Modules\Integracoes\AplicativosParceiros;
 use Cardapim\Modules\Integracoes\WhatsAppProvedores;
 use Cardapim\Repositories\Gerencia\IntegracaoRepository;
+use Cardapim\Services\Auditoria;
 use Cardapim\Services\Auth\Guard;
+use Cardapim\Services\Ifood\ChatIfood;
 use Cardapim\Services\Gerencia\Integracoes\AsaasService;
 use Cardapim\Services\Gerencia\Integracoes\BaseIntegracao;
 use Cardapim\Services\Gerencia\Integracoes\WhatsAppService;
@@ -86,6 +88,29 @@ final class IntegracoesController extends BasePlataforma
             return $this->voltar('/painel/integracoes', 'erro', 'Aplicativo não encontrado.');
         }
         return $this->acao(fn (): Resultado => $this->aplicativosServico()->remover($provedor), '/painel/integracoes/aplicativos/' . $provedor);
+    }
+
+    /** Widget ID do chat do iFood (um para a plataforma). Em branco = desliga o chat em todos os restaurantes. */
+    public function ifoodWidgetSalvar(): Response
+    {
+        if ($r = $this->entrar(true)) {
+            return $r;
+        }
+        $id = strtolower($this->post('widget_id'));
+        if ($id !== '' && !ChatIfood::idValido($id)) {
+            return $this->telaAplicativo('ifood', ['widget_id' => 'Cole o Widget ID como aparece no Portal do Desenvolvedor (ex.: 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f).'],
+                ['widget_id' => $this->post('widget_id')], 422);
+        }
+        $antes = ChatIfood::widget($this->db);
+        ChatIfood::salvar($this->db, $id);
+        Auditoria::registrar($this->usuario, 'Chat do iFood (Widget)', $id === '' ? 'Widget ID apagado' : ($antes['id'] === '' ? 'Widget ID cadastrado' : 'Widget ID trocado'));
+        $agora = ChatIfood::widget($this->db);
+        $mensagem = match (true) {
+            $id !== '' => 'Widget ID salvo. O chat do iFood aparece no caixa e na gerência das lojas com o iFood conectado.',
+            $agora['id'] !== '' => 'Widget ID apagado do painel. O sistema volta a usar o do arquivo de configuração do servidor.',
+            default => 'Widget ID apagado. O chat do iFood deixa de aparecer nas lojas.',
+        };
+        return $this->voltar('/painel/integracoes/aplicativos/ifood', 'sucesso', $mensagem);
     }
 
     /* ---------- Asaas (assinaturas) ---------- */
@@ -417,6 +442,7 @@ final class IntegracoesController extends BasePlataforma
             'app' => $app,
             'erros' => $erros,
             'valores' => $valores + ['client_id' => $app['client_id']],
+            'widgetIfood' => $provedor === 'ifood' ? ChatIfood::widget($this->db) : null,
             'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
         ], $status);
     }

@@ -285,7 +285,8 @@ final class IntegracoesController extends BaseGerencia
         return $this->tela('gerencia/integracoes/ifood', 'integracoes', 'iFood', [
             'integracao' => (new IntegracaoRepository($this->db))->buscar($this->restaurante['id'], 'ifood'),
             'disponivel' => IfoodApi::disponivel(),
-            'opcoes' => ['aceitar_automatico' => $conta->opcao('aceitar_automatico'), 'sincronizar_estoque' => $conta->opcao('sincronizar_estoque')],
+            'opcoes' => ['aceitar_automatico' => $conta->opcao('aceitar_automatico'), 'sincronizar_estoque' => $conta->opcao('sincronizar_estoque'), 'chat_widget' => $conta->opcao('chat_widget')],
+            'chatWidgetPlataforma' => \Cardapim\Services\Ifood\ChatIfood::widget($this->db)['id'] !== '',
             'resumoCardapio' => [
                 'locais' => count($produtosLocais),
                 'total' => count($itens),
@@ -338,7 +339,7 @@ final class IntegracoesController extends BaseGerencia
 
     public function ifoodOpcoes(string $slug): Response
     {
-        return $this->acao($slug, fn (): Resultado => $this->ifoodServico()->salvarOpcoes(isset($_POST['aceitar_automatico']), isset($_POST['sincronizar_estoque'])), 'integracoes/ifood/cardapio');
+        return $this->acao($slug, fn (): Resultado => $this->ifoodServico()->salvarOpcoes(isset($_POST['aceitar_automatico']), isset($_POST['sincronizar_estoque']), isset($_POST['chat_widget'])), 'integracoes/ifood/cardapio');
     }
 
     /** Cardapio do iFood: cada item ligado a um produto (estoque e disponibilidade). */

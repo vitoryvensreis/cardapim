@@ -149,18 +149,18 @@ final class IfoodService extends BaseIntegracao
         return Resultado::sucesso('iFood desconectado. Para remover o ' . marca() . ' de vez, tire a autorização também no Portal do Parceiro.');
     }
 
-    /** Opcoes do gerente: aceitar pedidos sozinho e enviar a disponibilidade pelo estoque. */
-    public function salvarOpcoes(bool $aceitarAutomatico, bool $sincronizarEstoque): Resultado
+    /** Opcoes do gerente: aceitar pedidos sozinho, enviar a disponibilidade pelo estoque e mostrar o chat do iFood. */
+    public function salvarOpcoes(bool $aceitarAutomatico, bool $sincronizarEstoque, bool $chatWidget = true): Resultado
     {
         $conta = $this->conta();
         if (!$conta->conectada()) {
             return Resultado::falha('Conecte o iFood primeiro.');
         }
-        $antes = [$conta->opcao('aceitar_automatico'), $conta->opcao('sincronizar_estoque')];
-        $conta->salvarOpcoes(['aceitar_automatico' => $aceitarAutomatico, 'sincronizar_estoque' => $sincronizarEstoque]);
+        $antes = [$conta->opcao('aceitar_automatico'), $conta->opcao('sincronizar_estoque'), $conta->opcao('chat_widget')];
+        $conta->salvarOpcoes(['aceitar_automatico' => $aceitarAutomatico, 'sincronizar_estoque' => $sincronizarEstoque, 'chat_widget' => $chatWidget]);
         $sim = static fn (bool $v): string => $v ? 'ligado' : 'desligado';
-        $this->log('iFood: opções', sprintf('Aceitar sozinho: %s (antes %s). Disponibilidade pelo estoque: %s (antes %s).',
-            $sim($aceitarAutomatico), $sim($antes[0]), $sim($sincronizarEstoque), $sim($antes[1])));
+        $this->log('iFood: opções', sprintf('Aceitar sozinho: %s (antes %s). Disponibilidade pelo estoque: %s (antes %s). Chat do iFood: %s (antes %s).',
+            $sim($aceitarAutomatico), $sim($antes[0]), $sim($sincronizarEstoque), $sim($antes[1]), $sim($chatWidget), $sim($antes[2])));
         return Resultado::sucesso('Opções do iFood salvas.');
     }
 
