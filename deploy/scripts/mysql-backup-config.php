@@ -42,3 +42,5 @@ echo 'port=' . (int) $port . "\n";
 echo 'user=' . $esc($usuario) . "\n";
 echo 'password=' . $esc($senha) . "\n";
 echo "default-character-set=utf8mb4\n";
+// caching_sha2_password sem TLS: pede a chave publica do servidor (conexao local) em vez de recusar.
+echo "get-server-public-key\n";
