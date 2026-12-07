@@ -57,7 +57,9 @@ try {
         . 'host=' . $escape($host) . "\n"
         . 'port=' . $port . "\n"
         . 'user=' . $escape($user) . "\n"
-        . 'password=' . $escape($password) . "\n";
+        . 'password=' . $escape($password) . "\n"
+        // caching_sha2_password sem TLS: pede a chave publica do servidor em vez de recusar.
+        . "get-server-public-key\n";
 
     if (file_put_contents($target, $cnf, LOCK_EX) === false || !chmod($target, 0600)) {
         throw new RuntimeException('Nao foi possivel preparar arquivo privado.');
