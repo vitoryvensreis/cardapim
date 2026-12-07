@@ -74,11 +74,26 @@ A segunda execução confere o acesso ao R2, roda o primeiro backup e liga os ti
 
 ### Binary log (recuperação até o minuto)
 
+O CloudPanel desliga o binlog com `disable_log_bin` no `/etc/mysql/mysql.conf.d/mysqld.cnf`. Com essa linha
+ativa e o `zz-binlog.cnf` presente, o MySQL **não inicia** (o `--validate-config` não detecta). Se o CloudPanel
+for atualizado e reescrever esse arquivo, a linha volta e o binlog é desligado de novo.
+
+Roteiro com volta automática se falhar (fora do horário de pico):
+
 ```bash
+cp /etc/mysql/mysql.conf.d/mysqld.cnf /root/mysqld.cnf.bak-binlog
+sed -i 's/^disable_log_bin/# disable_log_bin/' /etc/mysql/mysql.conf.d/mysqld.cnf
 cp /home/escotilhaprodutora-cardapim/apps/cardapim/current/deploy/backup/zz-binlog.cnf /etc/mysql/mysql.conf.d/
-mysqld --validate-config --user=mysql && echo OK
-systemctl restart mysql        # fora do horário de pico
+systemctl restart mysql && systemctl is-active mysql || {
+  rm -f /etc/mysql/mysql.conf.d/zz-binlog.cnf
+  cp /root/mysqld.cnf.bak-binlog /etc/mysql/mysql.conf.d/mysqld.cnf
+  systemctl start mysql; systemctl is-active mysql
+  tail -n 12 /var/log/mysql/error.log
+}
 ```
+
+`log_bin = binlog` (sem caminho) grava na pasta de dados do MySQL. Um caminho fixo como `/var/lib/mysql/binlog`
+falhou em 07/12 (`binlog.index not found`), porque a pasta de dados não é essa.
 
 ### Comandos úteis
 

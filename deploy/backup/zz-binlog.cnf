@@ -1,9 +1,13 @@
 # /etc/mysql/mysql.conf.d/zz-binlog.cnf
 # Binary log para recuperar o banco ate o minuto anterior a um problema.
 # Os arquivos fechados sao cifrados e enviados de hora em hora por "backup.sh binlogs".
+#
+# ATENCAO (CloudPanel): o /etc/mysql/mysql.conf.d/mysqld.cnf do CloudPanel tem "disable_log_bin".
+# Com ele ativo o MySQL NAO inicia. Comentar essa linha antes (ver docs/deploy/banco-protecao-e-backup.md).
+# log_bin sem caminho: os arquivos ficam na pasta de dados do MySQL (@@datadir), seja ela qual for.
 # Exige reiniciar o MySQL (fazer fora do horario de pico).
 [mysqld]
 server_id = 1
-log_bin = /var/lib/mysql/binlog
+log_bin = binlog
 binlog_expire_logs_seconds = 604800
 max_binlog_size = 100M
