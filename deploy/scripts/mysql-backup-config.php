@@ -17,8 +17,10 @@ use Cardapim\Core\Config;
 $host = Config::get('DB_HOST', '127.0.0.1');
 $port = Config::get('DB_PORT', '3306');
 $banco = Config::get('DB_DATABASE');
-$usuario = Config::get('DB_USERNAME');
-$senha = Config::get('DB_PASSWORD');
+// Conta de migracao quando existe (mesma do migrate.php); senao, a conta do site.
+$temMigracao = Config::get('DB_MIGRATE_USERNAME') !== '';
+$usuario = $temMigracao ? Config::get('DB_MIGRATE_USERNAME') : Config::get('DB_USERNAME');
+$senha = $temMigracao ? Config::get('DB_MIGRATE_PASSWORD') : Config::get('DB_PASSWORD');
 
 if ($banco !== 'cardapim' || $usuario === '' || $senha === ''
     || preg_match('/\A[A-Za-z0-9.:-]+\z/', $host) !== 1

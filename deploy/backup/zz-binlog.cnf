@@ -1,0 +1,9 @@
+# /etc/mysql/mysql.conf.d/zz-binlog.cnf
+# Binary log para recuperar o banco ate o minuto anterior a um problema.
+# Os arquivos fechados sao cifrados e enviados de hora em hora por "backup.sh binlogs".
+# Exige reiniciar o MySQL (fazer fora do horario de pico).
+[mysqld]
+server_id = 1
+log_bin = /var/lib/mysql/binlog
+binlog_expire_logs_seconds = 604800
+max_binlog_size = 100M

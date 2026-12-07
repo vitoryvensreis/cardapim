@@ -142,6 +142,7 @@ O CI (`.github/workflows/ci-deploy.yml`) também confere a sintaxe PHP e JS, apl
 5. Mudanças em `desktop-agent/**` geram um instalador novo do Agent nos Releases do GitHub.
 
 Guia da VPS: [docs/deploy/cloudpanel.md](docs/deploy/cloudpanel.md).
+Proteção do banco, contas separadas e backup diário cifrado fora da VPS: [docs/deploy/banco-protecao-e-backup.md](docs/deploy/banco-protecao-e-backup.md).
 
 ## Regras do projeto
 

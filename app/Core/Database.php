@@ -11,6 +11,22 @@ final class Database
 {
     private static ?PDO $connection = null;
     private static ?\Throwable $failure = null;
+    private static bool $contaDeMigracao = false;
+
+    /**
+     * Scripts de linha de comando que mudam a estrutura do banco (migrations) usam a conta
+     * DB_MIGRATE_USERNAME, que tem CREATE/ALTER. O site continua com DB_USERNAME, que so le e
+     * grava dados. Sem DB_MIGRATE_USERNAME no .env, tudo segue com a conta do site (como antes).
+     */
+    public static function usarContaDeMigracao(): void
+    {
+        if (PHP_SAPI !== 'cli') {
+            throw new RuntimeException('Conta de migracao disponivel apenas na linha de comando.');
+        }
+        self::$contaDeMigracao = true;
+        self::$connection = null;
+        self::$failure = null;
+    }
 
     /**
      * Uma conexao por requisicao. Se a primeira tentativa falhar, a mesma falha e
@@ -56,6 +72,10 @@ final class Database
         $name = $get('DB_DATABASE');
         $user = $get('DB_USERNAME');
         $password = $get('DB_PASSWORD');
+        if (self::$contaDeMigracao && $get('DB_MIGRATE_USERNAME') !== '') {
+            $user = $get('DB_MIGRATE_USERNAME');
+            $password = $get('DB_MIGRATE_PASSWORD');
+        }
 
         if ($host === '' || $name === '' || $user === '' || !ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
             throw new RuntimeException('Configuracao de banco incompleta.');

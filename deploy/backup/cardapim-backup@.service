@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup do Cardapim (%i)
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/cardapim-backup/backup.sh %i
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2h

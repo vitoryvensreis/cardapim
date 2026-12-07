@@ -13,6 +13,7 @@ if (PHP_SAPI !== 'cli' || ($argv[1] ?? '') !== '--apply') {
 require dirname(__DIR__) . '/bootstrap/app.php';
 
 try {
+    \Cardapim\Core\Database::usarContaDeMigracao();
     $db = \Cardapim\Core\Database::connect();
     $databaseName = $db->query('SELECT DATABASE()')->fetchColumn();
     $isCiDatabase = getenv('CI') === 'true' && $databaseName === 'cardapim_ci';

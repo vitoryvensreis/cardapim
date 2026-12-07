@@ -1,0 +1,11 @@
+# /etc/cardapim-backup/rclone.conf  (root, permissao 600)
+# Cloudflare R2: crie um token em R2 > Manage R2 API Tokens com "Object Read & Write"
+# limitado ao bucket do backup. O endpoint aparece na pagina do bucket (Account ID).
+[r2]
+type = s3
+provider = Cloudflare
+access_key_id = COLE_AQUI
+secret_access_key = COLE_AQUI
+endpoint = https://ACCOUNT_ID.r2.cloudflarestorage.com
+acl = private
+no_check_bucket = true
