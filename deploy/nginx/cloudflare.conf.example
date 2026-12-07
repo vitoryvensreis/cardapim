@@ -2,13 +2,10 @@
 # Aplicar num horario sem lojas funcionando. Passo a passo: docs/deploy/cloudflare.md
 #
 # =====================================================================================
-# PARTE 1 - nivel http (arquivo novo: /etc/nginx/conf.d/cardapim-limites.conf, como root)
+# PARTE 1 - nivel http, dentro do bloco http { } de /etc/nginx/nginx.conf (o CloudPanel NAO carrega conf.d/)
 # =====================================================================================
 #
-# # IP real: sem isto, depois do Cloudflare todo cliente "vira" o IP do Cloudflare e o limite de
-# # login do PHP passa a bloquear todo mundo junto. A lista e gerada pelo script oficial:
-# #   bash deploy/scripts/gerar-nginx-cloudflare-ips.sh > /etc/nginx/conf.d/cardapim-cloudflare-ips.conf
-# # (contem as linhas set_real_ip_from ... e real_ip_header CF-Connecting-IP)
+# # IP real: ver docs/deploy/cloudflare.md, secao 2 (ja aplicado em producao).
 #
 # server_tokens off;
 # limit_req_status 429;
