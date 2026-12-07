@@ -194,6 +194,26 @@ continuam atualizando. Para voltar antes: **Remover pausa** na lista ou **Abrir 
 | --- | --- | --- |
 | POST | `/{slug}/gerencia/integracoes/ifood/pausas/rapida` (`duracao` = `30min`, `1h`, `2h`, `fim_do_dia`) | Pausa rápida; por JS devolve o card de pausas e o período (`inicio`, `fim`) para a tela acompanhar a confirmação |
 
+## Chat do iFood (Widget)
+
+Botão flutuante oficial do iFood (chat loja x cliente, notificações, acompanhamento do pedido e status da loja) no **caixa** e na **gerência**.
+O iFood fornece e atualiza o componente; o Deliveryzim só informa qual widget e quais lojas.
+
+- **Widget ID** (um para a plataforma): criado no Portal do Desenvolvedor iFood > Widgets (cor e posição do botão são escolhidas lá).
+  Cadastro em `Painel do adm > Integrações > Aplicativo iFood > Chat do iFood (Widget)` (`POST /painel/integracoes/aplicativos/ifood/widget`,
+  CSRF, auditoria), guardado em `configuracoes.ifood_widget_id`. Sem valor no painel, vale `IFOOD_WIDGET_ID` do `.env`. Em branco = sem chat.
+  Não é segredo (vai para o navegador).
+- **Por restaurante** (`Services/Ifood/ChatIfood::config`): aparece só com o app do iFood configurado, a loja conectada (`dados.loja_id`)
+  e a opção `chat_widget` ligada (padrão ligada; `iFood > Cardápio > Opções > Mostrar o chat do iFood`, visível só com o Widget ID cadastrado).
+  Os `merchantIds` saem do servidor (nunca de parâmetro da tela), no máximo 10 (limite do iFood). Qualquer erro = tela sem chat.
+- **Tela**: `layouts/painel.php` imprime `<div hidden data-ifood-chat data-widget data-lojas>` e carrega `public/assets/js/ifood-chat.js`,
+  que baixa `https://widgets.ifood.com.br/widget.js` depois do `load` da página e chama `iFoodWidget.init({ widgetId, merchantIds })`
+  uma única vez (iniciar de novo derruba a sessão do chat). Sem script inline e sem CSS por cima do widget.
+- **CSP**: `script-src https://widgets.ifood.com.br`, `style-src` e `frame-src https://*.ifood.com.br`. Antes de trocar `CSP_MODO` para
+  `bloquear`, conferir os relatórios em `/api/v1/seguranca/csp` com o chat aberto.
+- **Homologação**: pedir a homologação do Widget por chamado no Portal do Desenvolvedor.
+- Teste: `tests/unit/ifood-chat.php`.
+
 ## Rotas novas (gerência, CSRF, só gerente)
 
 | Método | Rota | O que faz |

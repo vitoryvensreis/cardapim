@@ -8,6 +8,7 @@
 use Cardapim\Realtime\TempoReal;
 use Cardapim\Services\Auth\Autorizacao;
 use Cardapim\Services\Ifood\BotaoLojaIfood;
+use Cardapim\Services\Ifood\ChatIfood;
 use Cardapim\Services\Painel\MenuCaixa;
 use Cardapim\Services\Painel\MenuGerencia;
 
@@ -46,6 +47,7 @@ $painel = [
     // Caixa fechado: leva ao campo "Troco inicial" da tela de abrir (caixa.js foca e destaca se ja estiver nela).
     'acao_topo' => $caixaAtual === null ? [MenuCaixa::url($slug, 'caixa') . '#abrir-caixa', 'Abrir caixa', 'lock-open'] : null,
     'botao_ifood' => BotaoLojaIfood::config((int) $restaurante['id'], '/' . rawurlencode($slug) . '/caixa/ifood'),
+    'chat_ifood' => ChatIfood::config((int) $restaurante['id']),
     'tempo_real' => TempoReal::ativo()
         ? ['ticket' => '/api/v1/tempo-real/ticket?restaurante=' . rawurlencode($slug), 'canais' => 'pedidos,mesas,caixa']
         : null,

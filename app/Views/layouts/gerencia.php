@@ -9,6 +9,7 @@ use Cardapim\Realtime\TempoReal;
 use Cardapim\Core\Database;
 use Cardapim\Repositories\SuporteRepository;
 use Cardapim\Services\Ifood\BotaoLojaIfood;
+use Cardapim\Services\Ifood\ChatIfood;
 use Cardapim\Services\Painel\MenuGerencia;
 
 $slug = (string) $restaurante['slug'];
@@ -46,6 +47,7 @@ $painel = [
         : (MenuGerencia::AREAS['@' . $ativo]['rotulo'] ?? 'Gerência'),
     'acao_topo' => [MenuGerencia::url($slug, '@caixa'), 'Abrir caixa', 'monitor'],
     'botao_ifood' => BotaoLojaIfood::config((int) $restaurante['id'], MenuGerencia::url($slug, 'visao-geral') . '/integracoes/ifood/botao-loja'),
+    'chat_ifood' => ChatIfood::config((int) $restaurante['id']),
     'tempo_real' => TempoReal::ativo()
         ? ['ticket' => '/api/v1/tempo-real/ticket?restaurante=' . rawurlencode($slug), 'canais' => implode(',', Canais::daSecao($ativo))]
         : null,

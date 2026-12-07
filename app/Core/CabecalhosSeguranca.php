@@ -62,17 +62,21 @@ final class CabecalhosSeguranca
         return $saida;
     }
 
-    /** Politica unica para todo o HTML. Sem 'unsafe-inline': o projeto nao usa script/estilo inline. */
+    /**
+     * Politica unica para todo o HTML. Sem 'unsafe-inline': o projeto nao usa script/estilo inline.
+     * *.ifood.com.br: chat do iFood (Widget) no caixa e na gerencia (Services/Ifood/ChatIfood). Antes de trocar
+     * CSP_MODO para 'bloquear', conferir em /api/v1/seguranca/csp se o widget pede outro endereco ou estilo inline.
+     */
     public static function politica(): string
     {
         return implode('; ', [
             "default-src 'self'",
-            "script-src 'self' https://www.googletagmanager.com https://connect.facebook.net",
-            "style-src 'self' https://fonts.googleapis.com",
+            "script-src 'self' https://www.googletagmanager.com https://connect.facebook.net https://widgets.ifood.com.br",
+            "style-src 'self' https://fonts.googleapis.com https://*.ifood.com.br",
             "font-src 'self' https://fonts.gstatic.com data:",
             "img-src 'self' data: blob: https:",
             "connect-src 'self' wss: https:",
-            "frame-src 'self' https://www.googletagmanager.com https://www.facebook.com",
+            "frame-src 'self' https://www.googletagmanager.com https://www.facebook.com https://*.ifood.com.br",
             "worker-src 'self' blob:",
             "manifest-src 'self'",
             "object-src 'none'",

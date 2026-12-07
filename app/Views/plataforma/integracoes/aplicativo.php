@@ -1,7 +1,8 @@
 <?php
 /**
  * Credenciais do aplicativo da plataforma em um marketplace (iFood, 99Food).
- * Espera: $app (AplicativosParceirosService::resumo), $erros, $valores, $base, $csrf.
+ * Espera: $app (AplicativosParceirosService::resumo), $erros, $valores, $base, $csrf,
+ *   $widgetIfood (so no iFood: ChatIfood::widget, ['id' => uuid|'', 'origem' => painel|env|'']).
  */
 use Cardapim\Core\Icon;
 use Cardapim\Shared\Html\Campo;
@@ -80,6 +81,37 @@ unset($erros['_geral']);
             </div>
         </form>
     </section>
+
+    <?php if (is_array($widgetIfood ?? null)): ?>
+        <section class="bloco" aria-labelledby="titulo-widget">
+            <div class="bloco-cabecalho">
+                <h2 id="titulo-widget"><?= Icon::svg('message-circle') ?>Chat do iFood (Widget)</h2>
+                <p>Botão oficial do iFood no caixa e na gerência das lojas conectadas: chat com o cliente do pedido, avisos e acompanhamento da entrega.</p>
+            </div>
+            <?php if ($widgetIfood['id'] !== ''): ?>
+                <div class="resumo-assinatura">
+                    <div class="resumo-linha"><span>Widget ID em uso</span><strong class="chave-curta"><?= $e($widgetIfood['id']) ?></strong></div>
+                    <div class="resumo-linha"><span>Origem</span><strong><?= $widgetIfood['origem'] === 'env' ? 'Arquivo de configuração do servidor (IFOOD_WIDGET_ID)' : 'Painel' ?></strong></div>
+                </div>
+            <?php else: ?>
+                <ol class="passos-2fa">
+                    <li><strong>Entre no Portal do Desenvolvedor iFood</strong> e abra <strong>Widgets</strong>.</li>
+                    <li><strong>Crie o widget</strong> com a cor e a posição do botão (prefira um canto que não cubra os botões do caixa).</li>
+                    <li><strong>Copie o widgetId</strong> do código de incorporação e cole aqui embaixo.</li>
+                </ol>
+            <?php endif; ?>
+            <form method="post" action="<?= $e($base . '/integracoes/aplicativos/ifood/widget') ?>" novalidate data-validate-form autocomplete="off">
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <?= Campo::texto(['nome' => 'widget_id', 'rotulo' => 'Widget ID', 'valor' => $valores['widget_id'] ?? ($widgetIfood['origem'] === 'painel' ? $widgetIfood['id'] : ''),
+                    'icone' => 'hash', 'erro' => $erros['widget_id'] ?? null, 'opcional' => true,
+                    'dica' => 'Não é segredo: vai para a tela das lojas. Deixe em branco e salve para tirar o chat de todas as lojas.',
+                    'attrs' => ['autocomplete' => 'off', 'spellcheck' => 'false', 'maxlength' => 36]]) ?>
+                <div class="bloco-rodape">
+                    <button class="btn btn-primary" type="submit" data-submit-label="Salvando..."><?= Icon::svg('save', 'icon-sm') ?>Salvar Widget ID</button>
+                </div>
+            </form>
+        </section>
+    <?php endif; ?>
 
     <?php if ($salvoNoPainel): ?>
         <section class="bloco" aria-labelledby="titulo-remover">

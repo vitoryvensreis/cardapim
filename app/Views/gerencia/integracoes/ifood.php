@@ -9,7 +9,8 @@ $d = $integracao['dados'];
 $lojas = is_array($d['lojas'] ?? null) ? $d['lojas'] : [];
 $expira = (int) ($d['expira'] ?? 0);
 $codigoValido = $expira > time();
-$opcoes ??= ['aceitar_automatico' => false, 'sincronizar_estoque' => true];
+$opcoes ??= ['aceitar_automatico' => false, 'sincronizar_estoque' => true, 'chat_widget' => true];
+$chatWidgetPlataforma ??= false;
 $resumoCardapio ??= ['locais' => 0, 'total' => 0, 'ligados' => 0, 'arquivados' => 0, 'erros' => 0, 'confirmado' => false];
 $ultimaConsulta = $integracao['verificado_em'] ? time() - (int) strtotime((string) $integracao['verificado_em']) : null;
 $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'pendente' && ($ultimaConsulta === null || $ultimaConsulta > 180);
@@ -229,6 +230,14 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
                         <input type="checkbox" name="sincronizar_estoque" value="1"<?= $opcoes['sincronizar_estoque'] ? ' checked' : '' ?>>
                         <span><strong>Atualizar a disponibilidade no iFood pelo estoque</strong><small>Produto sem estoque, pausado ou arquivado aqui fica indisponível no iFood; quando voltar, volta a vender.</small></span>
                     </label>
+                    <?php if ($chatWidgetPlataforma): ?>
+                        <label class="opcao-modo">
+                            <input type="checkbox" name="chat_widget" value="1"<?= ($opcoes['chat_widget'] ?? true) ? ' checked' : '' ?>>
+                            <span><strong>Mostrar o chat do iFood no caixa e na gerência</strong><small>Botão do iFood no canto da tela para conversar com o cliente do pedido, ver avisos e acompanhar a entrega, sem abrir o Gestor de Pedidos.</small></span>
+                        </label>
+                    <?php else: ?>
+                        <input type="hidden" name="chat_widget" value="1"<?= ($opcoes['chat_widget'] ?? true) ? '' : ' disabled' ?>>
+                    <?php endif; ?>
                 </fieldset>
                 <div class="bloco-rodape"><button class="btn btn-primary" type="submit"><?= Icon::svg('check', 'icon-sm') ?>Salvar opções</button></div>
             </form>
