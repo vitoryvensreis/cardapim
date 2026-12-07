@@ -62,7 +62,9 @@ criar_conta() {
 
 escrever_cnf() {
   # $1 arquivo, $2 usuario, $3 senha
-  printf '[client]\nhost=127.0.0.1\nport=3306\nuser="%s"\npassword="%s"\ndefault-character-set=utf8mb4\n' "$2" "$3" > "$1"
+  # host=localhost usa o socket local: o caching_sha2_password exige conexao segura (socket ou TLS)
+  # no primeiro login, e pelo TCP sem TLS o cliente mysql recusa.
+  printf '[client]\nhost=localhost\nuser="%s"\npassword="%s"\ndefault-character-set=utf8mb4\n' "$2" "$3" > "$1"
   chmod 600 "$1"
 }
 
