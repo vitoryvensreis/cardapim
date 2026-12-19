@@ -417,7 +417,7 @@ $sprite = AssetUrl::asset('icons/lucide.svg');
     <div class="shell parceria-layout">
         <div class="parceria-numero" aria-hidden="true">
             <small>até</small>
-            <strong>20%</strong>
+            <strong data-contador="20">20%</strong>
         </div>
         <div class="parceria-texto">
             <p class="parceria-selo"><?= Icon::svg('zap', 'icon-sm') ?>Benefício exclusivo</p>

@@ -1573,7 +1573,15 @@
   font: 800 clamp(7rem, 22vw, 15rem)/.85 var(--f-display);
   letter-spacing: -.04em;
   color: var(--c-orange);
+  font-variant-numeric: tabular-nums;
 }
+.parceria-numero strong.is-completo { animation: parceria-pulo .45s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes parceria-pulo {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+.parceria-numero strong { transform-origin: left bottom; }
 .parceria-selo {
   display: inline-flex;
   align-items: center;
