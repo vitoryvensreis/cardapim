@@ -16,7 +16,7 @@ $textoRodape = Configuracoes::textoOuPadrao('texto_rodape', 'Menos complicação
 $title = $escape($pageTitle ?? Configuracoes::textoOuPadrao('nome_sistema', marca()));
 $description = $escape($pageDescription ?? Configuracoes::textoOuPadrao('descricao_padrao', ''));
 $styles = ['css/site.css', 'css/home.css'];
-$scripts = ['js/site.js', 'js/home-impressora.js', 'js/home-tempo-real.js', 'js/home-link-demo.js'];
+$scripts = ['js/site.js', 'js/home-impressora.js', 'js/home-tempo-real.js', 'js/home-link-demo.js', 'js/home-parceria.js'];
 // App instalado (PWA) nao mostra a pagina de vendas: vai direto para o login (e dali para o painel de cada um).
 $scriptsCedo = ['js/so-no-navegador.js'];
 ?>
