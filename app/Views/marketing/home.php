@@ -412,6 +412,28 @@ $sprite = AssetUrl::asset('icons/lucide.svg');
     </div>
 </section>
 
+<?php // Parceria Sunne: beneficio de energia para clientes (dez/2026). Logo servida pelo site da Sunne. ?>
+<section class="section parceria-sunne" id="parceria-sunne" aria-labelledby="parceria-sunne-titulo">
+    <div class="shell parceria-layout">
+        <div class="parceria-numero" aria-hidden="true">
+            <small>até</small>
+            <strong>20%</strong>
+        </div>
+        <div class="parceria-texto">
+            <p class="parceria-selo"><?= Icon::svg('zap', 'icon-sm') ?>Benefício exclusivo</p>
+            <h2 id="parceria-sunne-titulo">Cliente <?= marca_html() ?> paga menos<br><em>na conta de energia.</em></h2>
+            <p>Em parceria com a Sunne, seu restaurante tem até 20% de desconto na conta de luz com energia solar por assinatura. Sem obra e sem instalar placas.</p>
+            <div class="parceria-rodape">
+                <span class="parceria-logo">
+                    <small>Parceiro</small>
+                    <img src="https://sunne.com.br/wp-content/uploads/2024/06/Sunne-nova-logo-19.webp" width="148" height="31" alt="Sunne" loading="lazy" decoding="async">
+                </span>
+                <a class="btn btn-primary" href="/cadastro">Quero economizar <?= Icon::svg('arrow-up-right', 'icon-move') ?></a>
+            </div>
+        </div>
+    </div>
+</section>
+
 <section class="section oferta" id="planos" aria-labelledby="oferta-title">
 <div class="shell">
 <header class="section-head"><h2 id="oferta-title">Escolha seu plano.</h2></header>

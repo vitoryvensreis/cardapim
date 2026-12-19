@@ -1542,3 +1542,79 @@
 .oferta-nota { display: flex; align-items: center; gap: .45rem; margin-top: 1rem; color: var(--c-muted); font-size: .9rem; }
 .oferta-nota .icon { flex: 0 0 auto; color: var(--c-orange-700); }
 .oferta .plans-empty { margin-top: 2rem; }
+
+/* ==========================================================================
+   Parceria Sunne: até 20% de desconto na conta de energia
+   ========================================================================== */
+.page-marketing .parceria-sunne {
+  position: relative;
+  overflow: hidden;
+  background: var(--carvao, #1b1210);
+  color: var(--c-cream);
+}
+.parceria-sunne::before {
+  content: "";
+  position: absolute;
+  inset: auto auto -40% -15%;
+  width: 60rem;
+  height: 60rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 74 28 / 22%), transparent 62%);
+  pointer-events: none;
+}
+.parceria-layout { position: relative; display: grid; gap: 1.5rem; align-items: center; }
+.parceria-numero { display: flex; flex-direction: column; line-height: .8; }
+.parceria-numero small {
+  font: 800 clamp(1.4rem, 3vw, 2.2rem)/1 var(--f-display);
+  text-transform: uppercase;
+  color: var(--c-cream);
+}
+.parceria-numero strong {
+  font: 800 clamp(7rem, 22vw, 15rem)/.85 var(--f-display);
+  letter-spacing: -.04em;
+  color: var(--c-orange);
+}
+.parceria-selo {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0 0 1rem;
+  padding: .3rem .75rem;
+  border-radius: 999px;
+  background: var(--c-orange);
+  color: var(--carvao, #1b1210);
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.parceria-texto h2 {
+  margin: 0 0 1rem;
+  font: 800 clamp(1.8rem, 3.4vw, 3rem)/.98 var(--f-display);
+  text-transform: uppercase;
+  letter-spacing: -.02em;
+  text-wrap: balance;
+}
+.parceria-texto h2 em { color: var(--c-orange); font-style: normal; }
+.parceria-texto > p:not(.parceria-selo) { max-width: 34rem; margin: 0; color: rgb(255 243 220 / 80%); }
+.parceria-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 1.75rem; }
+.parceria-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .7rem 1.1rem;
+  border-radius: 1rem;
+  background: var(--c-cream);
+}
+.parceria-logo small {
+  color: var(--c-muted);
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.parceria-logo img { display: block; width: auto; height: 1.9rem; }
+
+@media (min-width: 64rem) {
+  .parceria-layout { grid-template-columns: auto minmax(0, 1fr); gap: 3.5rem; }
+}
