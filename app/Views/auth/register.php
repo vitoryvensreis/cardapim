@@ -1,7 +1,7 @@
 <?php
 /**
  * Cadastro do restaurante. Espera: $csrf, $planos (publicos), $plano (escolhido ou do convite), $convite (codigo|null),
- * $planoInvalido, $pagamentoDisponivel, $testeDias, $valores, $erros.
+ * $planoInvalido, $pagamentoDisponivel, $testeDias, $cupom (null ou ['codigo','ok','erro','beneficio','dias']), $valores, $erros.
  */
 use Cardapim\Core\Icon;
 use Cardapim\Services\Gerencia\AssinaturaService;
@@ -55,6 +55,11 @@ $field = static function (array $f) use ($e, $valor, $erros): string {
 };
 $planoEscolhido = $valor('plano_id') !== '' ? $valor('plano_id') : ($plano !== null ? (string) $plano['id'] : '');
 $temPago = array_filter($planos, static fn (array $p): bool => (float) $p['valor'] > 0) !== [];
+// Cupom de promocao: so para plano pago. O servidor confere de novo ao enviar.
+$planoGratis = $plano !== null && (float) $plano['valor'] <= 0;
+$erroCupom = $erros['cupom'] ?? ($cupom !== null && !$cupom['ok'] ? (string) $cupom['erro'] : null);
+$cupomOk = $cupom !== null && $cupom['ok'] && !isset($erros['cupom']);
+$semCupom = '/cadastro' . ($convite !== null ? '?convite=' . rawurlencode($convite) : ($planoEscolhido !== '' ? '?plano_id=' . rawurlencode($planoEscolhido) : ''));
 ?>
 <section class="auth" aria-labelledby="register-title">
     <div class="shell auth-layout">
@@ -104,13 +109,40 @@ $temPago = array_filter($planos, static fn (array $p): bool => (float) $p['valor
                         </div>
                         <?php if ($temPago && !$pagamentoDisponivel): ?>
                             <p class="plan-hint"><?= Icon::svg('clock', 'icon-sm') ?>O pagamento online está em manutenção. Os planos pagos voltam em breve.</p>
-                        <?php elseif ($temPago && $testeDias > 0): ?>
+                        <?php elseif ($temPago && $testeDias > 0 && !($cupomOk && $cupom['dias'] > 0)): ?>
                             <p class="plan-hint"><?= Icon::svg('gift', 'icon-sm') ?>Planos pagos começam com <?= (int) $testeDias ?> dias grátis. A primeira cobrança vem só depois.</p>
                         <?php elseif ($temPago): ?>
                             <p class="plan-hint"><?= Icon::svg('shield-check', 'icon-sm') ?>Depois do cadastro, a fatura aparece no seu painel. Sem fidelidade.</p>
                         <?php endif; ?>
                     <?php endif; ?>
                     <?php if (isset($erros['plano_id'])): ?><p class="field-msg cadastro-erro" role="alert"><?= $e($erros['plano_id']) ?></p><?php endif; ?>
+
+                    <?php if (!$planoGratis && ($temPago || $plano !== null)): ?>
+                        <?php if ($cupomOk): ?>
+                            <input type="hidden" name="cupom" value="<?= $e($cupom['codigo']) ?>">
+                            <div class="notice notice-success cupom-aplicado" role="status" id="campo-cupom">
+                                <?= Icon::svg('ticket-percent') ?>
+                                <div>
+                                    <strong>Cupom <?= $e($cupom['codigo']) ?> aplicado: <?= $e((string) $cupom['beneficio']) ?></strong>
+                                    <p>Depois do cadastro, a primeira cobrança aparece no seu painel já com o benefício.</p>
+                                    <a class="cupom-remover" href="<?= $e($semCupom) ?>">Continuar sem cupom</a>
+                                </div>
+                            </div>
+                        <?php else: ?>
+                            <details class="cupom-campo"<?= $erroCupom !== null ? ' open' : '' ?>>
+                                <summary><?= Icon::svg('ticket-percent', 'icon-sm') ?>Tenho um cupom</summary>
+                                <div class="field<?= $erroCupom !== null ? ' is-invalid' : '' ?>" id="campo-cupom" data-field>
+                                    <label for="cadastro-cupom">Código do cupom</label>
+                                    <div class="field-control">
+                                        <?= Icon::svg('ticket-percent', 'field-icon') ?>
+                                        <input id="cadastro-cupom" name="cupom" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                                               placeholder="Ex.: NATAL2026" value="<?= $e($cupom['codigo'] ?? $valor('cupom')) ?>" aria-describedby="cadastro-cupom-msg"<?= $erroCupom !== null ? ' aria-invalid="true"' : '' ?>>
+                                    </div>
+                                    <p class="field-msg" id="cadastro-cupom-msg" aria-live="polite"><?= $e($erroCupom ?? 'O cupom é conferido quando você criar a conta.') ?></p>
+                                </div>
+                            </details>
+                        <?php endif; ?>
+                    <?php endif; ?>
                 </fieldset>
 
                 <fieldset class="form-group">

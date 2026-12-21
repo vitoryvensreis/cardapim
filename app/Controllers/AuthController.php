@@ -16,6 +16,7 @@ use Cardapim\Services\Auth\Autorizacao;
 use Cardapim\Services\Auth\DoisFatores;
 use Cardapim\Services\Auth\Guard;
 use Cardapim\Services\Cadastro\CadastroRestaurante;
+use Cardapim\Services\Plataforma\PromocaoService;
 use Throwable;
 
 final class AuthController
@@ -121,9 +122,11 @@ final class AuthController
     {
         $id = filter_var($_GET['plano_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $convite = is_string($_GET['convite'] ?? null) ? trim($_GET['convite']) : '';
+        $cupom = is_string($_GET['promo'] ?? null) ? PromocaoService::normalizarCodigo($_GET['promo']) : '';
         return $this->telaCadastro([
             'plano_id' => $id !== false && $id !== null ? (string) $id : '',
             'convite' => $convite,
+            'cupom' => $cupom,
         ], [], 200, $convite !== '' || isset($_GET['plano_id']));
     }
 
@@ -167,9 +170,10 @@ final class AuthController
                 'usuario' => (int) $r['id_user'],
             ]);
         }
+        $comCupom = !empty($r['promocao']) ? 'Conta criada com o cupom: ' . $r['promocao'] . '. ' : 'Conta criada! ';
         Session::set('flash', ['tipo' => 'sucesso', 'mensagem' => !empty($r['teste'])
-            ? 'Conta criada! Aproveite os dias grátis. A primeira fatura já está aqui embaixo, com vencimento no fim do teste.'
-            : 'Conta criada! Pague a primeira fatura para o seu cardápio aparecer para os clientes. Enquanto isso, já dá para montar tudo.']);
+            ? $comCupom . 'Aproveite os dias grátis. A primeira fatura já está aqui embaixo, com vencimento no fim do período grátis.'
+            : $comCupom . 'Pague a primeira fatura para o seu cardápio aparecer para os clientes. Enquanto isso, já dá para montar tudo.']);
         return Response::redirect($base . '/assinatura', 303);
     }
 
@@ -184,6 +188,7 @@ final class AuthController
         $plano = null;
         $pagamento = false;
         $teste = 0;
+        $cupom = null;
         try {
             $db = Database::connect();
             $servico = new CadastroRestaurante($db);
@@ -197,6 +202,13 @@ final class AuthController
             }
             $pagamento = $servico->pagamentoDisponivel();
             $teste = (new \Cardapim\Services\Plataforma\CobrancaAssinaturas($db))->regras()['teste_dias'];
+            $codigo = PromocaoService::normalizarCodigo($valores['cupom'] ?? '');
+            if ($codigo !== '') {
+                $r = (new PromocaoService($db))->validarCupom($codigo, $plano);
+                $cupom = ['codigo' => $codigo, 'ok' => $r['ok'], 'erro' => $r['erro'] ?? null,
+                    'beneficio' => $r['ok'] ? PromocaoService::beneficio($r['promocao']) : null,
+                    'dias' => $r['ok'] ? (int) $r['promocao']['dias_gratis'] : 0];
+            }
         } catch (Throwable $exception) {
             error_log('[Cardapim] Cadastro indisponivel: ' . get_class($exception));
         }
@@ -213,6 +225,7 @@ final class AuthController
             'planoInvalido' => $planoNaUrl && $plano === null,
             'pagamentoDisponivel' => $pagamento,
             'testeDias' => $teste,
+            'cupom' => $cupom,
             'valores' => $valores,
             'erros' => $erros,
         ], 'layouts/auth');

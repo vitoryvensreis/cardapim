@@ -13,6 +13,7 @@ use Cardapim\Repositories\UsuarioRepository;
 use Cardapim\Services\Gerencia\InsumoService;
 use Cardapim\Services\Plataforma\AssinaturaCobranca;
 use Cardapim\Services\Plataforma\CobrancaAssinaturas;
+use Cardapim\Services\Plataforma\PromocaoService;
 use Cardapim\Shared\Slug;
 use Cardapim\Shared\Validation\Documento;
 use DateTimeImmutable;
@@ -121,6 +122,16 @@ final class CadastroRestaurante
         if (empty($d['aceite_termos'])) {
             $erros['aceite_termos'] = 'Para continuar, aceite os Termos de Uso e a Política de Privacidade.';
         }
+        $promocao = null;
+        $cupom = PromocaoService::normalizarCodigo($t('cupom'));
+        if ($cupom !== '' && $plano !== null) {
+            $r = (new PromocaoService($this->db, null, $this->hoje()))->validarCupom($cupom, $plano);
+            if ($r['ok']) {
+                $promocao = $r['promocao'];
+            } else {
+                $erros['cupom'] = (string) $r['erro'];
+            }
+        }
         if ($erros !== []) {
             return ['ok' => false, 'erros' => $erros, 'mensagem' => 'Confira os campos destacados.'];
         }
@@ -129,7 +140,7 @@ final class CadastroRestaurante
             'restaurante' => $restaurante, 'cnpj' => $cnpj, 'telefone' => $whatsapp, 'email_restaurante' => $email,
             'usuario' => $usuario, 'email' => $email, 'senha' => $senha, 'nome' => $nome, 'sobrenome' => $sobrenome,
             'cpf' => $cpf, 'whatsapp' => $whatsapp,
-        ], $plano, null);
+        ], $plano, null, $promocao);
     }
 
     /**
@@ -228,22 +239,34 @@ final class CadastroRestaurante
      * @param array<string,mixed> $plano
      * @return array{ok:bool, erros?:array<string,string>, mensagem?:string, id_restaurante?:int, id_user?:int, slug?:string, cobranca?:array{ok:bool,mensagem:string}, gratis?:bool, teste?:bool}
      */
-    private function gravar(array $v, array $plano, ?int $idAutor): array
+    private function gravar(array $v, array $plano, ?int $idAutor, ?array $promocao = null): array
     {
         $gratis = (float) $plano['valor'] <= 0;
+        $promocao = $gratis ? null : $promocao;
         $restaurante = $v['restaurante'];
         $regras = (new CobrancaAssinaturas($this->db))->regras();
         $hoje = $this->hoje();
-        $teste = !$gratis && $regras['teste_dias'] > 0;
+        // Dias gratis do cupom substituem o padrao; cupom sem dias gratis (so desconto) mantem o padrao.
+        $diasGratis = $promocao !== null && (int) $promocao['dias_gratis'] > 0 ? (int) $promocao['dias_gratis'] : $regras['teste_dias'];
+        $teste = !$gratis && $diasGratis > 0;
         $statusRest = $gratis || $teste ? 'ativo' : 'pendente';
         $assinatura = match (true) {
             $gratis => ['status' => 'ativa', 'vence_em' => null],
-            $teste => ['status' => 'ativa', 'vence_em' => $hoje->modify('+' . $regras['teste_dias'] . ' days')->format('Y-m-d')],
+            $teste => ['status' => 'ativa', 'vence_em' => $hoje->modify('+' . $diasGratis . ' days')->format('Y-m-d')],
             default => ['status' => 'aguardando', 'vence_em' => null],
         };
 
         $this->db->beginTransaction();
         try {
+            if ($promocao !== null) {
+                // Confere de novo com a promocao travada e conta o uso: o limite nao estoura com cadastros simultaneos.
+                $reserva = (new PromocaoService($this->db, null, $hoje))->reservarUso((int) $promocao['id'], $plano);
+                if (!$reserva['ok']) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'erros' => ['cupom' => (string) $reserva['erro']], 'mensagem' => 'Confira os campos destacados.'];
+                }
+                $promocao = $reserva['promocao'];
+            }
             $slug = $this->slugLivre($restaurante);
             $this->db->prepare('INSERT INTO restaurantes (nome, slug, telefone, email, cnpj, plano_id, status_rest) VALUES (?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$restaurante, $slug, $v['telefone'], $v['email_restaurante'], $v['cnpj'], (int) $plano['id'], $statusRest]);
@@ -263,11 +286,14 @@ final class CadastroRestaurante
                 'status' => $assinatura['status'],
                 'inicio_em' => $hoje->format('Y-m-d'),
                 'vence_em' => $assinatura['vence_em'],
+                'promocao' => $promocao,
             ]);
             (new LogUserRepository($this->db))->registrar('Cadastro do restaurante', sprintf(
-                'Restaurante %s criado %s com o plano %s%s; gerente %s. [%s]',
+                'Restaurante %s criado %s com o plano %s%s%s; gerente %s. [%s]',
                 $restaurante, $idAutor === null ? 'pelo cadastro do site' : 'pelo painel da plataforma', (string) $plano['nome'],
-                (int) ($plano['visibilidade'] ?? 1) === 1 ? '' : ' (privado)', $v['usuario'], $idAutor === null ? $restaurante : 'Plataforma',
+                (int) ($plano['visibilidade'] ?? 1) === 1 ? '' : ' (privado)',
+                $promocao !== null ? ' e o cupom ' . $promocao['codigo'] . ' (' . PromocaoService::beneficio($promocao) . ')' : '',
+                $v['usuario'], $idAutor === null ? $restaurante : 'Plataforma',
             ), $idAutor ?? $idUser, (string) ($_SERVER['REMOTE_ADDR'] ?? ''));
             $this->db->commit();
         } catch (PDOException $exception) {
@@ -287,7 +313,8 @@ final class CadastroRestaurante
             $vencimento = $teste ? (string) $assinatura['vence_em'] : $hoje->modify('+' . max(1, $regras['vencimento_dias']) . ' days')->format('Y-m-d');
             $cobranca = $this->cobrancaServico()->gerar($idAssinatura, $vencimento);
         }
-        return ['ok' => true, 'id_restaurante' => $idRest, 'id_user' => $idUser, 'slug' => $slug, 'cobranca' => $cobranca, 'gratis' => $gratis, 'teste' => $teste];
+        return ['ok' => true, 'id_restaurante' => $idRest, 'id_user' => $idUser, 'slug' => $slug, 'cobranca' => $cobranca, 'gratis' => $gratis, 'teste' => $teste,
+            'dias_gratis' => $teste ? $diasGratis : 0, 'promocao' => $promocao !== null ? PromocaoService::beneficio($promocao) : null];
     }
 
     /** "Cantina do Zé" -> cantina-do-ze (ou cantina-do-ze-2...). Nunca um slug reservado. */

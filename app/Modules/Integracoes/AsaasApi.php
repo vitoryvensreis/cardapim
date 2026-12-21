@@ -278,6 +278,12 @@ class AsaasApi
         $this->exigirOk($this->chamar('PUT', '/payments/' . self::idSeguro($id), $chave, $ambiente, ['callback' => $callback]));
     }
 
+    /** Muda o valor de uma cobranca ainda nao paga (desconto de promocao nas primeiras faturas da assinatura). */
+    public function atualizarValorFatura(string $chave, string $ambiente, string $id, string $valor): void
+    {
+        $this->exigirOk($this->chamar('PUT', '/payments/' . self::idSeguro($id), $chave, $ambiente, ['value' => (float) $valor]));
+    }
+
     /** Muda valor/ciclo (vale para as proximas faturas e para as pendentes). */
     public function atualizarAssinatura(string $chave, string $ambiente, string $id, array $corpo): void
     {

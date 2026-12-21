@@ -491,6 +491,46 @@ final class AssinaturaCobranca
             $this->db->rollBack();
             throw $exception;
         }
+        if (!$historica && in_array($status, ['pendente', 'vencida'], true)) {
+            $this->aplicarDescontoPromocional($a, $ambiente, $f);
+        }
+    }
+
+    /**
+     * Promocao com desconto nas N primeiras faturas: a assinatura no Asaas tem o valor cheio e cada uma das N primeiras
+     * faturas em aberto recebe o valor com desconto (PUT /payments/{id}) assim que chega aqui (aviso PAYMENT_CREATED,
+     * sincronizacao ao gerar ou conciliacao a cada 15 min). Fatura paga nunca e alterada. Se o Asaas recusar, a reserva
+     * e desfeita e a proxima passagem tenta de novo. Trocar de plano cria outra assinatura local, sem o desconto.
+     * @param array<string,mixed> $a
+     * @param array<string,mixed> $f
+     */
+    private function aplicarDescontoPromocional(array $a, string $ambiente, array $f): void
+    {
+        $atual = $this->assinaturas->buscar((int) $a['id']);
+        if ($atual === null || ($atual['promo_desconto_tipo'] ?? 'nenhum') === 'nenhum'
+            || (int) $atual['promo_faturas_usadas'] >= (int) $atual['promo_desconto_faturas']
+            || \Cardapim\Shared\Numero::centavos((string) $f['valor']) !== \Cardapim\Shared\Numero::centavos((string) $atual['valor'])) {
+            return;
+        }
+        $novo = PromocaoService::valorComDesconto((string) $atual['valor'], (string) $atual['promo_desconto_tipo'], (string) $atual['promo_desconto_valor']);
+        $conta = $this->conta();
+        if ($novo === number_format((float) $atual['valor'], 2, '.', '') || $conta === null || $conta['ambiente'] !== $ambiente) {
+            return;
+        }
+        if (!$this->assinaturas->reservarFaturaDesconto($ambiente, $f['id'])) {
+            return; // outra chamada ja cuidou desta fatura
+        }
+        if (!$this->assinaturas->usarFaturaPromocional((int) $atual['id'])) {
+            $this->assinaturas->desfazerDesconto($ambiente, $f['id'], null);
+            return;
+        }
+        try {
+            $this->api->atualizarValorFatura($conta['chave'], $ambiente, $f['id'], $novo);
+            $this->assinaturas->confirmarDesconto($ambiente, $f['id'], $novo);
+        } catch (Throwable $erro) {
+            $this->assinaturas->desfazerDesconto($ambiente, $f['id'], (int) $atual['id']);
+            error_log('[Cardapim] Desconto de promoção não aplicado na fatura ' . $f['id'] . ': ' . $erro->getMessage());
+        }
     }
 
     /** @return array{nome:string, slug:string, cnpj:?string, email:string, celular:string}|null */

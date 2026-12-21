@@ -13,7 +13,8 @@ use PDO;
 final class AssinaturaRepository
 {
     private const CAMPOS = 'a.id, a.id_restaurante, a.plano_id, p.nome AS plano_nome, p.descricao AS plano_descricao, a.valor, a.periodo, a.status,
-        a.inicio_em, a.vence_em, a.cancelada_em, a.encerrada_em, a.ambiente, a.asaas_cliente_id, a.asaas_assinatura_id, a.cobranca_erro, a.criado_em';
+        a.inicio_em, a.vence_em, a.cancelada_em, a.encerrada_em, a.ambiente, a.asaas_cliente_id, a.asaas_assinatura_id, a.cobranca_erro, a.criado_em,
+        a.id_promocao, a.promo_desconto_tipo, a.promo_desconto_valor, a.promo_desconto_faturas, a.promo_faturas_usadas';
 
     public function __construct(private readonly PDO $db)
     {
@@ -78,10 +79,14 @@ final class AssinaturaRepository
      */
     public function criar(int $idRestaurante, array $d): int
     {
-        $this->db->prepare('INSERT INTO assinaturas (id_restaurante, plano_id, valor, periodo, status, inicio_em, vence_em, ambiente, asaas_cliente_id, asaas_assinatura_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        // Promocao (cupom do cadastro): copia do beneficio. Editar a promocao depois nao muda esta assinatura.
+        $p = $d['promocao'] ?? null;
+        $this->db->prepare('INSERT INTO assinaturas (id_restaurante, plano_id, valor, periodo, status, inicio_em, vence_em, ambiente, asaas_cliente_id, asaas_assinatura_id,
+                id_promocao, promo_desconto_tipo, promo_desconto_valor, promo_desconto_faturas)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([$idRestaurante, $d['plano_id'], $d['valor'], $d['periodo'], $d['status'] ?? 'ativa', $d['inicio_em'], $d['vence_em'],
-                $d['ambiente'] ?? null, $d['asaas_cliente_id'] ?? null, $d['asaas_assinatura_id'] ?? null]);
+                $d['ambiente'] ?? null, $d['asaas_cliente_id'] ?? null, $d['asaas_assinatura_id'] ?? null,
+                $p !== null ? (int) $p['id'] : null, $p['desconto_tipo'] ?? 'nenhum', $p['desconto_valor'] ?? '0.00', (int) ($p['desconto_faturas'] ?? 0)]);
         $id = (int) $this->db->lastInsertId();
         $this->db->prepare('UPDATE restaurantes SET plano_id = ? WHERE id = ?')->execute([$d['plano_id'], $idRestaurante]);
         return $id;
@@ -254,10 +259,47 @@ final class AssinaturaRepository
         return ['id' => (int) $atual['id'], 'status_antes' => (string) $atual['status']];
     }
 
+    /* ---------- Desconto de promocao nas primeiras faturas (AssinaturaCobranca::aplicarDescontoPromocional) ---------- */
+
+    /**
+     * Reserva a fatura para receber o desconto: grava o valor cheio em valor_original. So uma chamada consegue
+     * (aviso do Asaas e sincronizacao podem chegar juntos). @return bool true = esta chamada aplica o desconto
+     */
+    public function reservarFaturaDesconto(string $ambiente, string $asaasId): bool
+    {
+        $q = $this->db->prepare('UPDATE assinatura_faturas SET valor_original = valor
+            WHERE ambiente = ? AND asaas_id = ? AND valor_original IS NULL AND status IN (\'pendente\', \'vencida\')');
+        $q->execute([$ambiente, $asaasId]);
+        return $q->rowCount() === 1;
+    }
+
+    /** Conta mais uma fatura com desconto, se ainda houver. @return bool false = a promocao ja terminou */
+    public function usarFaturaPromocional(int $idAssinatura): bool
+    {
+        $q = $this->db->prepare('UPDATE assinaturas SET promo_faturas_usadas = promo_faturas_usadas + 1
+            WHERE id = ? AND promo_desconto_tipo <> \'nenhum\' AND promo_faturas_usadas < promo_desconto_faturas');
+        $q->execute([$idAssinatura]);
+        return $q->rowCount() === 1;
+    }
+
+    /** Desfaz a reserva quando o Asaas recusa a mudanca (a fatura continua com o valor cheio e tenta de novo depois). */
+    public function desfazerDesconto(string $ambiente, string $asaasId, ?int $idAssinatura): void
+    {
+        $this->db->prepare('UPDATE assinatura_faturas SET valor_original = NULL WHERE ambiente = ? AND asaas_id = ?')->execute([$ambiente, $asaasId]);
+        if ($idAssinatura !== null) {
+            $this->db->prepare('UPDATE assinaturas SET promo_faturas_usadas = promo_faturas_usadas - 1 WHERE id = ? AND promo_faturas_usadas > 0')->execute([$idAssinatura]);
+        }
+    }
+
+    public function confirmarDesconto(string $ambiente, string $asaasId, string $valor): void
+    {
+        $this->db->prepare('UPDATE assinatura_faturas SET valor = ? WHERE ambiente = ? AND asaas_id = ?')->execute([$valor, $ambiente, $asaasId]);
+    }
+
     /** @return list<array<string,mixed>> */
     public function faturas(int $idRestaurante, int $limite = 24): array
     {
-        $query = $this->db->prepare('SELECT id, valor, vencimento, status, forma, link_fatura, link_boleto, pago_em FROM assinatura_faturas
+        $query = $this->db->prepare('SELECT id, valor, valor_original, vencimento, status, forma, link_fatura, link_boleto, pago_em FROM assinatura_faturas
             WHERE id_restaurante = ? AND status <> \'cancelada\' ORDER BY vencimento DESC, id DESC LIMIT ' . max(1, min(100, $limite)));
         $query->execute([$idRestaurante]);
         return $query->fetchAll(PDO::FETCH_ASSOC);

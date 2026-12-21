@@ -83,6 +83,11 @@ $semCobranca = $pago && $vigente['asaas_assinatura_id'] === null && $vigente['st
                     </div>
                     <span class="etiqueta <?= $classe ?>"><?= Icon::svg($icone) ?><?= $e($rotulo) ?></span>
                 </div>
+                <?php if ($pago && ($vigente['promo_desconto_tipo'] ?? 'nenhum') !== 'nenhum' && (int) $vigente['promo_faturas_usadas'] < (int) $vigente['promo_desconto_faturas']):
+                    $faltam = (int) $vigente['promo_desconto_faturas'] - (int) $vigente['promo_faturas_usadas'];
+                    $comDesconto = \Cardapim\Services\Plataforma\PromocaoService::valorComDesconto((string) $vigente['valor'], (string) $vigente['promo_desconto_tipo'], (string) $vigente['promo_desconto_valor']); ?>
+                    <p class="texto-suave"><?= Icon::svg('ticket-percent', 'icon-sm') ?>Promoção: <?= $faltam === 1 ? 'a próxima cobrança sai' : 'as próximas ' . $faltam . ' cobranças saem' ?> por <?= $e(Numero::reais($comDesconto)) ?>. Depois, <?= $e(Numero::reais((string) $vigente['valor'])) ?>.</p>
+                <?php endif; ?>
 
                 <?php if ($aberta !== null && $vigente['status'] !== 'cancelada'): ?>
                     <div class="fatura-destaque<?= $aberta['vencimento'] < date('Y-m-d') ? ' is-atrasada' : '' ?>">
@@ -159,6 +164,7 @@ $semCobranca = $pago && $vigente['asaas_assinatura_id'] === null && $vigente['st
                     <li class="lista-item fatura-item">
                         <div class="lista-titulo">
                             <strong><?= $e(Numero::reais((string) $f['valor'])) ?></strong>
+                            <?php if (($f['valor_original'] ?? null) !== null && (string) $f['valor_original'] !== (string) $f['valor']): ?><small>Com desconto da promoção (de <?= $e(Numero::reais((string) $f['valor_original'])) ?>)</small><?php endif; ?>
                             <small>Vencimento <?= $e($data((string) $f['vencimento'])) ?><?= $f['status'] === 'paga' && $f['pago_em'] ? ' · paga em ' . $e($data((string) $f['pago_em'])) : '' ?></small>
                         </div>
                         <span class="etiqueta <?= $cf ?>"><?= Icon::svg($if) ?><?= $e($rf) ?></span>

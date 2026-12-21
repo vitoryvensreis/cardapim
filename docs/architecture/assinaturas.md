@@ -23,6 +23,39 @@ plataforma conectado.
 | Pago com dias gratis (`teste_dias`) | `ativo` | `ativa` ate o 1o vencimento | 1a fatura no fim do teste |
 | Pago sem teste | `pendente` (monta tudo, cardapio fora do ar) | `aguardando` | 1a fatura em `vencimento_dias` |
 
+## Promocoes (cupons do cadastro)
+
+Tela: `/painel/promocoes` (so adm_master). Codigo: `Controllers/Plataforma/PromocoesController`, `Services/Plataforma/PromocaoService`,
+`Repositories/Plataforma/PromocaoRepository`, views `plataforma/promocoes/{lista,form}.php`, `promocoes.css`, `promocoes.js` (previa e campos).
+
+Rotas: `GET /painel/promocoes`, `GET /painel/promocoes/nova`, `POST /painel/promocoes`, `GET|POST /painel/promocoes/{id}`,
+`POST /painel/promocoes/{id}/ativo` (pausar/retomar), `POST /painel/promocoes/{id}/excluir` (so sem uso).
+
+- **Beneficio**: dias gratis (0 a 365; 0 = usa o `teste_dias` padrao) e/ou desconto `percentual` (1% a 90%) ou `valor` (R$) nas
+  `desconto_faturas` primeiras faturas (1 a 24). Pelo menos um beneficio. Desconto em R$ que deixaria algum plano elegivel abaixo
+  de R$ 5,00 (minimo do Asaas) e recusado na tela.
+- **Codigo**: letras e numeros, 3 a 30, maiusculas, unico (`uq_promocoes_codigo`). Em branco, vem do nome sem acentos.
+- **Planos**: sem linhas em `promocao_planos` = todos os planos pagos (inclusive os criados depois). Plano gratis nunca usa cupom.
+- **Validade e limite**: `valida_ate` (vale ate o fim do dia), `limite_usos` e `ativo`. Situacao na lista (Ativa, Pausada,
+  Expirada, Esgotada) e calculada.
+- **Cadastro**: `/cadastro?promo=CODIGO` (ou campo "Tenho um cupom"). `CadastroRestaurante` confere o cupom antes e de novo
+  dentro da transacao com `SELECT ... FOR UPDATE` (`PromocaoService::reservarUso`), que tambem soma o uso: o limite nao estoura com
+  cadastros simultaneos. Cada CNPJ usa no maximo um cupom (CNPJ unico em `restaurantes`).
+- **Copia do beneficio**: `assinaturas.id_promocao`, `promo_desconto_tipo`, `promo_desconto_valor`, `promo_desconto_faturas` e
+  `promo_faturas_usadas`. Editar a promocao so vale para os proximos cadastros. Trocar de plano cria outra assinatura local, sem desconto.
+- **Desconto nas faturas** (`AssinaturaCobranca::aplicarDescontoPromocional`): a assinatura no Asaas fica com o valor cheio.
+  Quando uma fatura em aberto chega (aviso `PAYMENT_CREATED`, sincronizacao ao gerar ou conciliacao a cada 15 min) e ainda ha
+  desconto, o sistema reserva a fatura (`valor_original` = valor cheio, so uma chamada consegue), conta o uso e envia
+  `PUT /payments/{id}` com o valor novo (`PromocaoService::valorComDesconto`, em centavos, minimo R$ 5,00). Se o Asaas recusar,
+  a reserva e desfeita e a proxima passagem tenta de novo. Fatura paga nunca e alterada; se o cliente pagar antes do ajuste,
+  paga o valor cheio (o desconto nao e consumido).
+- **Onde aparece**: Faturas (valor original riscado), pagina do restaurante ("Entrou com a promocao X", cobrancas com desconto)
+  e Assinatura do gerente ("as proximas N cobrancas saem por R$ X").
+- **Exclusao**: promocao usada nao e apagada (FK `fk_assinaturas_promocao`), so pausada. Auditoria: `Promoção criada/alterada/
+  pausada/retomada/excluída` e o cupom no log `Cadastro do restaurante`.
+- Homologar no Sandbox do Asaas antes de divulgar promocoes com desconto: conferir que a fatura criada pela assinatura aceita
+  `PUT /payments/{id}` com `value` e que o link da fatura mostra o valor novo.
+
 ## Cobranca no Asaas da plataforma (`AssinaturaCobranca`)
 
 - `gerar`: cliente (`POST /customers`, CNPJ do restaurante, e-mail, celular; `notificationDisabled` conforme "Asaas envia a
@@ -108,5 +141,6 @@ maskable e apple (180). Arquivos em `storage/uploads/marca`, servidos por `/midi
 
 ## Testes
 
+`tests/http/promocoes.sh` (promocoes, cupom no cadastro, desconto na 1a fatura com o Asaas falso), `tests/unit/promocoes.php`,
 `tests/http/planos-cadastro.sh` (planos, convite, marca, cadastro gratis e pago, aviso de pagamento, atraso, cancelar) e
 `tests/unit/assinaturas.php`.
