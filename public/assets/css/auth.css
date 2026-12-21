@@ -299,3 +299,10 @@ body.page-auth .auth .field.is-valid .field-control input { border-color: #49531
 
 /* Avisos do servidor dentro do cartão continuam legíveis sobre o creme. */
 .page-auth .auth-card :is(.notice, .alert) { border-radius: .9rem; }
+
+/* Cadastro: cupom aplicado e campo "Tenho um cupom" */
+.cupom-aplicado { margin: 1rem 0 0; }
+.cupom-aplicado .cupom-remover { display: inline-flex; margin-top: .35rem; }
+.cupom-campo { margin-top: 1rem; }
+.cupom-campo summary { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; color: var(--c-wine); font-weight: 700; cursor: pointer; }
+.cupom-campo[open] summary { margin-bottom: .5rem; }

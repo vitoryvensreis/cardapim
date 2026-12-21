@@ -10,6 +10,7 @@ use Cardapim\Controllers\Plataforma\FiscalController;
 use Cardapim\Controllers\Plataforma\FiscalCatalogosController;
 use Cardapim\Controllers\Plataforma\PainelController;
 use Cardapim\Controllers\Plataforma\PlanosController;
+use Cardapim\Controllers\Plataforma\PromocoesController;
 use Cardapim\Controllers\Plataforma\RestaurantesController;
 use Cardapim\Controllers\Plataforma\SuporteController;
 use Cardapim\Controllers\Plataforma\FaturasController;
@@ -86,6 +87,15 @@ return static function (Router $router): void {
     $router->post('/painel/planos/{id}/convite', [PlanosController::class, 'convite']);
     $router->post('/painel/planos/{id}/ativo', [PlanosController::class, 'alternar']);
     $router->post('/painel/planos/{id}/excluir', [PlanosController::class, 'excluir']);
+
+    // Promocoes: cupons de dias gratis e desconto nas primeiras cobrancas, usados no cadastro (/cadastro?promo=CODIGO).
+    $router->get('/painel/promocoes', [PromocoesController::class, 'lista']);
+    $router->get('/painel/promocoes/nova', [PromocoesController::class, 'novo']);
+    $router->post('/painel/promocoes', [PromocoesController::class, 'criar']);
+    $router->get('/painel/promocoes/{id}', [PromocoesController::class, 'editar']);
+    $router->post('/painel/promocoes/{id}', [PromocoesController::class, 'atualizar']);
+    $router->post('/painel/promocoes/{id}/ativo', [PromocoesController::class, 'alternar']);
+    $router->post('/painel/promocoes/{id}/excluir', [PromocoesController::class, 'excluir']);
 
     // Restaurantes: lista, cadastrar (com gerente e plano), ver/editar, situacao, plano e excluir (engano ou teste).
     $router->get('/painel/restaurantes', [RestaurantesController::class, 'lista']);

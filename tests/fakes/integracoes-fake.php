@@ -181,6 +181,15 @@ if (preg_match('~\A/asaas/v3(/.*)\z~', $caminho, $m)) {
         if ($metodo === 'GET') {
             $responder(200, $c);
         }
+        if ($metodo === 'PUT' && array_keys($json) === ['value']) {
+            // Desconto de promocao nas primeiras faturas: so cobranca em aberto muda de valor.
+            if (!in_array($c['status'], ['PENDING', 'OVERDUE'], true)) {
+                $responder(400, ['errors' => [['description' => 'Cobrança já paga não pode ser alterada']]]);
+            }
+            $cobrancas[$pm[1]]['value'] = (float) $json['value'];
+            $guardar('asaas-cobrancas.json', $cobrancas);
+            $responder(200, $cobrancas[$pm[1]]);
+        }
         if ($metodo === 'PUT' && in_array($c['status'], ['PENDING', 'OVERDUE'], true) && isset($json['callback'])) {
             if (array_keys($json) !== ['callback']) {
                 $responder(400, ['errors' => [['description' => 'Teste de callback não pode alterar outros campos']]]);

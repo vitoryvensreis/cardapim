@@ -128,6 +128,7 @@ jobs:
           php tests/unit/whatsapp-sessoes.php
           php tests/unit/whatsapp-waha.php
           php tests/unit/avisos-loja.php
+          php tests/unit/promocoes.php
           php tests/unit/sms.php
           php tests/unit/meta-otp.php
           php tests/unit/meta-webhook.php
@@ -154,6 +155,7 @@ jobs:
           node --check public/assets/js/caixa-fiscal.js
           node --check public/assets/js/faixas-mapa.js
           node --check public/assets/js/entrega-pagamento.js
+          node --check public/assets/js/promocoes.js
           bash -n deploy/scripts/apply-fiscal-restaurante.sh
           bash -n deploy/scripts/apply-fiscal-produtos.sh
           bash -n deploy/scripts/apply-fiscal-liberacoes.sh
@@ -250,6 +252,7 @@ jobs:
           php database/verify-pix-chave.php --verify
           php database/verify-numero-do-dia.php --verify
           php database/verify-avisos-loja.php --verify
+          php database/verify-promocoes.php --verify
           php database/verify-popup-cardapio.php --verify
           php database/verify-meio-a-meio.php --verify
           php database/verify-calculo-distancia.php --verify
@@ -431,6 +434,7 @@ jobs:
           suite_http tests/http/garcom.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
           suite_http tests/http/equipe-no-painel.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
           suite_http tests/http/planos-cadastro.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/promocoes.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
           suite_http tests/http/financeiro.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
           suite_http tests/http/visao-geral.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
           suite_http tests/http/cozinha.sh http://127.0.0.1:18080 restaurante-modelo-cardapim

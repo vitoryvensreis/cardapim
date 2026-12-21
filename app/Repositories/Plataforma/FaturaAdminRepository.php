@@ -28,7 +28,7 @@ final class FaturaAdminRepository
         [$onde, $args] = $this->filtros($ambiente, $f);
         $total = $this->db->prepare('SELECT COUNT(*) FROM assinatura_faturas fa JOIN restaurantes r ON r.id = fa.id_restaurante WHERE ' . $onde);
         $total->execute($args);
-        $q = $this->db->prepare("SELECT fa.id, fa.id_restaurante, fa.valor, fa.vencimento, fa.status, fa.forma, fa.link_fatura, fa.pago_em, fa.ambiente,
+        $q = $this->db->prepare("SELECT fa.id, fa.id_restaurante, fa.valor, fa.valor_original, fa.vencimento, fa.status, fa.forma, fa.link_fatura, fa.pago_em, fa.ambiente,
                 r.nome AS restaurante_nome, r.status_rest, p.nome AS plano_nome, a.periodo
             FROM assinatura_faturas fa
             JOIN restaurantes r ON r.id = fa.id_restaurante

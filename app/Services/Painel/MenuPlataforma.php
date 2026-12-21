@@ -39,6 +39,14 @@ final class MenuPlataforma
             'planejado' => [],
             'pronto' => true,
         ],
+        'promocoes' => [
+            'titulo' => 'Promoções',
+            'rotulo' => 'Promoções',
+            'icone' => 'ticket-percent',
+            'descricao' => 'Cupons de dias grátis e desconto para novos restaurantes.',
+            'planejado' => [],
+            'pronto' => true,
+        ],
         'faturas' => [
             'titulo' => 'Faturas',
             'rotulo' => 'Faturas',
@@ -124,7 +132,7 @@ final class MenuPlataforma
     /** Agrupamento do menu lateral. */
     public const GRUPOS = [
         '' => ['dashboard'],
-        'Gestão' => ['restaurantes', 'planos', 'faturas', 'usuarios'],
+        'Gestão' => ['restaurantes', 'planos', 'promocoes', 'faturas', 'usuarios'],
         'Plataforma' => ['fiscal', 'integracoes', 'avisos', 'tags', 'logs', 'configuracoes', 'suporte'],
         'Conta' => ['minha-conta'],
     ];

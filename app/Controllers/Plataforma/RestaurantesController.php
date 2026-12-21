@@ -157,6 +157,7 @@ final class RestaurantesController extends BasePlataforma
             'historicoExcluir' => RestauranteAdminService::historico($movimento),
             'estruturaExcluir' => (new ExclusaoRestauranteRepository($this->db))->conferirEstrutura(),
             'assinatura' => (new AssinaturaRepository($this->db))->vigente((int) $rest['id']),
+            'promocao' => (new \Cardapim\Repositories\Plataforma\PromocaoRepository($this->db))->doRestaurante((int) $rest['id']),
             'planos' => array_values(array_filter((new PlanoRepository($this->db))->listarTodos(), static fn (array $p): bool => (int) $p['ativo'] === 1)),
             'pageStyles' => ['css/plataforma-gestao.css'],
             'pageScripts' => ['js/forms.js'],

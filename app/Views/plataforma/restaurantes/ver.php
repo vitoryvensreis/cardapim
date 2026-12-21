@@ -1,7 +1,7 @@
 <?php
 /**
  * Restaurante pela administracao: numeros, dados, situacao, plano, contas e exclusao.
- * Espera: $rest, $valores, $erros, $contas, $movimento, $bloqueioExcluir, $assinatura, $planos, $csrf.
+ * Espera: $rest, $valores, $erros, $contas, $movimento, $bloqueioExcluir, $assinatura, $promocao (cupom do cadastro|null), $planos, $csrf.
  */
 use Cardapim\Core\Icon;
 use Cardapim\Services\Auth\Autorizacao;
@@ -133,6 +133,10 @@ $situacaoAssinatura = $assinatura === null ? 'Sem assinatura' : match ((string) 
                 <strong><?= $e((string) $assinatura['plano_nome']) ?></strong> · <?= $e(AssinaturaService::preco((string) $assinatura['valor'], (string) $assinatura['periodo'])) ?>
                 · <?= $e($situacaoAssinatura) ?><?= $assinatura['vence_em'] ? ' · próximo vencimento ' . $e(date('d/m/Y', (int) strtotime((string) $assinatura['vence_em']))) : '' ?>
             <?php endif; ?></p>
+            <?php if (($promocao ?? null) !== null): ?>
+                <p class="texto-suave"><?= Icon::svg('ticket-percent', 'icon-sm') ?>Entrou com a promoção <strong><?= $e((string) $promocao['nome']) ?></strong> (<?= $e((string) $promocao['codigo']) ?>)<?php if ($promocao['desconto_tipo'] !== 'nenhum'): ?>
+                    · desconto em <?= (int) $promocao['faturas_usadas'] ?> de <?= (int) $promocao['desconto_faturas'] ?> cobranças<?php endif; ?></p>
+            <?php endif; ?>
         </div>
         <form class="gestao-linha" method="post" action="/painel/restaurantes/<?= $idR ?>/plano"
               data-confirm="A assinatura muda na hora. Plano pago gera ou ajusta a cobrança no Asaas da plataforma." data-confirm-titulo="Trocar o plano de <?= $e((string) $rest['nome']) ?>?" data-confirm-acao="Trocar plano">

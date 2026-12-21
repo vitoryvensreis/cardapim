@@ -1,0 +1,22 @@
+/* Promocoes das assinaturas (/painel/promocoes). Reaproveita .convite-caixa, .opcao-modo e .plano-admin-acoes do painel.css. */
+.promocoes-lista { display: grid; gap: 1rem; }
+.promocao-card { display: grid; gap: .75rem; padding: 1.25rem; border: 1.5px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-white); scroll-margin-top: 5rem; }
+.promocao-card.is-inativa { background: #faf6f7; }
+.promocao-card.is-inativa h2 { opacity: .75; }
+.promocao-topo { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.promocao-card h2 { color: var(--c-wine); font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
+.promocao-codigo { display: inline-flex; align-items: center; gap: .35rem; margin-top: .25rem; color: var(--c-muted); }
+.promocao-codigo code { padding: .15rem .45rem; border-radius: var(--r-sm); background: var(--c-blush); color: var(--c-wine); font-weight: 700; letter-spacing: .04em; }
+.promocao-beneficio { display: flex; align-items: center; gap: .45rem; color: var(--c-ink); font: 700 1.05rem/1.35 var(--f-head); }
+.promocao-beneficio .icon { flex: 0 0 auto; color: var(--c-orange); }
+.promocao-info { display: grid; list-style: none; padding: 0; gap: .3rem; color: var(--c-muted); font-size: .9rem; }
+.promocao-info li { display: flex; align-items: center; gap: .4rem; }
+
+.promocao-subtitulo { margin: .25rem 0 .6rem; color: var(--c-ink); font-size: .95rem; font-weight: 700; }
+.promocao-opcoes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); }
+.promocao-grade-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.promocao-planos { display: grid; gap: .5rem; margin-bottom: 1rem; }
+.promocao-plano { align-items: flex-start; color: var(--c-ink); font-size: .95rem; min-height: 2.75rem; }
+.promocao-plano input { margin-top: .2rem; }
+.promocao-previa { margin-top: 0; }
+.promocao-previa p { font-size: .95rem; }

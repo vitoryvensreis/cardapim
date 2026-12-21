@@ -122,7 +122,8 @@ $nomeMes = static fn (string $am): string => ($meses[substr($am, 5, 2)] ?? '') .
                             <small>Fatura #<?= (int) $f['id'] ?><?= $f['plano_nome'] !== null ? ' · ' . $e((string) $f['plano_nome']) . ($f['periodo'] !== null ? ' ' . $e($periodos[$f['periodo']] ?? '') : '') : '' ?></small>
                         </span>
                     </div>
-                    <span class="lista-dado" data-rotulo="Valor"><strong><?= $e(Numero::reais((string) $f['valor'])) ?></strong></span>
+                    <span class="lista-dado" data-rotulo="Valor"><strong><?= $e(Numero::reais((string) $f['valor'])) ?></strong><?php if (($f['valor_original'] ?? null) !== null && (string) $f['valor_original'] !== (string) $f['valor']): ?>
+                        <small class="texto-suave">promoção: de <s><?= $e(Numero::reais((string) $f['valor_original'])) ?></s></small><?php endif; ?></span>
                     <span class="lista-dado" data-rotulo="Vencimento"><?= $e(date('d/m/Y', (int) strtotime((string) $f['vencimento']))) ?></span>
                     <span class="lista-dado" data-rotulo="Situação"><span class="etiqueta <?= $classe ?>"><?= Icon::svg($icone) ?><?= $e($rotuloSt) ?></span><?php if ($venceu): ?> <span class="texto-suave">aguardando o Asaas</span><?php endif; ?></span>
                     <span class="lista-dado" data-rotulo="Pagamento"><?php if ($f['pago_em'] !== null): ?><?= $e(date('d/m/Y', (int) strtotime((string) $f['pago_em']))) ?><?= $f['forma'] ? ' · ' . $e($formas[$f['forma']] ?? (string) $f['forma']) : '' ?><?php else: ?><span class="texto-suave">—</span><?php endif; ?></span>

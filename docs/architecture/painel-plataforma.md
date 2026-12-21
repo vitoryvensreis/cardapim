@@ -10,6 +10,7 @@ login; qualquer outro cargo recebe 403. Todo POST exige CSRF e toda ação gera 
 | Dashboard | `/painel` | **Pronto**: assinaturas, restaurantes, pedidos da plataforma e saúde do sistema ([detalhes](#dashboard)) |
 | Restaurantes | `/painel/restaurantes` | **Pronto**: lista, cadastrar, editar, situação, plano, contas e excluir ([detalhes](#restaurantes)) |
 | Planos | `/painel/planos` | **Pronta**: planos publicos e privados (link de convite), vitalicio gratis ([assinaturas.md](assinaturas.md)) |
+| Promoções | `/painel/promocoes` | **Pronta**: cupons de dias grátis e desconto nas primeiras cobranças, por plano, com validade, limite de usos e link pronto ([assinaturas.md](assinaturas.md#promocoes-cupons-do-cadastro)) |
 | Configurações | `/painel/configuracoes` | **Pronta**: nome, textos, logos, icone do app e teste do e-mail do sistema ([email.md](../deploy/email.md)) |
 | Faturas | `/painel/faturas` | **Pronta**: números do mês, lista com filtros e "Atualizar agora" ([detalhes](#faturas)) |
 | Usuários | `/painel/usuarios` | **Pronto**: todas as contas, criar, editar, senha, bloquear, 2FA e excluir ([detalhes](#usuarios)) |
