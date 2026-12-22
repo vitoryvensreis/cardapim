@@ -57,6 +57,7 @@ return static function (Router $router): void {
     $router->post($c . '/comandas/{id}/pagamentos', [ComandaController::class, 'pagamento']);
     $router->post($c . '/comandas/{id}/pagamentos/{pagamento}/remover', [ComandaController::class, 'removerPagamento']);
     $router->post($c . '/comandas/{id}/cancelar', [ComandaController::class, 'cancelar']);
+    $router->post($c . '/comandas/{id}/liberar', [ComandaController::class, 'liberar']);
     // Venda no balcao que vira entrega (aba "Entrega" e "Preparar pedido")
     $router->post($c . '/comandas/{id}/entrega/telefone', [EntregaBalcaoController::class, 'telefone']);
     $router->post($c . '/comandas/{id}/entrega/bairro', [EntregaBalcaoController::class, 'bairro']);

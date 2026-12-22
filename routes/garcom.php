@@ -15,6 +15,7 @@ return static function (Router $router): void {
     $router->post($g . '/comandas/{id}/itens', [GarcomController::class, 'lancar']);
     $router->post($g . '/comandas/{id}/itens/{item}/cancelar', [GarcomController::class, 'cancelarItem']);
     $router->post($g . '/comandas/{id}/cancelar', [GarcomController::class, 'cancelarComanda']);
+    $router->post($g . '/comandas/{id}/liberar', [GarcomController::class, 'liberarComanda']);
     $router->post($g . '/comandas/{id}/nome', [GarcomController::class, 'renomear']);
     $router->post($g . '/comandas/{id}/imprimir', [GarcomController::class, 'imprimir']);
     $router->get($g . '/impressoes/{id}', [GarcomController::class, 'situacaoImpressao']);

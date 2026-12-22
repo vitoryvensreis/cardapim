@@ -804,6 +804,68 @@ final class ComandaService
         return Resultado::sucesso('Comanda cancelada. O estoque dos itens foi devolvido.', $proxima);
     }
 
+    /**
+     * Quem abriu a mesa saiu sem lancar nada: apaga a comanda vazia e a mesa volta a ficar livre.
+     * So apaga o que nunca teve movimento (nenhum item, nem cancelado, pagamento, Pix, impressao ou nota).
+     * Comanda com nome fica: dar nome e segurar a mesa. Qualquer duvida, nao faz nada.
+     */
+    public function liberarSeVazia(int $id): bool
+    {
+        $p = $this->pedidos->buscar($this->idRestaurante, $id);
+        if ($p === null || !self::podeLiberar($p, $this->autor->id)) {
+            return false;
+        }
+        $this->db->beginTransaction();
+        try {
+            // Mesma ordem de abrirMesa (mesa, depois pedido). A trava do pedido e a mesma do lancamento de itens:
+            // ou o item entra antes (e a comanda fica), ou a comanda sai antes (e o item e recusado).
+            $this->travarMesa((int) $p['id_mesa']);
+            $trava = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $q = $this->db->prepare('SELECT id, id_mesa, id_user, tipo, status, comanda_nome FROM pedidos WHERE id = ? AND id_restaurante = ?' . $trava);
+            $q->execute([$id, $this->idRestaurante]);
+            $atual = $q->fetch(PDO::FETCH_ASSOC);
+            if ($atual === false || !self::podeLiberar($atual, $this->autor->id) || $this->temMovimento($id)) {
+                $this->db->rollBack();
+                return false;
+            }
+            $this->db->prepare('DELETE FROM pedido_eventos WHERE id_pedido = ? AND id_restaurante = ?')->execute([$id, $this->idRestaurante]);
+            $this->db->prepare("DELETE FROM pedidos WHERE id = ? AND id_restaurante = ? AND status = 'aberto'")->execute([$id, $this->idRestaurante]);
+            TempoReal::registrar($this->db, $this->idRestaurante, 'mesas', 'comanda.fechada', ['id' => $id]);
+            $this->db->commit();
+        } catch (Throwable $erro) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $erro;
+        }
+        return true;
+    }
+
+    /** Comanda de mesa, aberta, sem nome e aberta por esta pessoa. @param array<string,mixed> $p */
+    public static function podeLiberar(array $p, int $idUser): bool
+    {
+        return $p['tipo'] === 'mesa' && $p['status'] === 'aberto' && $p['id_mesa'] !== null
+            && (int) $p['id_user'] === $idUser && trim((string) ($p['comanda_nome'] ?? '')) === '';
+    }
+
+    private function temMovimento(int $id): bool
+    {
+        $tabelas = ['pedido_itens', 'pedido_pagamentos', 'comanda_pix'];
+        foreach (['impressoes', 'fiscal_documentos'] as $opcional) {
+            if (Esquema::tem($this->db, $opcional)) {
+                $tabelas[] = $opcional;
+            }
+        }
+        foreach ($tabelas as $tabela) {
+            $q = $this->db->prepare("SELECT 1 FROM {$tabela} WHERE id_pedido = ? AND id_restaurante = ? LIMIT 1");
+            $q->execute([$id, $this->idRestaurante]);
+            if ($q->fetchColumn() !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** @return list<array<string,mixed>> */
     public function pagamentos(int $id): array
     {
