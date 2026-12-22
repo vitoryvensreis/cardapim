@@ -34,6 +34,10 @@ Gerente: `/gerencia/mesas` leva ao cadastro de mesas e `/entregas` ao Delivery d
   Cada comanda tem sua conta, servico, desconto e pagamento. Tocar na mesa abre a comanda mais antiga; dentro dela,
   abas com todas as comandas da mesa, "Nova comanda" e "Dar nome" (`_comandas-mesa.php`, sem JavaScript). A mesa so
   fica livre quando a ultima comanda fecha. Trocar de mesa aceita mesa ocupada (entra como mais uma comanda).
+  **Mesa vazia desocupa**: tocar na mesa ocupa na hora; se quem abriu sai da comanda sem lancar nada, `mesa-vazia.js`
+  envia `POST /comandas/{id}/liberar` (entregue pelo `sw.js`, que segue vivo com a pagina fechando) e `ComandaService::liberarSeVazia` apaga a comanda. Fica ocupada se ja teve item
+  (mesmo cancelado), pagamento, Pix, impressao, nota ou nome, e se quem saiu nao foi quem abriu. Celular sem internet ou
+  sem bateria: a mesa continua ocupada ate quem abriu entrar e sair, ou alguem cancelar a comanda.
   Limite: 20 comandas abertas por mesa. Dois aparelhos tocando na mesma mesa livre: `SELECT ... FOR UPDATE` na mesa,
   o segundo recebe a mesma comanda. Taxa de servico de 10% ligada por padrao
   na mesa (desligavel), desconto exige motivo, "dividir por N pessoas", trocar de mesa, imprimir a conta pelo Deliveryzim Agent ([impressao-agent.md](impressao-agent.md)); no balcao, observacao do pedido (sai no cupom).

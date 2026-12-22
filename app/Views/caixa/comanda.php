@@ -11,7 +11,7 @@ use Cardapim\Services\Caixa\ComandaService;
 use Cardapim\Shared\Numero;
 
 $pageStyles = [...($pageStyles ?? []), 'css/balanca-caixa.css', 'css/agendamentos.css'];
-$pageScripts = [...($pageScripts ?? []), 'js/complementos.js', 'js/balanca-caixa.js', 'js/imprimir-agent.js'];
+$pageScripts = [...($pageScripts ?? []), 'js/complementos.js', 'js/balanca-caixa.js', 'js/imprimir-agent.js', 'js/mesa-vazia.js'];
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $r = static fn (int $c): string => Numero::reais(CaixaService::dec($c));
 $p = $c['pedido'];
@@ -122,6 +122,7 @@ if (!empty($notaFiscal)) {
 
         <section class="comanda-conta" aria-labelledby="titulo-conta" data-comanda-parte="conta">
             <div class="bloco conta" data-regiao="conta">
+                <?php if ($c['aberta'] && $c['itens'] === [] && $c['pagamentos'] === [] && ComandaService::podeLiberar($p, $usuario->id)): ?><span hidden data-mesa-vazia="<?= $e($url . '/liberar') ?>"></span><?php endif; ?>
                 <div class="bloco-cabecalho">
                     <h2 id="titulo-conta"><?= Icon::svg('receipt') ?>Conta</h2>
                     <?php if ($ativos !== []): ?><div class="conta-imprimir">

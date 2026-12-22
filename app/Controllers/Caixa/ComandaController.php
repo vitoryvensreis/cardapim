@@ -216,6 +216,18 @@ final class ComandaController extends BaseCaixa
         return $this->responder($res, $res->id !== null ? $this->url('comandas/' . $res->id) : $this->url('mesas'), $this->url('comandas/' . (int) $id));
     }
 
+    /** Aviso da tela (mesa-vazia.js): quem abriu saiu. Sem nenhum lancamento, a mesa volta a ficar livre. */
+    public function liberar(string $slug, string $id): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        if (self::id($id) !== null) {
+            $this->servico()->liberarSeVazia((int) $id);
+        }
+        return new Response('', 204, ['Cache-Control' => 'no-store']);
+    }
+
     private function servico(): ComandaService
     {
         return new ComandaService($this->db, $this->restaurante['id'], $this->usuario);

@@ -269,6 +269,44 @@ esperar "auditoria de quem confirmou" "$(banco "SELECT COUNT(*) > 0 FROM log_use
 r="$(enviar "$gj" "$g/entrega-pagamento" "$g/entrega-pagamento" aceita_entrega=1 aceita_retirada=1 pag_dinheiro=1 pag_debito=1 pag_credito=1 pag_pix_entrega=1)"
 esperar "gerente desliga o Pix pela chave" "$(echo "$r" | cut -d' ' -f1)" "303"
 
+echo "Mesa vazia desocupa ao sair"
+abrir_mesa() { enviar "$1" "$w/mesas/$mesa/abrir" "$w" | grep -o 'comandas/[0-9]*' | cut -d/ -f2 || true; }
+existe() { banco 'SELECT COUNT(*) FROM pedidos WHERE id = ?' "$1"; }
+v="$(abrir_mesa "$wj")"
+pagina "$wj" "$w/comandas/$v" >/dev/null
+contem "comanda vazia avisa a saida" "$tmp/pagina.html" "data-mesa-vazia=\"/$slug/garcom/comandas/$v/liberar\""
+pagina "$gj" "$w/comandas/$v" >/dev/null
+nao_contem "quem nao abriu nao avisa" "$tmp/pagina.html" 'data-mesa-vazia='
+enviar "$gj" "$w/comandas/$v/liberar" "$w" >/dev/null
+esperar "quem nao abriu nao libera" "$(existe "$v")" "1"
+curl -s -o /dev/null -b "$wj" -X POST "$w/comandas/$v/liberar"
+esperar "sem CSRF nao libera" "$(existe "$v")" "1"
+curl -s -o /dev/null -b "$wj" "$w" # consome o aviso da tentativa sem CSRF
+esperar "sair sem lancar responde 204" "$(enviar "$wj" "$w/comandas/$v/liberar" "$w" | cut -d' ' -f1)" "204"
+esperar "comanda vazia apagada" "$(existe "$v")" "0"
+esperar "eventos dela apagados" "$(banco 'SELECT COUNT(*) FROM pedido_eventos WHERE id_pedido = ?' "$v")" "0"
+pagina "$wj" "$w" >/dev/null
+contem "mesa livre depois de sair" "$tmp/pagina.html" "/garcom/mesas/$mesa/abrir"
+esperar "liberar de novo nao da erro" "$(enviar "$wj" "$w/comandas/$v/liberar" "$w" | cut -d' ' -f1)" "204"
+v="$(abrir_mesa "$wj")"
+enviar "$wj" "$w/comandas/$v/nome" "$w" nome=Bia >/dev/null
+enviar "$wj" "$w/comandas/$v/liberar" "$w" >/dev/null
+esperar "comanda com nome segura a mesa" "$(existe "$v")" "1"
+enviar "$wj" "$w/comandas/$v/nome" "$w" nome= >/dev/null
+enviar "$wj" "$w/comandas/$v/itens" "$w" "qtd[$cerveja]=1" >/dev/null
+pagina "$wj" "$w/comandas/$v" >/dev/null
+nao_contem "com item nao avisa a saida" "$tmp/pagina.html" 'data-mesa-vazia='
+enviar "$wj" "$w/comandas/$v/liberar" "$w" >/dev/null
+esperar "comanda com item nao libera" "$(existe "$v")" "1"
+item="$(banco 'SELECT id FROM pedido_itens WHERE id_pedido = ?' "$v")"
+enviar "$gj" "$w/comandas/$v/itens/$item/cancelar" "$w" "motivo=Lançado errado" >/dev/null
+enviar "$wj" "$w/comandas/$v/liberar" "$w" >/dev/null
+esperar "item removido tambem segura a comanda" "$(banco 'SELECT status FROM pedidos WHERE id = ?' "$v")" "aberto"
+v2="$(enviar "$wj" "$w/mesas/$mesa/comandas" "$w" nome= | grep -o 'comandas/[0-9]*' | cut -d/ -f2 || true)"
+enviar "$wj" "$w/comandas/$v2/liberar" "$w" >/dev/null
+esperar "duas comandas: sai so a vazia" "$(existe "$v")$(existe "$v2")" "10"
+enviar "$gj" "$w/comandas/$v/cancelar" "$w" "motivo=Mesa aberta por engano" >/dev/null
+
 echo "Cancelar a comanda"
 r="$(enviar "$wj" "$w/mesas/$mesa/abrir" "$w")"
 vazia="$(echo "$r" | grep -o 'comandas/[0-9]*' | cut -d/ -f2 || true)"

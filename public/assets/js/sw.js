@@ -34,6 +34,12 @@ self.addEventListener("activate", (evento) => {
 
 self.addEventListener("fetch", (evento) => {
   const pedido = evento.request;
+  // Aviso de saida da comanda (mesa-vazia.js): a pagina ja esta fechando e o navegador perderia o envio.
+  // O service worker continua vivo, entao ele mesmo entrega.
+  if (pedido.method === "POST" && /\/comandas\/\d+\/liberar$/.test(new URL(pedido.url).pathname)) {
+    evento.respondWith(fetch(pedido));
+    return;
+  }
   if (pedido.method !== "GET") return;
   const url = new URL(pedido.url);
   if (url.origin !== self.location.origin) return;

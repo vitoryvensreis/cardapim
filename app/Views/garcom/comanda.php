@@ -10,9 +10,10 @@
 use Cardapim\Controllers\GarcomController;
 use Cardapim\Core\Icon;
 use Cardapim\Modules\Inventory\QuantidadeVenda;
+use Cardapim\Services\Caixa\ComandaService;
 use Cardapim\Shared\Numero;
 
-$pageScripts = [...($pageScripts ?? []), 'js/complementos.js', 'js/imprimir-agent.js'];
+$pageScripts = [...($pageScripts ?? []), 'js/complementos.js', 'js/imprimir-agent.js', 'js/mesa-vazia.js'];
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $p = $c['pedido'];
 $url = $base . '/comandas/' . (int) $p['id'];
@@ -22,6 +23,7 @@ $min = max(0, (int) floor((time() - (int) strtotime((string) $p['criado_em'])) /
 $desde = $min < 60 ? $min . ' min' : intdiv($min, 60) . 'h' . str_pad((string) ($min % 60), 2, '0', STR_PAD_LEFT);
 ?>
 <div class="garcom-pagina garcom-comanda" data-regiao="comanda" data-comanda="<?= (int) $p['id'] ?>">
+    <?php if ($c['aberta'] && $c['itens'] === [] && $c['pagamentos'] === [] && ComandaService::podeLiberar($p, $usuario->id)): ?><span hidden data-mesa-vazia="<?= $e($url . '/liberar') ?>"></span><?php endif; ?>
     <?php $novaComandaUrl = $base . '/mesas/' . (int) ($p['id_mesa'] ?? 0) . '/comandas'; require __DIR__ . '/../caixa/_comandas-mesa.php'; ?>
 
     <section class="comanda-resumo" aria-label="Resumo da conta">

@@ -114,6 +114,13 @@ e0="$(estoque)"
 ok "estoque inicial: $e0"
 
 echo "Comanda da mesa"
+v="$(enviar "$cx" "$c/mesas/$m1/abrir" | grep -o 'comandas/[0-9]*' | cut -d/ -f2)"
+pagina "$cx" "$c/comandas/$v" >/dev/null
+contem "comanda vazia avisa a saida" "$tmp/pagina.html" "data-mesa-vazia=\"/$slug/caixa/comandas/$v/liberar\""
+esperar "outro restaurante nao libera (403)" "$(curl -s -o /dev/null -b "$oj" -w '%{http_code}' -X POST "$c/comandas/$v/liberar")" "403"
+esperar "sair sem lancar responde 204" "$(enviar "$cx" "$c/comandas/$v/liberar" | cut -d' ' -f1)" "204"
+pagina "$cx" "$c/mesas" >/dev/null
+contem "mesa livre depois de sair sem lancar" "$tmp/pagina.html" "/caixa/mesas/$m1/abrir"
 r="$(enviar "$cx" "$c/mesas/$m1/abrir")"
 comanda="$(echo "$r" | grep -o 'comandas/[0-9]*' | cut -d/ -f2)"
 [[ -n "$comanda" ]] && ok "abrir mesa 1 leva a comanda ($comanda)" || falha "abrir mesa nao levou a comanda ($r)"

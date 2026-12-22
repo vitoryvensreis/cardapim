@@ -200,6 +200,18 @@ final class GarcomController
         return $this->voltar($this->url(), 'sucesso', $c['rotulo'] . ' cancelada. ' . ($c['itens'] !== [] ? 'O estoque foi devolvido e a mesa está livre.' : 'A mesa está livre.'));
     }
 
+    /** Aviso da tela (mesa-vazia.js): quem abriu saiu. Sem nenhum lancamento, a mesa volta a ficar livre. */
+    public function liberarComanda(string $slug, string $id): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        if (self::id($id) !== null) {
+            $this->comandas()->liberarSeVazia((int) $id);
+        }
+        return new Response('', 204, ['Cache-Control' => 'no-store']);
+    }
+
     /** Mais uma comanda na mesma mesa (quem chegou depois), com o nome da pessoa. */
     public function novaComanda(string $slug, string $id): Response
     {
