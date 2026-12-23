@@ -23,7 +23,7 @@ Com o bot ligado, a sessão também avisa as mensagens enviadas pela loja (`mess
 
 1. A IA pergunta o que falta: entrega ou retirada, endereço, pagamento, troco e nome (só para quem não tem cadastro).
 2. `fechar_pedido` confere tudo com `CriarPedido` em **simulação** (sem gravar): preço, estoque, horário, área, taxa, pedido mínimo e desconto. O **sistema** escreve o resumo e termina com "Posso confirmar o pedido?". O resumo fica em `bot_conversas.fechamento`.
-3. `confirmar_pedido` só cria se: a última mensagem do bot tem essa pergunta, a resposta é um sim claro (`BotAtendente::aceitou`), o resumo tem até 30 minutos e o total continua igual. Se não, mostra o resumo de novo ou volta para a conversa.
+3. `confirmar_pedido` só cria se: a última mensagem do bot tem essa pergunta, a resposta é um sim claro (`BotAtendente::aceitou`), o resumo tem até 30 minutos e o total continua igual. Se não, mostra o resumo de novo ou volta para a conversa. Um sim simples é confirmado pelo sistema, sem passar pela IA.
 4. O pedido nasce pelo mesmo `CriarPedido` do cardápio, com origem `whatsapp`: toca, aparece no caixa, vai para a cozinha e baixa estoque. A chave do resumo impede pedido repetido.
 
 O cadastro usa o número da conversa e só é criado junto com o pedido. O endereço anterior sugerido é o usado **naquela loja**, nunca o do cadastro global.

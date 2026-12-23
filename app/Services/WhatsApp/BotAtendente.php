@@ -102,6 +102,15 @@ final class BotAtendente
     public function responder(array $historico, array $sacola, ?array $fechamento = null): array
     {
         $this->respostaAoResumo = self::respostaAoResumo($historico);
+        // "Sim" simples ao resumo: confirma direto, sem depender da IA (que as vezes repete o resumo).
+        if ($fechamento !== null && $this->respostaAoResumo !== null && mb_strlen($this->respostaAoResumo) <= 80
+            && !str_contains($this->respostaAoResumo, '?') && self::aceitou($this->respostaAoResumo)) {
+            $this->estado = ['sacola' => $sacola, 'fechamento' => $fechamento] + self::ESTADO;
+            $this->confirmarPedido();
+            if ($this->estado['resposta'] !== null) {
+                return $this->resultado($this->estado['resposta'], 'sistema', [0, 0]);
+            }
+        }
         $ia = $this->ia ?? IaConversa::daPlataforma($this->db);
         $falha = new IntegracaoErro('Nenhuma IA configurada.');
         $inicio = microtime(true);
@@ -211,6 +220,7 @@ final class BotAtendente
     {
         $texto = (string) preg_replace('~\[([^\]]*)\]\((https?://[^)]*)\)~u', '$1', $texto);
         $texto = (string) preg_replace('~https?://\S+~u', self::LINK_CARDAPIO, $texto);
+        $texto = (string) preg_replace('/ ?\[(?:pix_\w+|debito|credito|dinheiro)\]/u', '', $texto); // codigo interno da forma de pagamento
         $texto = (string) preg_replace(['/\*\*(.+?)\*\*/us', '/^#{1,4}\s*/mu', '/\n{3,}/u'], ['*$1*', '', "\n\n"], $texto);
         // Cada link numa linha so dele: pontuacao colada pode entrar no endereco.
         $texto = (string) preg_replace(['/[ \t]*(\[LINK_(?:CARDAPIO|SACOLA)\])[ \t]*[.,;:!?)]*[ \t]*/u', '/\n{3,}/u'], ["\n$1\n", "\n\n"], $texto);
@@ -256,7 +266,7 @@ final class BotAtendente
         foreach ($checkout['modos'] as $modo => $tempo) {
             $modos[] = $modo . ($tempo !== '' ? ' (' . $tempo . ')' : '');
         }
-        $formas = array_map(static fn (string $f): string => StatusPedido::forma($f) . ' [' . $f . ']', $checkout['formas']);
+        $formas = array_map(static fn (string $f): string => str_replace(' na entrega', '', StatusPedido::forma($f)) . ' [' . $f . ']', $checkout['formas']);
         $cliente = $this->cliente();
         $anterior = $this->enderecoAnterior();
         $horarios = $info['sempre_aberto'] ? 'aberto 24 horas' : implode('; ', array_map(static fn (array $h): string => $h['dia'] . ': ' . $h['texto'], $info['horarios']));
@@ -575,7 +585,7 @@ DADOS DA LOJA
         if ($this->numeroCadastro() === null) {
             return $this->mandarLink('Não consegui identificar seu número para fechar o pedido por aqui.');
         }
-        $forma = trim(mb_strtolower($t('forma_pagamento')), '[] ');
+        $forma = $this->forma($t('forma_pagamento'));
         if ($forma === 'pix_online') {
             return $this->mandarLink('O Pix deste pedido é gerado na tela de pagamento do cardápio.');
         }
@@ -737,6 +747,22 @@ DADOS DA LOJA
         return $texto . "\n\nAcompanhe seu pedido:\n" . BaseIntegracao::urlPublica('/' . $this->slug . '/pedido/' . $pedido['id']);
     }
 
+    /** Codigo da forma de pagamento; aceita o nome comum ("pix", "cartao de debito"). */
+    private function forma(string $texto): string
+    {
+        $t = trim(self::normalizar($texto), '[] ');
+        $formas = (new CheckoutPublico($this->db))->config($this->id)['formas'];
+        if (in_array($t, $formas, true)) {
+            return $t;
+        }
+        foreach (['pix' => 'pix', 'debito' => 'deb', 'credito' => 'cred', 'dinheiro' => 'dinheiro'] as $codigo => $parte) {
+            if (str_contains($t, $parte)) {
+                return array_values(array_filter($formas, static fn (string $f): bool => str_starts_with($f, $codigo)))[0] ?? $codigo;
+            }
+        }
+        return $t;
+    }
+
     /** @param array<string,mixed> $e */
     private static function enderecoTexto(array $e): string
     {
@@ -797,7 +823,7 @@ DADOS DA LOJA
         $t = ' ' . trim((string) preg_replace('/[^a-z0-9]+/', ' ', self::normalizar($resposta))) . ' ';
         // Negativas que nao mudam o pedido.
         $t = (string) preg_replace('/ (nao (precisa|quero)( de)?( mais)?( troco| nada)?|sem (troco|problemas?)|(so|e so|era so) isso( mesmo)?|mais nada) /', ' ', $t);
-        if (preg_match('/ (nao|nem|mas|porem|so que|troc\w*|tir[ae]\w*|mud\w*|cancel\w*|esper\w*|perai|pera|calma|adicion\w*|acrescent\w*|coloc\w*|bot[ae]|inclu\w*|sem|errad\w*|outr[ao]s?|em vez|quanto|qual|depois) /', $t) === 1) {
+        if (preg_match('/ (nao|nem|mas|porem|so que|troc\w*|tir[ae]\w*|mud\w*|cancel\w*|esper\w*|perai|pera|calma|adicion\w*|acrescent\w*|coloc\w*|bot[ae]|inclu\w*|sem|errad\w*|outr[ao]s?|em vez|quanto|qual|depois|desist\w*|deix\w*|pra la|amanha|aguard\w*|minut\w*|acho|talvez|vou ver) /', $t) === 1) {
             return false;
         }
         return preg_match('/ (s+|sim+|si|pode|podem|ok|okay|isso|blz|beleza|confirm\w*|cert[oa]|corret[oa]|fecha\w*|manda\w*|envia\w*|bora|perfeito|claro|positivo|uhum|aham|certeza|finaliz\w*|show|joia|otimo|tudo bem|ta bom) /', $t) === 1;

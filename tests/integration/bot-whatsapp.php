@@ -287,7 +287,8 @@ $ok($pedidos() === [] && str_contains(json_encode($ia->ultimaFerramenta(), JSON_
 $falar('nao, pode mandar', [[['confirmar_pedido', []]]]);
 $ok($pedidos() === [] && str_contains($ultimo(), 'conferir antes de confirmar') && str_contains($ultimo(), $total), 'resposta a outra pergunta mostra o resumo de novo');
 $antesConfirmar = $db->query("SELECT sacola, fechamento FROM bot_conversas WHERE id_restaurante = $loja")->fetch(PDO::FETCH_ASSOC);
-$falar('Pode sim', [[['confirmar_pedido', []]]]);
+$ia = $falar('Pode sim', [[['fechar_pedido', $fechar]]]);
+$ok($ia->recebido === [], 'sim ao resumo confirma sem depender da IA');
 $p = $pedidos();
 $ok(count($p) === 1 && $p[0]['origem'] === 'whatsapp' && $p[0]['status'] === 'recebido' && $p[0]['cliente_nome'] === 'Maria CI' && $p[0]['taxa_entrega'] === '7.00' && $p[0]['troco_para'] === '500.00' && $p[0]['entrega_referencia'] === 'Portao azul', 'pedido criado com os dados do resumo');
 $ok(str_contains($ultimo(), 'enviado para a loja, Maria') && str_contains($ultimo(), '/restaurante-modelo-cardapim/pedido/' . ($p[0]['id'] ?? 0)), 'confirmacao com numero e link');
@@ -306,12 +307,16 @@ $ok(str_contains($ia->recebido[0][1][0]['content'], 'Rua das Flores, 120') && st
 $db->exec("UPDATE restaurante_areas_entrega SET taxa = 9.00 WHERE id = $area");
 $falar('pode', [[['confirmar_pedido', []]]]);
 $ok(count($pedidos()) === 1 && str_contains($ultimo(), 'O valor do pedido mudou') && str_contains($ultimo(), 'Entrega: R$ 9,00'), 'total diferente do aprovado nao cria pedido');
-$falar('ok', [[['confirmar_pedido', []]]]);
+$falar('ok, e aceitam vale?', [[['confirmar_pedido', []]]]);
 $ok(count($pedidos()) === 2, 'confirmado o valor novo, cria');
 
 /* Falhas e limite: link com a sacola pronta */
 $ia = $falar('2 para entregar no Bairro Longe', [[$sacola2], [['fechar_pedido', ['bairro' => 'Bairro Longe CI'] + $fechar]], 'Ainda não entregamos aí.']);
 $ok(str_contains(json_encode($ia->ultimaFerramenta(), JSON_UNESCAPED_UNICODE), 'erro') && count($pedidos()) === 2, 'fora da area volta para a conversa');
+$falar('no cartao', [[$sacola2], [['fechar_pedido', ['forma_pagamento' => 'Cartão de débito'] + $fechar]]]);
+$ok(str_contains($ultimo(), 'Pagamento: Cartão de débito'), 'entende o nome comum da forma de pagamento');
+$falar('aceita o que?', ['Aceitamos débito [debito] ou dinheiro [dinheiro].']);
+$ok(str_contains($ultimo(), 'Aceitamos débito ou dinheiro.'), 'codigo interno nao aparece para o cliente');
 $falar('quero pagar com pix', [[$sacola2], [['fechar_pedido', ['forma_pagamento' => 'pix_online'] + $fechar]]]);
 $ok(str_contains($ultimo(), '#pedido=' . $produto['id'] . '-2'), 'Pix com QR Code do site vai pelo link');
 for ($i = 0; $i < 15; $i++) {
@@ -327,7 +332,7 @@ $ok(str_contains($sem->responder([['autor' => 'cliente', 'texto' => 'oi']], [])[
 foreach (['Pode sim', 'sim!', 'ss', 'Isso mesmo, pode mandar', 'ok 👍', '👍', 'Confirmado', 'não precisa de troco, pode mandar', 'só isso, pode fechar', 'tá certo', 'Não quero mais nada pode finalizar'] as $t) {
     $ok(BotAtendente::aceitou($t), 'aceite: ' . $t);
 }
-foreach (['não', 'sim, mas tira a cebola', 'pode trocar por coca zero?', 'espera', 'ok, adiciona uma coca', 'quanto fica?', 'talvez', 'pode ser outra forma', 'não pode', 'cancela', ''] as $t) {
+foreach (['não', 'sim, mas tira a cebola', 'pode trocar por coca zero?', 'espera', 'ok, adiciona uma coca', 'quanto fica?', 'talvez', 'pode ser outra forma', 'não pode', 'cancela', 'pode deixar pra lá', 'acho que sim', ''] as $t) {
     $ok(!BotAtendente::aceitou($t), 'nao aceite: ' . $t);
 }
 
