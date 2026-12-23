@@ -10,6 +10,7 @@ use Cardapim\Core\Response;
 use Cardapim\Modules\Integracoes\WahaApi;
 use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Services\Pedidos\SaudacaoWhatsApp;
+use Cardapim\Services\WhatsApp\BotWhatsApp;
 use Cardapim\Services\WhatsApp\DiagnosticoSaudacao;
 use Cardapim\Services\WhatsApp\EventoWaha;
 use Cardapim\Services\WhatsApp\TesteWhatsApp;
@@ -19,6 +20,7 @@ use Throwable;
  * Webhook do WAHA (VPS de mensageria do Deliveryzim). Protecao em duas camadas:
  * 1. segredo na URL (WAHA_WEBHOOK_TOKEN, 32+ caracteres), igual para todas as sessoes;
  * 2. assinatura X-Webhook-Hmac (HMAC-SHA512 do corpo) com o token guardado da loja dona da sessao.
+ * Com o bot da loja ligado, a mensagem vai para ele (BotWhatsApp); senao, segue para as boas-vindas.
  * Eventos que nao sao mensagem recebida, ou de sessao sem loja ativa, respondem 200 e sao ignorados
  * (o WAHA nao reenvia).
  */
@@ -40,6 +42,11 @@ final class WahaWebhookController
                 return Response::json(['erro' => 'Evento inválido'], 400);
             }
             $evento = EventoWaha::paraSaudacao($payload);
+            // Mensagem enviada pela propria loja (so nas lojas com o bot): serve para o bot parar quando uma pessoa responde.
+            $daLoja = ($payload['event'] ?? null) === 'message.any' && ($payload['payload']['fromMe'] ?? null) === true;
+            if ($daLoja && is_string($payload['session'] ?? null)) {
+                $evento = ['session' => $payload['session']];
+            }
             if ($evento === null) {
                 return Response::json(['ok' => true, 'ignorado' => true], 200);
             }
@@ -55,6 +62,9 @@ final class WahaWebhookController
             if (!is_string($guardado) || !WahaApi::assinaturaValida($corpo, $guardado, $_SERVER['HTTP_X_WEBHOOK_HMAC'] ?? null)) {
                 DiagnosticoSaudacao::registrar($sessao, 'token_recusado');
                 return Response::json(['erro' => 'Não autorizado'], 401);
+            }
+            if (BotWhatsApp::receber($db, $id, $payload['payload']) || $daLoja) {
+                return Response::json(['ok' => true], 200);
             }
             // Mensagens de teste antigas em trânsito não geram boas-vindas.
             if (($evento['fromMe'] ?? null) === false && TesteWhatsApp::mensagemLegada($evento['body'] ?? null)) {

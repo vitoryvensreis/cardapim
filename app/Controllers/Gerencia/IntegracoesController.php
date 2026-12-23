@@ -23,6 +23,7 @@ use Cardapim\Services\Ifood\BotaoLojaIfood;
 use Cardapim\Services\Ifood\IfoodCatalogo;
 use Cardapim\Services\Ifood\IfoodConta;
 use Cardapim\Services\Ifood\IfoodDiagnostico;
+use Cardapim\Services\WhatsApp\BotWhatsApp;
 use Cardapim\Shared\Seguranca\Cripto;
 
 /** Aba Integracoes: iFood, WhatsApp (WAHA) e Asaas. Rotas em /{slug}/gerencia/integracoes/... */
@@ -37,6 +38,7 @@ final class IntegracoesController extends BaseGerencia
             'integracoes' => (new IntegracaoRepository($this->db))->todas($this->restaurante['id']),
             'ifoodDisponivel' => IfoodApi::disponivel(),
             'whatsappDisponivel' => WhatsAppProvedores::algumDisponivel(),
+            'bot' => BotWhatsApp::config($this->db, (int) $this->restaurante['id']),
             'agentConectado' => $this->agentConectado(),
             'agentDownload' => self::AGENT_DOWNLOAD,
         ]);
@@ -227,6 +229,113 @@ final class IntegracoesController extends BaseGerencia
     public function whatsappDesconectar(string $slug): Response
     {
         return $this->acao($slug, fn (): Resultado => $this->whatsappServico()->desconectar(), 'integracoes/whatsapp');
+    }
+
+    /* ---------- Bot do WhatsApp (vem desativado; a administracao libera e a loja liga) ---------- */
+
+    public function bot(string $slug): Response
+    {
+        if ($r = $this->entrar($slug)) {
+            return $r;
+        }
+        $id = (int) $this->restaurante['id'];
+        $config = BotWhatsApp::config($this->db, $id);
+        return $this->tela('gerencia/integracoes/bot', 'integracoes', 'Bot do WhatsApp', [
+            'bot' => $config,
+            'whatsappConectado' => $this->whatsappConectado(),
+            'resumo' => $config['liberado'] ? BotWhatsApp::resumo($this->db, $id) : null,
+            'pageScripts' => ['js/forms.js'],
+        ]);
+    }
+
+    public function botAtivar(string $slug): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        $id = (int) $this->restaurante['id'];
+        $url = $this->url('integracoes/whatsapp/bot');
+        $ativar = $this->post('ativo') === '1';
+        if ($ativar) {
+            $erro = match (true) {
+                !BotWhatsApp::config($this->db, $id)['liberado'] => 'O bot ainda não foi liberado para o seu restaurante. Fale com o suporte.',
+                !$this->whatsappConectado() => 'Conecte o WhatsApp da loja antes de ativar o bot.',
+                \Cardapim\Modules\Integracoes\IaConversa::contas($this->db) === [] => 'O bot está em manutenção. Avise o suporte.',
+                default => null,
+            };
+            if ($erro !== null) {
+                return $this->voltar($url, 'erro', $erro);
+            }
+        }
+        BotWhatsApp::salvar($this->db, $id, ['ativo' => $ativar ? 1 : 0, 'pausado_ate' => null]);
+        if ($ativar) {
+            // Recebimento com as mensagens da propria loja: e assim que o bot sabe que uma pessoa respondeu.
+            $ajuste = $this->whatsappServico()->corrigirWebhook();
+            if (!$ajuste->ok) {
+                BotWhatsApp::salvar($this->db, $id, ['ativo' => 0]);
+                return $this->voltar($url, 'erro', 'O bot não foi ativado. ' . $ajuste->mensagem);
+            }
+        }
+        \Cardapim\Services\Auditoria::registrar($this->usuario, 'Bot do WhatsApp ' . ($ativar ? 'ativado' : 'desativado'), 'Atendimento automático dos clientes pelo WhatsApp da loja.');
+        return $this->voltar($url, 'sucesso', $ativar ? 'Bot ativado. Mande um "oi" de outro celular para ver como ele responde.' : 'Bot desativado. O WhatsApp da loja voltou a funcionar como antes.');
+    }
+
+    public function botSalvar(string $slug): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        $limpo = static fn (string $v, int $max): ?string => mb_substr(str_replace("\r\n", "\n", $v), 0, $max) ?: null;
+        BotWhatsApp::salvar($this->db, (int) $this->restaurante['id'], [
+            'nome' => $limpo((string) preg_replace('/\s+/u', ' ', $this->post('nome')), 60),
+            'informacoes' => $limpo($this->post('informacoes'), 4000),
+            'ignorar' => $limpo($this->post('ignorar'), 4000),
+        ]);
+        \Cardapim\Services\Auditoria::registrar($this->usuario, 'Bot do WhatsApp: informações salvas', 'Nome, informações da loja e contatos que o bot não atende.');
+        return $this->voltar($this->url('integracoes/whatsapp/bot'), 'sucesso', 'Informações salvas. O bot já usa a partir da próxima mensagem.');
+    }
+
+    /** A pessoa terminou de atender: o bot volta a responder esta conversa. */
+    public function botDevolver(string $slug): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        $this->db->prepare('UPDATE bot_conversas SET pausado_ate = NULL, motivo_pausa = NULL WHERE id = ? AND id_restaurante = ?')
+            ->execute([(int) self::id($this->post('id')), (int) $this->restaurante['id']]);
+        return $this->voltar($this->url('integracoes/whatsapp/bot'), 'sucesso', 'O bot voltou a atender esta conversa.');
+    }
+
+    /** Pergunta que o bot nao soube: com resposta, ela entra nas informacoes da loja; sem resposta, so sai da lista. */
+    public function botDuvida(string $slug): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        $loja = (int) $this->restaurante['id'];
+        $id = (int) self::id($this->post('id'));
+        $q = $this->db->prepare('SELECT duvida FROM bot_mensagens WHERE id = ? AND id_restaurante = ? AND duvida IS NOT NULL');
+        $q->execute([$id, $loja]);
+        $duvida = $q->fetchColumn();
+        $resposta = mb_substr((string) preg_replace('/\s+/u', ' ', $this->post('resposta')), 0, 400);
+        $url = $this->url('integracoes/whatsapp/bot');
+        if (!is_string($duvida)) {
+            return $this->voltar($url, 'erro', 'Esta pergunta já saiu da lista.');
+        }
+        if ($resposta !== '') {
+            $novo = trim(((string) BotWhatsApp::config($this->db, $loja)['informacoes']) . "\n" . $duvida . ' Resposta: ' . $resposta);
+            if (mb_strlen($novo) > 4000) {
+                return $this->voltar($url, 'erro', 'As informações da loja chegaram ao limite. Apague algo antigo e tente de novo.');
+            }
+            BotWhatsApp::salvar($this->db, $loja, ['informacoes' => $novo]);
+        }
+        $this->db->prepare('UPDATE bot_mensagens SET duvida = NULL WHERE id_restaurante = ? AND duvida = ?')->execute([$loja, $duvida]);
+        return $this->voltar($url, 'sucesso', $resposta !== '' ? 'Pronto, o bot aprendeu essa resposta.' : 'Pergunta retirada da lista.');
+    }
+
+    private function whatsappConectado(): bool
+    {
+        return (new IntegracaoRepository($this->db))->buscar((int) $this->restaurante['id'], 'whatsapp')['status'] === 'conectado';
     }
 
     /* ---------- iFood ---------- */

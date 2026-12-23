@@ -20,6 +20,10 @@ use Cardapim\Services\Plataforma\AplicativosParceirosService;
 use Cardapim\Services\Plataforma\CobrancaAssinaturas;
 use Cardapim\Services\Plataforma\SmsGatewayService;
 use Cardapim\Services\Plataforma\GoogleMapsService;
+use Cardapim\Modules\Integracoes\IaConversa;
+use Cardapim\Modules\Integracoes\IntegracaoErro;
+use Cardapim\Services\WhatsApp\BotWhatsApp;
+use Cardapim\Shared\Esquema;
 use Cardapim\Shared\Seguranca\Cripto;
 
 /**
@@ -44,6 +48,7 @@ final class IntegracoesController extends BasePlataforma
             'whatsappDisponivel' => WhatsAppProvedores::algumDisponivel(),
             'sms' => $this->smsServico()->resumo(),
             'google' => $this->googleServico()->estado(),
+            'botIas' => array_keys(IaConversa::contas($this->db)),
             'aplicativos' => array_map(
                 fn (string $provedor): array => $this->aplicativosServico()->resumo($provedor),
                 array_keys(AplicativosParceiros::PROVEDORES),
@@ -111,6 +116,89 @@ final class IntegracoesController extends BasePlataforma
             default => 'Widget ID apagado. O chat do iFood deixa de aparecer nas lojas.',
         };
         return $this->voltar('/painel/integracoes/aplicativos/ifood', 'sucesso', $mensagem);
+    }
+
+    /* ---------- Bot do WhatsApp das lojas: chaves da IA e liberacao por loja ---------- */
+
+    public function bot(): Response
+    {
+        if ($r = $this->entrar()) {
+            return $r;
+        }
+        return $this->tela('plataforma/integracoes/bot', 'integracoes', 'Bot do WhatsApp', [
+            // So o final de cada chave vai para a tela.
+            'contas' => array_map(static fn (array $c): array => ['final' => substr($c['chave'], -4), 'modelo' => $c['modelo']], IaConversa::contas($this->db)),
+            'lojas' => Esquema::tem($this->db, 'bot_whatsapp') ? BotWhatsApp::lojas($this->db) : [],
+            'pageScripts' => ['js/forms.js'],
+        ]);
+    }
+
+    public function botSalvar(): Response
+    {
+        if ($r = $this->entrar(true)) {
+            return $r;
+        }
+        $url = '/painel/integracoes/bot';
+        if (!Cripto::disponivel()) {
+            return $this->voltar($url, 'erro', 'A criptografia do servidor não está disponível.');
+        }
+        $contas = IaConversa::contas($this->db);
+        foreach (IaConversa::PROVEDORES as $id => [$nome, , $padrao]) {
+            $chave = $this->post($id . '_chave');
+            $modelo = $this->post($id . '_modelo');
+            if (($chave !== '' && preg_match('/\A[A-Za-z0-9_.-]{20,256}\z/', $chave) !== 1) || ($modelo !== '' && preg_match('~\A[A-Za-z0-9/_.:-]{2,60}\z~', $modelo) !== 1)) {
+                return $this->voltar($url, 'erro', $nome . ': confira a chave e o modelo (sem espaços).');
+            }
+            if ($this->post($id . '_apagar') === '1') {
+                unset($contas[$id]);
+            } elseif ($chave !== '' || isset($contas[$id])) {
+                $contas[$id] = ['chave' => $chave !== '' ? $chave : $contas[$id]['chave'], 'modelo' => $modelo !== '' ? $modelo : $padrao];
+            }
+        }
+        IaConversa::salvar($this->db, $contas);
+        Auditoria::registrar($this->usuario, 'Bot do WhatsApp: IA configurada', 'Com chave: ' . (implode(', ', array_keys($contas)) ?: 'nenhuma') . ' (sem registrar segredo).');
+        return $this->voltar($url, 'sucesso', 'Salvo. Toque em Testar para conferir se as IAs respondem.');
+    }
+
+    public function botTestar(): Response
+    {
+        if ($r = $this->entrar(true)) {
+            return $r;
+        }
+        $ia = IaConversa::daPlataforma($this->db);
+        $resultado = [];
+        $ok = $ia->provedores() !== [];
+        foreach ($ia->provedores() as $id) {
+            try {
+                // Com as ferramentas do bot: confirma tambem que o modelo aceita usa-las.
+                $r = $ia->rodada($id, [['role' => 'user', 'content' => 'Responda só com a palavra: funcionando']], \Cardapim\Services\WhatsApp\BotAtendente::ferramentas());
+                $resultado[] = IaConversa::PROVEDORES[$id][0] . ' funcionando (' . $r['modelo'] . ')';
+            } catch (IntegracaoErro $e) {
+                $ok = false;
+                $resultado[] = $e->getMessage();
+            }
+        }
+        return $this->voltar('/painel/integracoes/bot', $ok ? 'sucesso' : 'erro', $resultado === [] ? 'Cadastre pelo menos uma chave antes de testar.' : implode('. ', $resultado) . '.');
+    }
+
+    public function botLiberar(): Response
+    {
+        if ($r = $this->entrar(true)) {
+            return $r;
+        }
+        $id = ctype_digit($this->post('id')) ? (int) $this->post('id') : 0;
+        $q = $this->db->prepare('SELECT nome FROM restaurantes WHERE id = ?');
+        $q->execute([$id]);
+        $nome = $q->fetchColumn();
+        if (!is_string($nome) || !Esquema::tem($this->db, 'bot_whatsapp')) {
+            return $this->voltar('/painel/integracoes/bot', 'erro', 'Restaurante não encontrado.');
+        }
+        $liberar = $this->post('liberado') === '1';
+        // Bloquear tambem desliga: ao liberar de novo, a loja escolhe se quer ativar.
+        BotWhatsApp::salvar($this->db, $id, $liberar ? ['liberado' => 1] : ['liberado' => 0, 'ativo' => 0]);
+        Auditoria::registrar($this->usuario, 'Bot do WhatsApp ' . ($liberar ? 'liberado' : 'bloqueado'), 'Restaurante: ' . $nome . '.');
+        return $this->voltar('/painel/integracoes/bot#lojas', 'sucesso', $liberar
+            ? 'Bot liberado para ' . $nome . '. Falta a loja ativar em Integrações.' : 'Bot bloqueado para ' . $nome . '.');
     }
 
     /* ---------- Asaas (assinaturas) ---------- */

@@ -307,6 +307,7 @@ Versão do Agent: `desktop-agent/agent/__init__.py`. Mudanças no cupom (PHP) ch
 | --- | --- | --- | --- | --- |
 | iFood | `Modules/Integracoes/IfoodApi.php` | `Services/Ifood/*`, `Services/Gerencia/Integracoes/Ifood*` | `bin/ifood.php` (cron, rodada a cada 30 s) | `docs/architecture/ifood.md` |
 | WhatsApp (WAHA) | `WahaApi.php` (`ProvedorWhatsApp`) | `Services/Pedidos/AvisosWhatsApp`, `SaudacaoWhatsApp`, `Services/WhatsApp/*`, `Gerencia/Integracoes/WhatsAppService` | `/webhooks/waha/{WAHA_WEBHOOK_TOKEN}` | `docs/deploy/waha.md`, `docs/architecture/saudacao-whatsapp.md` |
+| Bot do WhatsApp (IA) | `IaConversa.php` (Gemini e Groq) | `Services/WhatsApp/BotWhatsApp`, `BotAtendente`, `bin/whatsapp-bot.php` | o mesmo do WAHA | `docs/architecture/bot-whatsapp.md` |
 | Asaas (Pix do restaurante) | `AsaasApi.php` | `Pedidos/PixPedido`, `Garcom/ComandaPix`, `Gerencia/Integracoes/AsaasService` | `/webhooks/asaas/{id}` + cron `bin/expirar-pix.php` (só pedidos online) | `docs/architecture/integracoes.md` |
 | Asaas (assinaturas da plataforma) | `AsaasApi.php` | `Plataforma/AssinaturaCobranca`, `CobrancaAssinaturas` | `bin/cobranca-diaria.php` | `docs/architecture/assinaturas.md` |
 | SMS (SMSGate) | `SmsGateApi.php` | `Cliente/SmsPlataforma`, `Plataforma/SmsGatewayService` | — | `docs/deploy/sms.md` |

@@ -305,6 +305,14 @@ if ($caminho === '/_teste/asaas-webhook') {
     $responder(200, $ler('asaas-webhook.json') ?? []);
 }
 
+/* ---------- IA do bot do WhatsApp (formato chat/completions) ---------- */
+if ($metodo === 'POST' && preg_match('~\A/ia/(gemini|groq)/chat/completions\z~', $caminho) === 1) {
+    if (!str_contains($cab('Authorization'), 'valida')) {
+        $responder(401, ['error' => ['message' => 'Invalid key']]);
+    }
+    $responder(200, ['choices' => [['message' => ['role' => 'assistant', 'content' => 'Temos sim! Quer que eu monte o pedido?']]], 'usage' => ['prompt_tokens' => 900, 'completion_tokens' => 20]]);
+}
+
 /* ---------- WAHA (WhatsApp) ---------- */
 // Estado de cada sessao em wpp-{sessao}.json: {"state": "close" | "connecting" | "open", "config": {...}}.
 // Mensagens enviadas em wpp-mensagens.log: sessao|numero (ou @lid)|texto (lido pelos testes HTTP).

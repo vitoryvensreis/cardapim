@@ -169,6 +169,44 @@ enviar "$gj" "$g/integracoes/whatsapp/saudacao" "$g/integracoes/whatsapp" 'sauda
 # Restaurar somente modo 24h; os turnos originais foram preservados.
 php -r 'require "bootstrap/app.php"; \Cardapim\Core\Database::connect()->prepare("UPDATE restaurantes SET sempre_aberto=? WHERE slug=?")->execute([(int)$argv[1],$argv[2]]);' "$sempre_antes" "$slug"
 
+echo "Bot do WhatsApp"
+bot_url="$g/integracoes/whatsapp/bot"
+admin="$base/painel/integracoes/bot"
+esperar "bot nasce sem contratacao" "$(curl -s -b "$gj" "$g/integracoes" | grep -c 'Não contratado')" "1"
+enviar "$gj" "$bot_url/ativo" "$bot_url" ativo=1 >/dev/null
+esperar "loja nao ativa sem liberacao" "$(curl -s -b "$gj" "$bot_url" | grep -c 'painel-flash-erro')" "1"
+esperar "gerente nao abre as chaves da IA" "$(curl -s -o /dev/null -b "$gj" -w '%{http_code}' "$admin")" "403"
+enviar "$aj" "$admin" "$admin" gemini_chave=chave-gemini-valida-ci-0001 groq_chave=chave-groq-recusada-ci-01 >/dev/null
+curl -s -b "$aj" "$admin" -o "$tmp/bot.html"
+contem "chave salva mostra so o final" "$tmp/bot.html" 'final 0001'
+esperar "chave inteira nunca aparece" "$(grep -c 'chave-gemini-valida' "$tmp/bot.html")" "0"
+enviar "$aj" "$admin/testar" "$admin" >/dev/null
+curl -s -b "$aj" "$admin" -o "$tmp/bot.html"
+contem "teste da IA mostra qual falhou" "$tmp/bot.html" 'Groq recusou a chave'
+enviar "$aj" "$admin/liberar" "$admin" "id=$id_loja" liberado=1 >/dev/null
+esperar "loja ativa o bot" "$(enviar "$gj" "$bot_url/ativo" "$bot_url" ativo=1 | cut -d' ' -f1)" "303"
+contem_bot() { curl -s -b "$gj" "$bot_url" -o "$tmp/bot.html"; contem "$1" "$tmp/bot.html" "$2"; }
+contem_bot "tela mostra ativo" 'Desativar o bot'
+contem "bot recebe tambem o que a loja envia" <(curl -s -H 'X-Api-Key: chave-waha-ci' "$fake/waha/api/sessions/$loja") 'message.any'
+saudacoes="$(quantas 'Bem-vindo ao.* Cardápio')"
+com_id() { printf '%s' "$(waha "$1" "$2")" | php -r '$d=json_decode(stream_get_contents(STDIN),true); $d["payload"]["id"]="false_".$argv[1]."_BOT".$argv[2]; echo json_encode($d);' "$1" "$RANDOM"; }
+rodar_bot() { sleep 4; for s in 0 1; do REDIS_HOST=127.0.0.1 REDIS_PORT=6379 BOT_IA_URL_GEMINI="$fake/ia/gemini" BOT_IA_URL_GROQ="$fake/ia/groq" WAHA_URL="$fake/waha" WAHA_API_KEY=chave-waha-ci APP_URL=https://cardapim.test php bin/whatsapp-bot.php "$s" --once; done; }
+t_evento="$(date +%s)"
+esperar "mensagem para o bot" "$(postar "$(com_id 5585999990044@c.us 'Oi, boa noite')")" "200"
+rodar_bot
+esperar "bot cumprimenta com o link" "$(quantas 'atendimento virtual')" "1"
+esperar "boas-vindas nao sai junto" "$(quantas 'Bem-vindo ao.* Cardápio')" "$saudacoes"
+t_evento="$(date +%s)"
+postar "$(com_id 5585999990044@c.us 'tem pizza?')" >/dev/null
+rodar_bot
+esperar "bot responde com a IA" "$(quantas 'Quer que eu monte o pedido')" "1"
+esperar "loja desativa o bot" "$(enviar "$gj" "$bot_url/ativo" "$bot_url" ativo=0 | cut -d' ' -f1)" "303"
+t_evento="$(date +%s)"
+postar "$(com_id 5585999990044@c.us 'e agora?')" >/dev/null
+rodar_bot
+esperar "desativado nao responde" "$(quantas 'Quer que eu monte o pedido')" "1"
+enviar "$aj" "$admin/liberar" "$admin" "id=$id_loja" liberado=0 >/dev/null
+
 entrar_cliente() { # jar telefone nome -> csrf
   local csrf
   csrf="$(sessao "$1")"

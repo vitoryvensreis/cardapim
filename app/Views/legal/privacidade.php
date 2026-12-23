@@ -33,6 +33,7 @@ $legalLead = 'Quais dados o ' . marca() . ' usa, para quê, com quem compartilha
                 <li><strong>Clientes dos cardápios:</strong> nome, WhatsApp (confirmado por código), endereço de entrega com localização no mapa, pedidos feitos e, apenas quando o pagamento é por Pix online, o CPF exigido pelo emissor do Pix.</li>
                 <li><strong>Entregadores:</strong> dados da conta e a última localização enviada durante uma entrega, usada para o cliente acompanhar o pedido. Essa localização é apagada quando o entregador encerra o turno.</li>
                 <li><strong>Pedidos recebidos do iFood:</strong> os dados que o iFood envia para preparar e entregar o pedido.</li>
+                <li><strong>Conversas com o atendimento virtual:</strong> nas lojas que ativam o bot do WhatsApp, o número e o texto das mensagens trocadas com a loja.</li>
                 <li><strong>Atendimento:</strong> mensagens enviadas ao suporte e e-mails trocados com você.</li>
             </ul>
         </section>
@@ -54,6 +55,7 @@ $legalLead = 'Quais dados o ' . marca() . ' usa, para quê, com quem compartilha
                 <li><strong>Restaurante e equipe:</strong> recebem os dados do pedido para preparar, cobrar e entregar.</li>
                 <li><strong>Asaas:</strong> processa a cobrança da assinatura e os pagamentos por Pix dos pedidos (nome, CPF, valor).</li>
                 <li><strong>WhatsApp, via servidor próprio (WAHA):</strong> envio do código de acesso e dos avisos do pedido (número e texto da mensagem).</li>
+                <li><strong>Google (Gemini) e Groq:</strong> nas lojas que ativam o atendimento virtual pelo WhatsApp, recebem o texto da conversa com a loja para preparar a resposta automática. Você pode pedir para falar com uma pessoa a qualquer momento. Não envie CPF, senhas ou dados de cartão pela conversa.</li>
                 <li><strong>iFood:</strong> troca de status dos pedidos que vieram de lá, quando o restaurante conecta a integração.</li>
                 <li><strong>OpenStreetMap e Nominatim:</strong> exibem o mapa e convertem endereço em localização. <strong>BrasilAPI e ViaCEP:</strong> preenchem o endereço pelo CEP e os dados do CNPJ.</li>
                 <li><strong>Google Maps Platform (Routes API):</strong> quando habilitada pela administração da plataforma, recebe a localização do restaurante e o endereço de entrega informado pelo cliente para estimar a distância por ruas e definir a faixa de taxa. O serviço é operado pelo Google, sujeito às condições aplicáveis e à <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Política de Privacidade do Google</a>. O mapa de rastreamento permanece independente.</li>
@@ -69,6 +71,7 @@ $legalLead = 'Quais dados o ' . marca() . ' usa, para quê, com quem compartilha
             <ul>
                 <li><strong>Sessão da equipe:</strong> encerra após 2 horas sem uso ou 12 horas desde o login. Com "Lembrar de mim", até 30 dias.</li>
                 <li><strong>Sessão do cliente no cardápio:</strong> até o cliente tocar em "Sair" no aparelho. Sem uso por 400 dias, encerra sozinha.</li>
+                <li><strong>Conversas com o atendimento virtual no WhatsApp:</strong> até 90 dias.</li>
                 <li><strong>Localização do entregador:</strong> só enquanto o turno está aberto.</li>
                 <li><strong>Registros de acesso:</strong> pelo menos 6 meses, como exige o Marco Civil da Internet.</li>
                 <li><strong>Pedidos, pagamentos e faturas:</strong> pelo prazo exigido pela legislação fiscal e contábil, em geral 5 anos.</li>

@@ -21,7 +21,7 @@ final class ExclusaoRestauranteRepository
     /** Tabelas com id_restaurante que pertencem so ao restaurante e saem junto. Mantenha em dia (teste: tests/unit/excluir-restaurante.php). */
     public const TABELAS = [
         'asaas_clientes', 'asaas_clientes_salao', 'assinatura_faturas', 'assinaturas', 'avisos_loja_exibicoes',
-        'caixa_movimentos', 'caixas', 'categorias', 'comanda_pix', 'combo_grupos', 'combo_itens', 'combo_opcoes', 'combos',
+        'bot_conversas', 'bot_mensagens', 'caixa_movimentos', 'caixas', 'categorias', 'comanda_pix', 'combo_grupos', 'combo_itens', 'combo_opcoes', 'combos',
         'complemento_grupos', 'complemento_insumos', 'complementos', 'contas_financeiras', 'cupons', 'desktop_agent_devices',
         'desktop_agent_pesagens', 'entregador_posicoes', 'fiscal_categoria_perfil', 'fiscal_composicoes', 'fiscal_documentos',
         'fiscal_eventos', 'fiscal_liberacoes', 'fiscal_numeracao', 'fiscal_perfil_versoes', 'fiscal_perfis', 'fiscal_produtos',
@@ -29,7 +29,7 @@ final class ExclusaoRestauranteRepository
         'integracao_eventos', 'integracoes', 'mesas', 'meta_restaurante_envios', 'meta_restaurantes', 'outbox_eventos',
         'pedido_avisos', 'pedido_eventos', 'pedido_item_complementos', 'pedido_itens', 'pedido_pagamentos', 'pedidos',
         'produto_complemento_grupos', 'produto_impressoras', 'produto_insumos', 'produto_meio_a_meio', 'produto_meio_sabores',
-        'produto_porcoes', 'produtos', 'restaurante_areas_entrega', 'restaurante_avisos_whatsapp', 'restaurante_cupom_aparencia',
+        'produto_porcoes', 'produtos', 'restaurante_areas_entrega', 'restaurante_avisos_whatsapp', 'restaurante_bot', 'restaurante_cupom_aparencia',
         'restaurante_entrega_pagamento', 'restaurante_fidelidade', 'restaurante_fiscal', 'restaurante_garcom_permissoes',
         'restaurante_horarios', 'restaurante_impressao_config', 'restaurante_popup', 'restaurante_taxas_pagamento',
         'restaurante_whatsapp_saudacao', 'suporte_chamados', 'suporte_mensagens', 'user', 'whatsapp_saudacao_diaria',

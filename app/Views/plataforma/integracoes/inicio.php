@@ -57,6 +57,18 @@ $cartoes = [
             <a class="btn btn-outline btn-sm btn-block" href="<?= $e($base . '/integracoes/meta') ?>"><?= Icon::svg('settings', 'icon-sm') ?>Gerenciar</a>
         </article>
 
+        <article class="integracao-cartao is-bot">
+            <div class="integracao-topo">
+                <span class="integracao-icone" aria-hidden="true"><?= Icon::svg('sparkles') ?></span>
+                <span class="etiqueta <?= $botIas !== [] ? 'etiqueta-ok' : 'etiqueta-neutra' ?>"><?= Icon::svg($botIas !== [] ? 'circle-check' : 'power') ?><?= $botIas !== [] ? 'IA configurada' : 'Não configurado' ?></span>
+            </div>
+            <h2>Bot do WhatsApp das lojas</h2>
+            <p>Chaves da IA (Gemini e Groq) e liberação do atendimento automático para cada loja.</p>
+            <a class="btn <?= $botIas !== [] ? 'btn-outline' : 'btn-primary' ?> btn-sm btn-block" href="<?= $e($base . '/integracoes/bot') ?>">
+                <?= Icon::svg($botIas !== [] ? 'settings' : 'key-round', 'icon-sm') ?><?= $botIas !== [] ? 'Gerenciar' : 'Configurar' ?>
+            </a>
+        </article>
+
         <article class="integracao-cartao is-google-maps">
             <div class="integracao-topo">
                 <span class="integracao-icone" aria-hidden="true"><?= Icon::svg('map-pin') ?></span>

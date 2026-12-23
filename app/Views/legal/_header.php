@@ -13,7 +13,7 @@ $emailPrivacidadeHtml = '<a href="mailto:' . $escLegal($emailPrivacidade) . '">'
 <header class="legal-hero" data-reveal>
     <h1><?= $escLegal($legalTitle) ?></h1>
     <p class="legal-lead"><?= $escLegal($legalLead) ?></p>
-    <p class="legal-date"><?= Icon::svg('calendar', 'icon-sm') ?>Atualizada em 12 de novembro de 2026</p>
+    <p class="legal-date"><?= Icon::svg('calendar', 'icon-sm') ?>Atualizada em <?= ($activeLegalPage ?? '') === 'privacidade' ? '23 de dezembro' : '12 de novembro' ?> de 2026</p>
 </header>
 <div class="legal-layout">
 <nav class="legal-nav" aria-label="Outras políticas e documentos">
