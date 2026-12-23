@@ -27,8 +27,13 @@ final class BotWhatsApp
     public const SLOTS = 2;
     /** Minutos sem o bot quando alguem da loja responde ou o cliente pede uma pessoa. */
     public const PAUSA_MINUTOS = 30;
-    /** Espera por mais mensagens do mesmo cliente antes de responder. */
+    /** Espera minima, para juntar mensagens seguidas do mesmo cliente. */
     private const ESPERA_SEGUNDOS = 3;
+    /** Tempo maximo para ver e responder a primeira mensagem (segundos => texto da tela da loja). O tempo varia dentro dele. */
+    public const ESPERAS = [0 => 'Na hora', 30 => 'Até 30 segundos', 60 => 'Até 1 minuto', 120 => 'Até 2 minutos', 180 => 'Até 3 minutos'];
+    /** Com a conversa em andamento a espera e menor: um pedido leva varias mensagens. */
+    private const ESPERA_CONVERSANDO = 25;
+    private const CONVERSANDO_MINUTOS = 10;
     private const RESERVA_SEGUNDOS = 150;
     /** Pergunta sem resposta ha mais tempo (servidor parado): responder atrasado atrapalha. */
     private const VALIDADE_MINUTOS = 10;
@@ -38,17 +43,18 @@ final class BotWhatsApp
     private const MAX_POR_LOJA_DIA = 1500;
     public const DIAS_GUARDA = 90;
 
-    /** @return array{liberado:bool,ativo:bool,pausado_ate:?string,nome:?string,informacoes:?string,ignorar:?string} */
+    /** @return array{liberado:bool,ativo:bool,pausado_ate:?string,espera_max:int,nome:?string,informacoes:?string,ignorar:?string} */
     public static function config(PDO $db, int $loja): array
     {
         $r = false;
         if (Esquema::tem($db, 'bot_whatsapp')) {
-            $q = $db->prepare('SELECT liberado, ativo, pausado_ate, nome, informacoes, ignorar FROM restaurante_bot WHERE id_restaurante = ?');
+            $q = $db->prepare('SELECT liberado, ativo, pausado_ate, espera_max, nome, informacoes, ignorar FROM restaurante_bot WHERE id_restaurante = ?');
             $q->execute([$loja]);
             $r = $q->fetch(PDO::FETCH_ASSOC);
         }
         $r = $r === false ? [] : $r;
         return ['liberado' => (int) ($r['liberado'] ?? 0) === 1, 'ativo' => (int) ($r['ativo'] ?? 0) === 1, 'pausado_ate' => $r['pausado_ate'] ?? null,
+            'espera_max' => (int) ($r['espera_max'] ?? 180),
             'nome' => $r['nome'] ?? null, 'informacoes' => $r['informacoes'] ?? null, 'ignorar' => $r['ignorar'] ?? null];
     }
 
@@ -58,10 +64,10 @@ final class BotWhatsApp
         return $c['liberado'] && $c['ativo'];
     }
 
-    /** @param array<string,mixed> $campos liberado, ativo, pausado_ate, nome, informacoes, ignorar */
+    /** @param array<string,mixed> $campos liberado, ativo, pausado_ate, espera_max, nome, informacoes, ignorar */
     public static function salvar(PDO $db, int $loja, array $campos): void
     {
-        $campos = array_intersect_key($campos, array_flip(['liberado', 'ativo', 'pausado_ate', 'nome', 'informacoes', 'ignorar']));
+        $campos = array_intersect_key($campos, array_flip(['liberado', 'ativo', 'pausado_ate', 'espera_max', 'nome', 'informacoes', 'ignorar']));
         $db->prepare('INSERT IGNORE INTO restaurante_bot (id_restaurante) VALUES (?)')->execute([$loja]);
         if ($campos !== []) {
             $db->prepare('UPDATE restaurante_bot SET ' . implode(' = ?, ', array_keys($campos)) . ' = ? WHERE id_restaurante = ?')
@@ -88,7 +94,7 @@ final class BotWhatsApp
             }
             return $m[1] === 'true'
                 ? self::daLoja($db, $loja, $m[2], $id, $p, $agora)
-                : self::doCliente($db, $loja, $m[2], $id, $p, $agora, $c['ignorar']);
+                : self::doCliente($db, $loja, $m[2], $id, $p, $agora, $c['ignorar'], $c['espera_max']);
         } catch (Throwable $e) {
             error_log('[Deliveryzim] Bot: mensagem nao registrada (' . get_class($e) . ').');
             return false;
@@ -96,7 +102,7 @@ final class BotWhatsApp
     }
 
     /** @param array<string,mixed> $p */
-    private static function doCliente(PDO $db, int $loja, string $chat, string $id, array $p, DateTimeImmutable $agora, ?string $ignorar): bool
+    private static function doCliente(PDO $db, int $loja, string $chat, string $id, array $p, DateTimeImmutable $agora, ?string $ignorar, int $esperaMax): bool
     {
         $telefone = self::telefone($chat, $p);
         if (self::ignorado($ignorar, $telefone)) {
@@ -112,9 +118,37 @@ final class BotWhatsApp
         $q->execute([$loja, $conversa, $id, $texto, $hora]);
         if ($q->rowCount() === 1) {
             $db->prepare('UPDATE bot_conversas SET ultima_em = ?, processar_em = IF(pausado_ate > ?, NULL, ?) WHERE id = ? AND id_restaurante = ?')
-                ->execute([$hora, $hora, $agora->modify('+' . self::ESPERA_SEGUNDOS . ' seconds')->format('Y-m-d H:i:s'), $conversa, $loja]);
+                ->execute([$hora, $hora, self::quando($db, $conversa, $esperaMax, $agora), $conversa, $loja]);
         }
         return true;
+    }
+
+    /**
+     * Quando ver e responder. Conta da primeira mensagem sem resposta: mensagens seguidas nao esticam a espera.
+     * O tempo sai do id dessa mensagem, entao varia a cada conversa mas nao muda enquanto ela espera.
+     */
+    private static function quando(PDO $db, int $conversa, int $max, DateTimeImmutable $agora): string
+    {
+        $q = $db->prepare("SELECT id_externo, criado_em FROM bot_mensagens WHERE id_conversa = ? AND autor = 'cliente'
+            AND id > (SELECT COALESCE(MAX(r.id), 0) FROM bot_mensagens r WHERE r.id_conversa = ? AND r.autor <> 'cliente') ORDER BY id LIMIT 1");
+        $q->execute([$conversa, $conversa]);
+        $primeira = $q->fetch(PDO::FETCH_ASSOC);
+        $minimo = $agora->getTimestamp() + self::ESPERA_SEGUNDOS;
+        if ($primeira === false) {
+            return date('Y-m-d H:i:s', $minimo);
+        }
+        $desde = (int) strtotime($primeira['criado_em']);
+        $q = $db->prepare("SELECT 1 FROM bot_mensagens WHERE id_conversa = ? AND autor = 'bot' AND criado_em >= ? LIMIT 1");
+        $q->execute([$conversa, date('Y-m-d H:i:s', $desde - self::CONVERSANDO_MINUTOS * 60)]);
+        return date('Y-m-d H:i:s', max($minimo, $desde + self::espera((string) $primeira['id_externo'], $max, $q->fetchColumn() !== false)));
+    }
+
+    /** Segundos de espera para esta mensagem: variavel, do minimo ate o maximo da loja (menor no meio da conversa). */
+    public static function espera(string $idMensagem, int $max, bool $conversando): int
+    {
+        $max = min($max, $conversando ? self::ESPERA_CONVERSANDO : 180);
+        $min = max(self::ESPERA_SEGUNDOS, intdiv($max, 6));
+        return $max <= $min ? self::ESPERA_SEGUNDOS : $min + crc32($idMensagem) % ($max - $min + 1);
     }
 
     /**
@@ -252,8 +286,9 @@ final class BotWhatsApp
             || ($perfil['status_rest'] ?? '') !== 'ativo') {
             return;
         }
-        $q = $db->prepare('SELECT id, autor, texto, criado_em FROM bot_mensagens WHERE id_conversa = ? AND id_restaurante = ? AND criado_em >= ? ORDER BY id DESC LIMIT 20');
-        $q->execute([$id, $loja, date('Y-m-d H:i:s', time() - 12 * 3600)]);
+        $q = $db->prepare('SELECT id, id_externo, autor, texto, criado_em FROM bot_mensagens WHERE id_conversa = ? AND id_restaurante = ? AND criado_em >= ? ORDER BY id DESC LIMIT 20');
+        // So a conversa do dia. Logo depois da meia-noite entram as ultimas 2 horas, para nao cortar um pedido no meio.
+        $q->execute([$id, $loja, min(date('Y-m-d 00:00:00'), date('Y-m-d H:i:s', time() - 2 * 3600))]);
         $historico = array_reverse($q->fetchAll(PDO::FETCH_ASSOC));
         $ultima = end($historico);
         if ($ultima === false || $ultima['autor'] !== 'cliente' || time() - (int) strtotime($ultima['criado_em']) > self::VALIDADE_MINUTOS * 60
@@ -287,6 +322,15 @@ final class BotWhatsApp
         $sacola = $primeira ? [] : (json_decode((string) $conversa['sacola'], true) ?: []);
         $fechamento = $primeira ? null : json_decode((string) $conversa['fechamento'], true);
         $bot = new BotAtendente($db, $perfil, $config, $telefone, $ia);
+        // Visualiza agora, depois da espera, so o que ainda nao foi respondido.
+        $novas = [];
+        foreach (array_reverse($atual) as $m) {
+            if ($m['autor'] !== 'cliente') {
+                break;
+            }
+            $novas[] = $m['id_externo'];
+        }
+        $api->visto($sessao, $conversa['chat'], $novas);
         $destino = $conversa['chat'];
         $destino = str_ends_with($destino, '@lid') ? $destino : substr($destino, 0, -5);
 

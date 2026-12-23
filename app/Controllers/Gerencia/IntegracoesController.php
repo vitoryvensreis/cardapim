@@ -298,7 +298,7 @@ final class IntegracoesController extends BaseGerencia
             'nome' => $limpo((string) preg_replace('/\s+/u', ' ', $this->post('nome')), 60),
             'informacoes' => $limpo($this->post('informacoes'), 4000),
             'ignorar' => $limpo($this->post('ignorar'), 4000),
-        ]);
+        ] + (isset(BotWhatsApp::ESPERAS[$this->post('espera_max')]) ? ['espera_max' => (int) $this->post('espera_max')] : []));
         \Cardapim\Services\Auditoria::registrar($this->usuario, 'Bot do WhatsApp: informações salvas', 'Nome, informações da loja e contatos que o bot não atende.');
         return $this->voltar($this->url('integracoes/whatsapp/bot'), 'sucesso', 'Informações salvas. O bot já usa a partir da próxima mensagem.');
     }

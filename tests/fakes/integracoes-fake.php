@@ -397,7 +397,7 @@ if (str_starts_with($caminho, '/waha/')) {
         if (($e['state'] ?? '') !== 'open' || !is_string($json['chatId'] ?? null)) {
             $responder(400, ['message' => 'Bad Request']);
         }
-        if ($rota === '/api/sendSeen' && (count($json['messageIds'] ?? []) !== 1 || !str_starts_with($json['messageIds'][0], 'false_' . $json['chatId'] . '_'))) {
+        if ($rota === '/api/sendSeen' && (($json['messageIds'] ?? []) === [] || !str_starts_with($json['messageIds'][0], 'false_' . $json['chatId'] . '_'))) {
             $responder(400, ['message' => 'Invalid message']);
         }
         file_put_contents($pasta . '/wpp-sinais.log', json_encode(['rota' => $rota, 'dados' => $json], JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);

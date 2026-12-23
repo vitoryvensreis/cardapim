@@ -206,6 +206,14 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
         }
     }
 
+    /** Marca as mensagens do cliente como vistas. @param list<string> $ids ids do WAHA (false_CHAT_ID) */
+    public function visto(string $sessao, string $chat, array $ids): void
+    {
+        if ($ids !== [] && AtendimentoSaudacao::leitura()) {
+            $this->sinal('/api/sendSeen', ['session' => $sessao, 'chatId' => $chat, 'messageIds' => $ids]);
+        }
+    }
+
     /** Mostra ou tira o "digitando..." da conversa enquanto o bot prepara a resposta. */
     public function digitando(string $sessao, string $chat, bool $ligar): void
     {

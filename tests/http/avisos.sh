@@ -187,6 +187,9 @@ enviar "$aj" "$admin/liberar" "$admin" "id=$id_loja" liberado=1 >/dev/null
 esperar "loja ativa o bot" "$(enviar "$gj" "$bot_url/ativo" "$bot_url" ativo=1 | cut -d' ' -f1)" "303"
 contem_bot() { curl -s -b "$gj" "$bot_url" -o "$tmp/bot.html"; contem "$1" "$tmp/bot.html" "$2"; }
 contem_bot "tela mostra ativo" 'Desativar o bot'
+contem_bot "tempo padrao de ate 3 minutos" 'value="180" selected'
+enviar "$gj" "$bot_url" "$bot_url" espera_max=0 >/dev/null
+contem_bot "loja muda o tempo de resposta" 'value="0" selected'
 contem "bot recebe tambem o que a loja envia" <(curl -s -H 'X-Api-Key: chave-waha-ci' "$fake/waha/api/sessions/$loja") 'message.any'
 saudacoes="$(quantas 'Bem-vindo ao.* Cardápio')"
 com_id() { printf '%s' "$(waha "$1" "$2")" | php -r '$d=json_decode(stream_get_contents(STDIN),true); $d["payload"]["id"]="false_".$argv[1]."_BOT".$argv[2]; echo json_encode($d);' "$1" "$RANDOM"; }
