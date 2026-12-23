@@ -356,6 +356,7 @@ foreach ($pedidos() as $x) {
         $db->exec("DELETE FROM $tabela WHERE id_pedido = " . (int) $x['id']);
     }
     $db->exec('DELETE FROM pedidos WHERE id = ' . (int) $x['id']);
+    $db->exec("DELETE FROM outbox_eventos WHERE id_restaurante = $loja AND tipo LIKE 'pedido.%' AND JSON_EXTRACT(dados, '$.id') = " . (int) $x['id']);
 }
 $db->exec('SET FOREIGN_KEY_CHECKS = 1');
 $db->exec("DELETE FROM clientes WHERE whatsapp = '85973310042'");
