@@ -1,5 +1,5 @@
 <?php
-/** Bot do WhatsApp da loja. Espera: $bot (config), $whatsappConectado, $resumo (null = nao liberado), $restaurante, $base, $csrf. */
+/** Bot do WhatsApp da loja. Espera: $bot (config), $whatsappConectado, $whatsapps (conexoes em uso), $resumo (null = nao liberado), $restaurante, $base, $csrf. */
 use Cardapim\Core\Icon;
 use Cardapim\Services\WhatsApp\BotWhatsApp;
 use Cardapim\Shared\Html\Campo;
@@ -43,6 +43,9 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
         <?php endif; ?>
     </section>
 
+    <?php if ($bot['ativo'] && $bot['canais'] !== 'todos' && !isset($whatsapps[$bot['canais']])): ?>
+        <div class="notice notice-warning"><?= Icon::svg('circle-exclamation-point') ?><div><p>O número escolhido em "Onde o bot atende" não está conectado, então o bot não responde ninguém. Conecte o número ou mude a escolha abaixo.</p></div></div>
+    <?php endif; ?>
     <?php if ($resumo !== null): ?>
         <?php if ($resumo['esperando'] !== []): ?>
             <section class="bloco" id="esperando">
@@ -50,7 +53,7 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
                 <ul class="avisos-recentes">
                     <?php foreach ($resumo['esperando'] as $c): ?>
                         <li>
-                            <span class="avisos-pedido"><strong><?= $c['telefone'] !== null ? $e(Documento::formatarTelefone((string) $c['telefone'])) : 'Contato sem número visível' ?></strong> · <?= $e((string) $c['motivo_pausa']) ?></span>
+                            <span class="avisos-pedido"><strong><?= $c['telefone'] !== null ? $e(Documento::formatarTelefone((string) $c['telefone'])) : 'Contato sem número visível' ?></strong> · <?= $e((string) $c['motivo_pausa']) ?><?= count($whatsapps) === 2 ? ' · ' . ($c['canal'] === 'whatsapp' ? 'QR Code' : 'Oficial') : '' ?></span>
                             <form method="post" action="<?= $e($url . '/devolver') ?>"><?= $oculto ?><input type="hidden" name="id" value="<?= (int) $c['id'] ?>"><button class="btn btn-outline btn-sm" type="submit"><?= Icon::svg('undo-2', 'icon-sm') ?>Devolver ao bot</button></form>
                             <small>Última mensagem às <?= $e(date('H:i', (int) strtotime((string) $c['ultima_em']))) ?></small>
                         </li>
@@ -77,6 +80,12 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
             <form method="post" action="<?= $e($url) ?>">
                 <?= $oculto ?>
                 <?= Campo::texto(['nome' => 'nome', 'rotulo' => 'Como o bot se apresenta', 'valor' => (string) $bot['nome'], 'opcional' => true, 'attrs' => ['maxlength' => 60, 'placeholder' => 'o Assistente da ' . $restaurante['nome']], 'dica' => 'Em branco: "Sou o Assistente da ' . $restaurante['nome'] . '".']) ?>
+                <?php if (count($whatsapps) === 2 || $bot['canais'] !== 'todos'):
+                    $numeroDe = static fn (string $canal): string => isset($whatsapps[$canal]) ? ' · ' . Documento::formatarTelefone((string) ($whatsapps[$canal]['dados']['numero'] ?? '')) : ' · não conectado'; ?>
+                    <?= Campo::selecao(['nome' => 'canais', 'rotulo' => 'Onde o bot atende', 'valor' => $bot['canais'], 'icone' => 'message-circle',
+                        'dica' => 'Ele sempre responde pelo número em que o cliente escreveu.'], ['todos' => BotWhatsApp::CANAIS['todos'],
+                        'whatsapp' => BotWhatsApp::CANAIS['whatsapp'] . $numeroDe('whatsapp'), 'whatsapp_oficial' => BotWhatsApp::CANAIS['whatsapp_oficial'] . $numeroDe('whatsapp_oficial')]) ?>
+                <?php endif; ?>
                 <?= Campo::selecao(['nome' => 'espera_max', 'rotulo' => 'Tempo para ver e responder', 'valor' => (string) $bot['espera_max'], 'icone' => 'clock',
                     'dica' => 'Varia a cada mensagem, até esse máximo. Com a conversa em andamento, responde em até 25 segundos para não perder a venda.'], BotWhatsApp::ESPERAS) ?>
                 <?= Campo::areaTexto(['nome' => 'informacoes', 'rotulo' => 'Informações da loja', 'valor' => (string) $bot['informacoes'], 'opcional' => true, 'attrs' => ['maxlength' => 4000, 'rows' => 7], 'dica' => 'Uma por linha. Ex.: Temos estacionamento grátis. Aceitamos reservas para mais de 10 pessoas. Não coloque preços: eles vêm do cardápio.']) ?>

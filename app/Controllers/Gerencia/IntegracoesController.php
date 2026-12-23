@@ -35,10 +35,14 @@ final class IntegracoesController extends BaseGerencia
         if ($r = $this->entrar($slug)) {
             return $r;
         }
+        $integracoes = (new IntegracaoRepository($this->db))->todas($this->restaurante['id']);
+        if (!$this->qrPermitido()) {
+            $integracoes['whatsapp'] = $integracoes['whatsapp_oficial']; // so o oficial: o cartao leva aos avisos e boas-vindas dele
+        }
         return $this->tela('gerencia/integracoes/inicio', 'integracoes', 'Integrações', [
-            'integracoes' => (new IntegracaoRepository($this->db))->todas($this->restaurante['id']),
+            'integracoes' => $integracoes,
             'ifoodDisponivel' => IfoodApi::disponivel(),
-            'whatsappPermitido' => $this->oficial() || WhatsAppService::permitido($this->db, (int) $this->restaurante['id']),
+            'whatsappPermitido' => $this->oficial() || $this->qrPermitido(),
             'whatsappDisponivel' => $this->oficial() || WhatsAppProvedores::algumDisponivel(),
             'oficial' => $this->oficial(),
             'metaTodas' => (static fn (array $c): bool => $c['ativo'] && $c['todas'])((new \Cardapim\Services\Plataforma\MetaRestaurantesConfig($this->db))->estado()),
@@ -119,7 +123,7 @@ final class IntegracoesController extends BaseGerencia
         AvisosWhatsApp::agendarEnvio((int) $this->restaurante['id']); // tenta de novo o que ficou na fila
         return $this->tela('gerencia/integracoes/whatsapp', 'integracoes', 'WhatsApp', [
             'integracao' => $integracao,
-            'disponivel' => $this->oficial() || WhatsAppProvedores::algumDisponivel(),
+            'disponivel' => WhatsAppProvedores::algumDisponivel(),
             'erros' => [],
             'valores' => ['mensagem' => 'Olá! Esta é uma mensagem de teste do ' . $this->restaurante['nome'] . ' pelo ' . marca() . '.'],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
@@ -134,7 +138,7 @@ final class IntegracoesController extends BaseGerencia
     /** JSON consultado pela tela enquanto o QR Code esta aberto. */
     public function whatsappEstado(string $slug): Response
     {
-        if ($r = $this->entrarWhatsapp($slug)) {
+        if ($r = $this->entrarWhatsapp($slug, false, true)) {
             return Response::json(['estado' => 'sessao', 'mensagem' => 'Sua sessão expirou. Recarregue a página.'], 401);
         }
         return Guard::semCache(Response::json($this->whatsappServico()->estado()));
@@ -143,7 +147,7 @@ final class IntegracoesController extends BaseGerencia
     /** JSON: codigo para conectar digitando no celular (quando a camera nao le o QR Code). */
     public function whatsappCodigo(string $slug): Response
     {
-        if ($this->entrarWhatsapp($slug) !== null || !Session::csrfValido($_POST['_csrf'] ?? null)) {
+        if ($this->entrarWhatsapp($slug, false, true) !== null || !Session::csrfValido($_POST['_csrf'] ?? null)) {
             return Response::json(['ok' => false, 'mensagem' => 'Sua sessão expirou. Recarregue a página.'], 401);
         }
         $r = $this->whatsappServico()->pedirCodigo($this->post('telefone'));
@@ -152,7 +156,7 @@ final class IntegracoesController extends BaseGerencia
 
     public function whatsappTeste(string $slug): Response
     {
-        if ($r = $this->entrarWhatsapp($slug, true)) {
+        if ($r = $this->entrarWhatsapp($slug, true, true)) {
             return $r;
         }
         $resultado = $this->whatsappServico()->enviarTeste($this->post('telefone'), (string) ($_POST['mensagem'] ?? ''));
@@ -161,7 +165,7 @@ final class IntegracoesController extends BaseGerencia
         }
         return $this->tela('gerencia/integracoes/whatsapp', 'integracoes', 'WhatsApp', [
             'integracao' => (new IntegracaoRepository($this->db))->buscar($this->restaurante['id'], 'whatsapp'),
-            'disponivel' => $this->oficial() || WhatsAppProvedores::algumDisponivel(),
+            'disponivel' => WhatsAppProvedores::algumDisponivel(),
             'erros' => $resultado->erros,
             'valores' => ['telefone' => $this->post('telefone'), 'mensagem' => (string) ($_POST['mensagem'] ?? '')],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
@@ -177,6 +181,7 @@ final class IntegracoesController extends BaseGerencia
         $escolhidos = array_values(array_filter((array) ($_POST['avisos'] ?? []), 'is_string'));
         $antes = AvisosWhatsApp::ligados($this->db, (int) $this->restaurante['id']);
         AvisosWhatsApp::salvarLigados($this->db, (int) $this->restaurante['id'], $escolhidos);
+        AvisosWhatsApp::salvarCanal($this->db, (int) $this->restaurante['id'], $this->post('avisos_canal'));
         $depois = AvisosWhatsApp::ligados($this->db, (int) $this->restaurante['id']);
         $nomes = static fn (array $l): string => $l === [] ? 'nenhum' : implode(', ', array_map(static fn (string $e): string => AvisosWhatsApp::EVENTOS[$e][0], $l));
         \Cardapim\Services\Auditoria::registrar($this->usuario, 'WhatsApp: avisos aos clientes', 'Antes: ' . $nomes($antes) . '. Agora: ' . $nomes($depois) . '.');
@@ -217,7 +222,7 @@ final class IntegracoesController extends BaseGerencia
     /** Aponta o recebimento de mensagens da instancia para o sistema (botao do diagnostico das boas-vindas). */
     public function whatsappSaudacaoWebhook(string $slug): Response
     {
-        if ($r = $this->entrarWhatsapp($slug, true)) {
+        if ($r = $this->entrarWhatsapp($slug, true, true)) {
             return $r;
         }
         return $this->responder($this->whatsappServico()->corrigirWebhook(), $this->url('integracoes/whatsapp') . '#saudacao-diagnostico');
@@ -227,6 +232,9 @@ final class IntegracoesController extends BaseGerencia
     private function dadosAvisos(): array
     {
         return [
+            'qrPermitido' => $this->qrPermitido(),
+            'whatsapps' => (new IntegracaoRepository($this->db))->whatsapps((int) $this->restaurante['id']),
+            'avisosCanal' => AvisosWhatsApp::canal($this->db, (int) $this->restaurante['id']),
             'avisosLigados' => AvisosWhatsApp::ligados($this->db, (int) $this->restaurante['id']),
             'avisosRecentes' => AvisosWhatsApp::recentes($this->db, (int) $this->restaurante['id']),
             'saudacao' => SaudacaoWhatsApp::configuracao($this->db, (int) $this->restaurante['id']),
@@ -255,6 +263,7 @@ final class IntegracoesController extends BaseGerencia
         return $this->tela('gerencia/integracoes/bot', 'integracoes', 'Bot do WhatsApp', [
             'bot' => $config,
             'whatsappConectado' => $this->whatsappConectado(),
+            'whatsapps' => (new IntegracaoRepository($this->db))->whatsapps($id),
             'resumo' => $config['liberado'] ? BotWhatsApp::resumo($this->db, $id) : null,
             'pageScripts' => ['js/forms.js'],
         ]);
@@ -280,7 +289,7 @@ final class IntegracoesController extends BaseGerencia
             }
         }
         BotWhatsApp::salvar($this->db, $id, ['ativo' => $ativar ? 1 : 0, 'pausado_ate' => null]);
-        if ($ativar) {
+        if ($ativar && isset((new IntegracaoRepository($this->db))->whatsapps($id)['whatsapp'])) {
             // Recebimento com as mensagens da propria loja: e assim que o bot sabe que uma pessoa respondeu.
             $ajuste = $this->whatsappServico()->corrigirWebhook();
             if (!$ajuste->ok) {
@@ -302,7 +311,8 @@ final class IntegracoesController extends BaseGerencia
             'nome' => $limpo((string) preg_replace('/\s+/u', ' ', $this->post('nome')), 60),
             'informacoes' => $limpo($this->post('informacoes'), 4000),
             'ignorar' => $limpo($this->post('ignorar'), 4000),
-        ] + (isset(BotWhatsApp::ESPERAS[$this->post('espera_max')]) ? ['espera_max' => (int) $this->post('espera_max')] : []));
+        ] + (isset(BotWhatsApp::ESPERAS[$this->post('espera_max')]) ? ['espera_max' => (int) $this->post('espera_max')] : [])
+            + (isset(BotWhatsApp::CANAIS[$this->post('canais')]) ? ['canais' => $this->post('canais')] : []));
         \Cardapim\Services\Auditoria::registrar($this->usuario, 'Bot do WhatsApp: informações salvas', 'Nome, informações da loja e contatos que o bot não atende.');
         return $this->voltar($this->url('integracoes/whatsapp/bot'), 'sucesso', 'Informações salvas. O bot já usa a partir da próxima mensagem.');
     }
@@ -345,13 +355,18 @@ final class IntegracoesController extends BaseGerencia
         return $this->voltar($url, 'sucesso', $resposta !== '' ? 'Pronto, o bot aprendeu essa resposta.' : 'Pergunta retirada da lista.');
     }
 
-    /** Entrada das telas de WhatsApp e bot: a administracao pode desligar o WhatsApp por QR Code na loja. */
-    private function entrarWhatsapp(string $slug, bool $exigirCsrf = false): ?Response
+    private function qrPermitido(): bool
+    {
+        return WhatsAppService::permitido($this->db, (int) $this->restaurante['id']);
+    }
+
+    /** Entrada das telas de WhatsApp e bot. A administracao pode desligar o QR Code na loja: as telas ficam se ela usa o oficial, as acoes do QR Code ($soQr) nao. */
+    private function entrarWhatsapp(string $slug, bool $exigirCsrf = false, bool $soQr = false): ?Response
     {
         if ($r = $this->entrar($slug, $exigirCsrf)) {
             return $r;
         }
-        return $this->oficial() || WhatsAppService::permitido($this->db, (int) $this->restaurante['id']) ? null
+        return $this->qrPermitido() || (!$soQr && $this->oficial()) ? null
             : $this->voltar($this->url('integracoes'), 'erro', 'Esta opção não está disponível para o seu restaurante.');
     }
 
@@ -363,7 +378,7 @@ final class IntegracoesController extends BaseGerencia
 
     private function whatsappConectado(): bool
     {
-        return (new IntegracaoRepository($this->db))->buscar((int) $this->restaurante['id'], 'whatsapp')['status'] === 'conectado';
+        return in_array('conectado', array_column((new IntegracaoRepository($this->db))->whatsapps((int) $this->restaurante['id']), 'status'), true);
     }
 
     /* ---------- iFood ---------- */
@@ -851,7 +866,7 @@ final class IntegracoesController extends BaseGerencia
     /** POST simples: CSRF, executa e volta com o aviso. @param callable():Resultado $executar */
     private function acao(string $slug, callable $executar, string $voltarPara): Response
     {
-        if ($r = str_starts_with($voltarPara, 'integracoes/whatsapp') ? $this->entrarWhatsapp($slug, true) : $this->entrar($slug, true)) {
+        if ($r = str_starts_with($voltarPara, 'integracoes/whatsapp') ? $this->entrarWhatsapp($slug, true, true) : $this->entrar($slug, true)) {
             return $r;
         }
         if (!Cripto::disponivel()) {

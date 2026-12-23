@@ -15,6 +15,7 @@ use Cardapim\Services\Gerencia\Resultado;
 use Cardapim\Shared\Esquema;
 use Cardapim\Shared\Validation\Documento;
 use Cardapim\Services\WhatsApp\BotWhatsApp;
+use Cardapim\Services\WhatsApp\WhatsAppOficial;
 use PDO;
 
 /**
@@ -27,7 +28,7 @@ final class WhatsAppService extends BaseIntegracao
 {
     public const TESTES_POR_HORA = 10;
     public const CODIGOS_POR_10_MIN = 5;
-    private const USA_OFICIAL = 'A loja está usando o WhatsApp oficial. Mude isso em Integrações > WhatsApp oficial.';
+    private const MESMO_NUMERO = 'Este número já é o WhatsApp oficial da loja. Conecte outro número aqui.';
 
     public function __construct(PDO $db, UsuarioLogado $autor, ?int $idRestaurante, private readonly ?ProvedorWhatsApp $api = null)
     {
@@ -53,7 +54,7 @@ final class WhatsAppService extends BaseIntegracao
         }
         $this->db->prepare('UPDATE restaurantes SET whatsapp_qr = ? WHERE id = ?')->execute([$ligar ? 1 : 0, $this->idRestaurante]);
         $atual = $this->integracoes->buscar($this->idRestaurante, 'whatsapp');
-        if (!$ligar && $atual['status'] !== 'desconectado' && !WhatsAppProvedores::oficial($atual['dados'])) {
+        if (!$ligar && $atual['status'] !== 'desconectado') {
             $this->desconectar();
         }
         $this->log($ligar ? 'WhatsApp por QR Code ligado' : 'WhatsApp por QR Code desligado', 'Alterado pela administração.');
@@ -62,13 +63,21 @@ final class WhatsAppService extends BaseIntegracao
             : 'WhatsApp por QR Code desligado. O celular foi desconectado e a opção saiu do painel da loja.');
     }
 
+    /** A administracao deixa esta loja usar o WhatsApp oficial? Desligar tira o numero dos avisos e do bot. */
+    public function permitirOficial(bool $ligar): Resultado
+    {
+        $this->db->prepare('UPDATE restaurantes SET whatsapp_oficial = ? WHERE id = ?')->execute([$ligar ? 1 : 0, $this->idRestaurante]);
+        if (!$ligar) {
+            WhatsAppOficial::desligar($this->db, (int) $this->idRestaurante);
+        }
+        $this->log($ligar ? 'WhatsApp oficial ligado' : 'WhatsApp oficial desligado', 'Alterado pela administração.');
+        return Resultado::sucesso($ligar ? 'WhatsApp oficial ligado para esta loja.' : 'WhatsApp oficial desligado. O número saiu dos avisos e do bot.');
+    }
+
     /** Cria a sessao (se preciso) e pede um QR Code novo. */
     public function conectar(): Resultado
     {
         $atual = $this->integracoes->buscar($this->idRestaurante, 'whatsapp');
-        if ($atual['status'] !== 'desconectado' && WhatsAppProvedores::oficial($atual['dados'])) {
-            return Resultado::falha(self::USA_OFICIAL);
-        }
         $cred = $this->integracoes->credenciais($this->idRestaurante, 'whatsapp');
         $sessao = is_string($atual['dados']['sessao'] ?? null) ? $atual['dados']['sessao'] : null;
         $nova = $sessao === null || empty($cred['token']) || WhatsAppProvedores::legado($atual['dados']);
@@ -108,9 +117,6 @@ final class WhatsAppService extends BaseIntegracao
     {
         $atual = $this->integracoes->buscar($this->idRestaurante, 'whatsapp');
         $numero = is_string($atual['dados']['numero'] ?? null) ? $atual['dados']['numero'] : null;
-        if (WhatsAppProvedores::oficial($atual['dados'])) {
-            return ['estado' => $atual['status'], 'qrcode' => null, 'numero' => $numero, 'mensagem' => $atual['ultimo_erro'] ?? 'WhatsApp oficial conectado.'];
-        }
         $api = $this->provedor($atual['dados']);
         if (!$api->configurado()) {
             return ['estado' => 'indisponivel', 'qrcode' => null, 'numero' => null, 'mensagem' => 'O WhatsApp ainda não está disponível neste servidor.'];
@@ -131,6 +137,12 @@ final class WhatsAppService extends BaseIntegracao
         if ($e['status'] === 'CONNECTED') {
             if ($atual['status'] !== 'conectado' || $numero === null) {
                 $numero = $api->numero($sessao, (string) $cred['token']) ?? $numero;
+                if (!$this->daPlataforma() && $numero !== null && WhatsAppOficial::contato($numero) !== null
+                    && WhatsAppOficial::contato($numero) === WhatsAppOficial::contato((string) ($this->integracoes->buscar($this->idRestaurante, WhatsAppOficial::CANAL)['dados']['numero'] ?? ''))) {
+                    // O mesmo numero nas duas conexoes receberia tudo em dobro.
+                    $this->desconectar();
+                    return ['estado' => 'erro', 'qrcode' => null, 'numero' => $numero, 'mensagem' => self::MESMO_NUMERO];
+                }
                 $this->integracoes->salvar($this->idRestaurante, 'whatsapp', [
                     'status' => 'conectado',
                     'dados' => [...$atual['dados'], 'numero' => $numero],
@@ -257,9 +269,6 @@ final class WhatsAppService extends BaseIntegracao
         if ($atual['status'] === 'desconectado') {
             return Resultado::falha('O WhatsApp já está desconectado.');
         }
-        if (WhatsAppProvedores::oficial($atual['dados'])) {
-            return Resultado::falha(self::USA_OFICIAL);
-        }
         $cred = $this->integracoes->credenciais($this->idRestaurante, 'whatsapp');
         $sessao = $atual['dados']['sessao'] ?? null;
         $saiu = true;
@@ -301,9 +310,6 @@ final class WhatsAppService extends BaseIntegracao
         $api = $this->provedor($atual['dados']);
         if (!in_array($atual['status'], ['conectado', 'erro'], true) || !is_string($sessao) || empty($cred['token'])) {
             return Resultado::falha('Conecte o WhatsApp antes.');
-        }
-        if (WhatsAppProvedores::oficial($atual['dados'])) {
-            return Resultado::sucesso('O WhatsApp oficial já entrega as mensagens ao sistema.');
         }
         if (!$api instanceof WebhookDeMensagens) {
             return Resultado::falha('Este servidor de WhatsApp não permite o ajuste pelo painel.');

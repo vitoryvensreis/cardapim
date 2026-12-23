@@ -90,6 +90,7 @@ final class RestauranteAdminRepository
         if (Esquema::tem($this->db, 'meta_restaurantes') && $um('SELECT 1 FROM meta_restaurantes WHERE id_restaurante = ? LIMIT 1')) {
             $ligadas[] = 'whatsapp_oficial';
         }
+        $ligadas = array_values(array_unique($ligadas));
         return [
             'pedidos' => (int) $um('SELECT COUNT(*) FROM pedidos WHERE id_restaurante = ?'),
             'pedidos_30' => (int) $um("SELECT COUNT(*) FROM pedidos WHERE id_restaurante = ? AND status = 'concluido' AND concluido_em >= ?", [$desde]),

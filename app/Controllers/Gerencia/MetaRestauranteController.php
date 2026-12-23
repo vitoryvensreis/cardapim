@@ -12,7 +12,6 @@ use Cardapim\Repositories\Gerencia\MetaRestauranteRepository;
 use Cardapim\Repositories\Plataforma\MetaOtpRepository;
 use Cardapim\Repositories\Plataforma\MetaWebhookRepository;
 use Cardapim\Services\Auditoria;
-use Cardapim\Services\Gerencia\Integracoes\WhatsAppService;
 use Cardapim\Services\Plataforma\MetaRestaurantesConfig;
 use Cardapim\Services\WhatsApp\WhatsAppOficial;
 use Cardapim\Shared\Esquema;
@@ -99,7 +98,7 @@ final class MetaRestauranteController extends BaseGerencia
         });
     }
 
-    /** O numero oficial passa a cuidar dos avisos de pedido, das boas-vindas e do bot (no lugar do WhatsApp por QR Code). */
+    /** O numero oficial passa a cuidar dos avisos de pedido, das boas-vindas e do bot (junto com o QR Code, se houver). */
     public function usar(string $slug): Response
     {
         return $this->acao($slug, function (): string {
@@ -107,15 +106,17 @@ final class MetaRestauranteController extends BaseGerencia
             if (!$c['registrado'] || !$c['inscrito'] || !Esquema::tem($this->db,'meta_oficial')) {
                 throw new \DomainException('Conclua a conexão do número primeiro.');
             }
+            $qr = (new IntegracaoRepository($this->db))->buscar($this->loja(),'whatsapp');
+            $numero = WhatsAppOficial::contato((string) $c['numero']);
+            if ($qr['status'] !== 'desconectado' && $numero !== null && WhatsAppOficial::contato((string) ($qr['dados']['numero'] ?? '')) === $numero) {
+                throw new \DomainException('Este mesmo número já está conectado por QR Code. Desconecte em Integrações > WhatsApp ou use outro número: juntos, o cliente receberia tudo em dobro.');
+            }
             $criados = WhatsAppOficial::criarModelos(new MetaRestauranteApi(),$c['waba_id'],$token);
             if (!WhatsAppOficial::emUso($this->db,$this->loja())) {
-                if ((new IntegracaoRepository($this->db))->buscar($this->loja(),'whatsapp')['status'] !== 'desconectado') {
-                    (new WhatsAppService($this->db,$this->usuario,$this->loja()))->desconectar();
-                }
                 WhatsAppOficial::ligar($this->db,$this->loja(),$c,$token);
-                Auditoria::registrar($this->usuario,'WhatsApp oficial em uso','Avisos de pedido, boas-vindas e bot passaram para o número oficial.');
+                Auditoria::registrar($this->usuario,'WhatsApp oficial em uso','Número oficial disponível para avisos de pedido, boas-vindas e bot.');
             }
-            return $criados > 0 ? 'Pronto. Enviamos ' . $criados . ' modelos de aviso para a análise da Meta, que costuma levar de minutos a 1 dia.' : 'Pronto. Avisos e bot usam o número oficial.';
+            return $criados > 0 ? 'Pronto. Enviamos ' . $criados . ' modelos de aviso para a análise da Meta, que costuma levar de minutos a 1 dia.' : 'Pronto. O número oficial está em uso.';
         });
     }
 
@@ -125,7 +126,7 @@ final class MetaRestauranteController extends BaseGerencia
             if (WhatsAppOficial::desligar($this->db,$this->loja())) {
                 Auditoria::registrar($this->usuario,'WhatsApp oficial fora de uso','Avisos de pedido, boas-vindas e bot pararam de usar o número oficial.');
             }
-            return 'Avisos e bot não usam mais o número oficial. Para voltar ao QR Code, conecte em Integrações > WhatsApp.';
+            return 'Avisos e bot não usam mais o número oficial. O WhatsApp por QR Code, se houver, continua.';
         }, true);
     }
 

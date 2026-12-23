@@ -15,7 +15,10 @@ use PDO;
  */
 final class IntegracaoRepository
 {
-    public const PROVEDORES = ['ifood', 'asaas', 'whatsapp'];
+    public const PROVEDORES = ['ifood', 'asaas', 'whatsapp', 'whatsapp_oficial'];
+
+    /** Conexoes de WhatsApp da loja: QR Code e oficial (Meta). Podem funcionar juntas, em numeros diferentes. */
+    public const WHATSAPPS = ['whatsapp' => 'WhatsApp por QR Code', 'whatsapp_oficial' => 'WhatsApp oficial'];
 
     public function __construct(private readonly PDO $db)
     {
@@ -113,6 +116,19 @@ final class IntegracaoRepository
         $this->db->prepare('UPDATE integracoes SET ' . implode(', ', $sets) . ' WHERE escopo = ? AND provedor = ?')->execute($valores);
     }
 
+    /** Conexoes de WhatsApp em uso na loja (com alerta tambem conta). @return array<string,array<string,mixed>> canal => integracao */
+    public function whatsapps(int $loja): array
+    {
+        $r = [];
+        foreach (array_keys(self::WHATSAPPS) as $canal) {
+            $i = $this->buscar($loja, $canal);
+            if (in_array($i['status'], ['conectado', 'erro'], true)) {
+                $r[$canal] = $i;
+            }
+        }
+        return $r;
+    }
+
     /** Volta ao estado inicial (apaga credenciais e dados). */
     public function limpar(?int $idRestaurante, string $provedor): void
     {
@@ -132,20 +148,26 @@ final class IntegracaoRepository
     /** Loja dona da sessao. "erro" conta: o painel pode ter visto uma queda rapida, mas a sessao segue mandando mensagens. */
     public function restaurantePorSessaoWhatsApp(string $sessao): ?int
     {
+        return $this->donoDaSessaoWhatsApp($sessao)['id'] ?? null;
+    }
+
+    /** @return array{id:int, canal:string}|null */
+    public function donoDaSessaoWhatsApp(string $sessao): ?array
+    {
         $dono = WhatsAppProvedores::restauranteDaSessao($sessao); // deliveryzim_r{id}_... (ou cardapim_r{id}_... antigo)
         if ($dono === null) {
             return null;
         }
-        $q = $this->db->prepare("SELECT id_restaurante FROM integracoes
-            WHERE provedor = 'whatsapp' AND id_restaurante IS NOT NULL AND status IN ('conectado', 'erro')
+        $q = $this->db->prepare("SELECT id_restaurante, provedor FROM integracoes
+            WHERE provedor IN ('whatsapp', 'whatsapp_oficial') AND id_restaurante IS NOT NULL AND status IN ('conectado', 'erro')
                 AND JSON_UNQUOTE(JSON_EXTRACT(dados, '$.sessao')) = ? LIMIT 2");
         $q->execute([$sessao]);
-        $ids = $q->fetchAll(PDO::FETCH_COLUMN);
-        if (count($ids) !== 1 || $sessao === '') {
+        $achados = $q->fetchAll(PDO::FETCH_ASSOC);
+        if (count($achados) !== 1 || $sessao === '') {
             return null;
         }
-        $id = (int) $ids[0];
-        return $id === $dono ? $id : null;
+        $id = (int) $achados[0]['id_restaurante'];
+        return $id === $dono ? ['id' => $id, 'canal' => (string) $achados[0]['provedor']] : null;
     }
 
     /** @return array{id_restaurante:?int, credenciais:array<string,mixed>}|null integracao dona do webhook (null = plataforma) */

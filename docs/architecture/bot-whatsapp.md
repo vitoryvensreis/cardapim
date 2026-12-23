@@ -9,6 +9,8 @@ Vem desligado. Só responde com as duas chaves ligadas:
 1. **Administração** (`/painel/integracoes/bot`): cadastra as chaves de IA, testa e libera a loja.
 2. **Loja** (`/integracoes/whatsapp/bot`): liga, desliga, escreve as informações da loja e os números que o bot não atende.
 
+Com o QR Code e o [oficial](whatsapp-oficial.md) conectados, a loja escolhe se o bot atende nos dois números ou em um só.
+
 Desligado, ou com erro ao receber a mensagem, valem as boas-vindas de sempre ([saudacao-whatsapp.md](saudacao-whatsapp.md)).
 
 ## Caminho da mensagem

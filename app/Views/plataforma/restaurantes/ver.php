@@ -141,6 +141,22 @@ $situacaoAssinatura = $assinatura === null ? 'Sem assinatura' : match ((string) 
             <button class="btn <?= $whatsLigado ? 'btn-outline' : 'btn-wine' ?> btn-sm" type="submit"><?= Icon::svg('power', 'icon-sm') ?><?= $whatsLigado ? 'Desligar para esta loja' : 'Ligar para esta loja' ?></button>
         </form>
     </section>
+    <?php $oficialLigado = (int) ($rest['whatsapp_oficial'] ?? 1) === 1; ?>
+    <section class="bloco" id="whatsapp-oficial" aria-labelledby="titulo-whatsapp-oficial">
+        <div class="bloco-cabecalho">
+            <h2 id="titulo-whatsapp-oficial"><?= Icon::svg('shield-check') ?>WhatsApp oficial (Meta)</h2>
+            <p>Agora: <strong><?= $oficialLigado ? 'Ligado' : 'Desligado' ?></strong>.
+                <?= $oficialLigado ? 'A loja pode conectar quando a conexão oficial estiver liberada em Integrações > Meta.' : 'A loja não conecta, e nada sai pelo número oficial.' ?>
+                Funciona junto com o QR Code, em outro número.</p>
+        </div>
+        <form class="bloco-rodape" method="post" action="/painel/restaurantes/<?= $idR ?>/whatsapp"<?php if ($oficialLigado): ?>
+              data-confirm="Os avisos e o bot param de usar o número oficial desta loja." data-confirm-titulo="Desligar o WhatsApp oficial de <?= $e((string) $rest['nome']) ?>?" data-confirm-acao="Desligar" data-confirm-perigo="1"<?php endif; ?>>
+            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+            <input type="hidden" name="conexao" value="oficial">
+            <input type="hidden" name="ligar" value="<?= $oficialLigado ? '0' : '1' ?>">
+            <button class="btn <?= $oficialLigado ? 'btn-outline' : 'btn-wine' ?> btn-sm" type="submit"><?= Icon::svg('power', 'icon-sm') ?><?= $oficialLigado ? 'Desligar para esta loja' : 'Ligar para esta loja' ?></button>
+        </form>
+    </section>
     <?php endif; ?>
 
     <section class="bloco" id="plano" aria-labelledby="titulo-plano">

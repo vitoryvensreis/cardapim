@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Cardapim\Services\WhatsApp;
 
 use Cardapim\Core\Config;
-use Cardapim\Modules\Integracoes\WhatsAppProvedores;
-use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Services\Pedidos\AvisosWhatsApp;
 use Cardapim\Services\Pedidos\SaudacaoWhatsApp;
 use PDO;
@@ -98,10 +96,8 @@ final class FilaWhatsApp
     /** Pequenos lotes: pedidos primeiro, sem privar as saudações. */
     public static function rodarLoja(PDO $db, int $loja): int
     {
-        $integracao = (new IntegracaoRepository($db))->buscar($loja, 'whatsapp');
-        $api = WhatsAppProvedores::daIntegracao($integracao['dados']);
-        return AvisosWhatsApp::enviarPendentes($db, $loja, 2, $api)
-            + SaudacaoWhatsApp::enviarPendentes($db, $loja, $api, 1);
+        return AvisosWhatsApp::enviarPendentes($db, $loja, 2)
+            + SaudacaoWhatsApp::enviarPendentes($db, $loja, null, 1);
     }
 
     /** Contagens agregadas, sem telefone, texto ou credenciais. */
