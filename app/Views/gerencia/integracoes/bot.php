@@ -23,8 +23,8 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
         <div class="bloco-cabecalho"><h2><?= Icon::svg('info') ?>Como funciona</h2></div>
         <ol class="passos-2fa">
             <li><strong>Primeiro o cardápio.</strong> O bot cumprimenta e manda o link da loja.</li>
-            <li><strong>Se o cliente preferir conversar,</strong> ele tira dúvidas, monta o pedido com os preços de agora e manda o link com a sacola pronta.</li>
-            <li><strong>O cliente finaliza no cardápio</strong> e o pedido chega no caixa como sempre.</li>
+            <li><strong>Se o cliente preferir conversar,</strong> ele tira dúvidas, monta o pedido, pede o endereço e o pagamento e mostra o total com a entrega.</li>
+            <li><strong>O cliente confirma o resumo</strong> e o pedido chega no caixa como sempre. Se algo falhar, ele recebe o link com a sacola pronta.</li>
             <li><strong>Alguém da loja respondeu pelo celular?</strong> O bot sai da conversa por <?= BotWhatsApp::PAUSA_MINUTOS ?> minutos.</li>
         </ol>
         <?php if (!$bot['liberado']): ?>

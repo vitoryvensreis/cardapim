@@ -62,7 +62,7 @@ $detalhe = static function (string $provedor, array $i) use ($e): string {
                 <span class="etiqueta <?= $classeBot ?>"><?= Icon::svg($iconeBot) ?><?= $textoBot ?></span>
             </div>
             <h2>Bot do WhatsApp</h2>
-            <p>Atende os clientes no WhatsApp da loja: tira dúvidas, informa o status, monta o pedido e manda o link para finalizar.</p>
+            <p>Atende os clientes no WhatsApp da loja: tira dúvidas, informa o status e fecha o pedido na própria conversa.</p>
             <a class="btn <?= $bot['liberado'] && !$bot['ativo'] ? 'btn-primary' : 'btn-outline' ?> btn-sm btn-block" href="<?= $e($base . '/integracoes/whatsapp/bot') ?>">
                 <?= Icon::svg($bot['liberado'] ? 'settings' : 'info', 'icon-sm') ?><?= !$bot['liberado'] ? 'Conhecer' : ($bot['ativo'] ? 'Gerenciar' : 'Configurar e ativar') ?>
             </a>

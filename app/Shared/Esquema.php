@@ -63,8 +63,8 @@ final class Esquema
         'avisos_loja' => ['avisos_loja_exibicoes', 'clicou_em'],
         // Forma de medir a distancia das faixas por restaurante (trajeto ou linha reta).
         'meta_restaurantes' => ['meta_restaurante_envios', 'message_hash'],
-        // Bot do WhatsApp (ultima tabela da migracao).
-        'bot_whatsapp' => ['bot_mensagens', 'tokens_saida'],
+        // Bot do WhatsApp (ultima coluna criada).
+        'bot_whatsapp' => ['bot_conversas', 'fechamento'],
         'meta_otp_status' => ['meta_otp_envios', 'atualizado_em'],
         'calculo_distancia' => ['restaurante_entrega_pagamento', 'calculo_distancia'],
         'fiscal_restaurante' => ['restaurante_fiscal', 'dados'],

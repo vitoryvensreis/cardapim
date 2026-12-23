@@ -66,7 +66,7 @@ final class RelatoriosService
             'entrega'=>'Delivery','retirada'=>'Retirada','mesa'=>'Mesa '.($p['mesa']??'—'),'balcao'=>'Balcão',default=>'Pedido',
         };
         $origem=match($p['origem']??'') {
-            'cardapio'=>'Cardápio online','ifood'=>'iFood','balcao'=>'Caixa','mesa','garcom'=>'Atendimento presencial',default=>(string)($p['origem']??''),
+            'cardapio'=>'Cardápio online','whatsapp'=>'WhatsApp','ifood'=>'iFood','balcao'=>'Caixa','mesa','garcom'=>'Atendimento presencial',default=>(string)($p['origem']??''),
         };
         return $tipo.($origem!==''?' · '.$origem:'');
     }
