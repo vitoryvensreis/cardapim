@@ -25,6 +25,10 @@ A loja escolhe o máximo (`espera_max`: na hora, 30 s, 1, 2 ou 3 minutos; padrã
 
 Ao responder, a IA recebe só a conversa do dia (no máximo 20 mensagens). Logo depois da meia-noite entram também as últimas 2 horas, para não cortar um pedido no meio.
 
+## Loja fechada
+
+Fora do horário do Perfil (ou em data de fechamento), o cliente recebe **uma** mensagem com a próxima abertura. Depois o bot fica em silêncio, sem visualizar e sem usar IA, até a loja abrir. Cada período fechado tem o seu aviso (`bot_mensagens.modelo = 'fechado'`). Loja sem horário cadastrado conta como aberta.
+
 ## Fechamento do pedido
 
 1. A IA pergunta o que falta: entrega ou retirada, endereço, pagamento, troco e nome (só para quem não tem cadastro).
