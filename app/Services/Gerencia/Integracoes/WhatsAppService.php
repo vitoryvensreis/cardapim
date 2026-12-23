@@ -27,6 +27,7 @@ final class WhatsAppService extends BaseIntegracao
 {
     public const TESTES_POR_HORA = 10;
     public const CODIGOS_POR_10_MIN = 5;
+    private const USA_OFICIAL = 'A loja está usando o WhatsApp oficial. Mude isso em Integrações > WhatsApp oficial.';
 
     public function __construct(PDO $db, UsuarioLogado $autor, ?int $idRestaurante, private readonly ?ProvedorWhatsApp $api = null)
     {
@@ -51,7 +52,8 @@ final class WhatsAppService extends BaseIntegracao
             return Resultado::falha('Esta opção ainda não está disponível.');
         }
         $this->db->prepare('UPDATE restaurantes SET whatsapp_qr = ? WHERE id = ?')->execute([$ligar ? 1 : 0, $this->idRestaurante]);
-        if (!$ligar && $this->integracoes->buscar($this->idRestaurante, 'whatsapp')['status'] !== 'desconectado') {
+        $atual = $this->integracoes->buscar($this->idRestaurante, 'whatsapp');
+        if (!$ligar && $atual['status'] !== 'desconectado' && !WhatsAppProvedores::oficial($atual['dados'])) {
             $this->desconectar();
         }
         $this->log($ligar ? 'WhatsApp por QR Code ligado' : 'WhatsApp por QR Code desligado', 'Alterado pela administração.');
@@ -64,6 +66,9 @@ final class WhatsAppService extends BaseIntegracao
     public function conectar(): Resultado
     {
         $atual = $this->integracoes->buscar($this->idRestaurante, 'whatsapp');
+        if ($atual['status'] !== 'desconectado' && WhatsAppProvedores::oficial($atual['dados'])) {
+            return Resultado::falha(self::USA_OFICIAL);
+        }
         $cred = $this->integracoes->credenciais($this->idRestaurante, 'whatsapp');
         $sessao = is_string($atual['dados']['sessao'] ?? null) ? $atual['dados']['sessao'] : null;
         $nova = $sessao === null || empty($cred['token']) || WhatsAppProvedores::legado($atual['dados']);
@@ -103,6 +108,9 @@ final class WhatsAppService extends BaseIntegracao
     {
         $atual = $this->integracoes->buscar($this->idRestaurante, 'whatsapp');
         $numero = is_string($atual['dados']['numero'] ?? null) ? $atual['dados']['numero'] : null;
+        if (WhatsAppProvedores::oficial($atual['dados'])) {
+            return ['estado' => $atual['status'], 'qrcode' => null, 'numero' => $numero, 'mensagem' => $atual['ultimo_erro'] ?? 'WhatsApp oficial conectado.'];
+        }
         $api = $this->provedor($atual['dados']);
         if (!$api->configurado()) {
             return ['estado' => 'indisponivel', 'qrcode' => null, 'numero' => null, 'mensagem' => 'O WhatsApp ainda não está disponível neste servidor.'];
@@ -249,6 +257,9 @@ final class WhatsAppService extends BaseIntegracao
         if ($atual['status'] === 'desconectado') {
             return Resultado::falha('O WhatsApp já está desconectado.');
         }
+        if (WhatsAppProvedores::oficial($atual['dados'])) {
+            return Resultado::falha(self::USA_OFICIAL);
+        }
         $cred = $this->integracoes->credenciais($this->idRestaurante, 'whatsapp');
         $sessao = $atual['dados']['sessao'] ?? null;
         $saiu = true;
@@ -290,6 +301,9 @@ final class WhatsAppService extends BaseIntegracao
         $api = $this->provedor($atual['dados']);
         if (!in_array($atual['status'], ['conectado', 'erro'], true) || !is_string($sessao) || empty($cred['token'])) {
             return Resultado::falha('Conecte o WhatsApp antes.');
+        }
+        if (WhatsAppProvedores::oficial($atual['dados'])) {
+            return Resultado::sucesso('O WhatsApp oficial já entrega as mensagens ao sistema.');
         }
         if (!$api instanceof WebhookDeMensagens) {
             return Resultado::falha('Este servidor de WhatsApp não permite o ajuste pelo painel.');

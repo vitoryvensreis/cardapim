@@ -1,5 +1,5 @@
 <?php
-/** Integracoes: visao geral. Espera: $integracoes (provedor => dados), $ifoodDisponivel, $whatsappDisponivel, $whatsappPermitido, $agentConectado, $agentDownload, $base. */
+/** Integracoes: visao geral. Espera: $integracoes (provedor => dados), $ifoodDisponivel, $whatsappDisponivel, $whatsappPermitido, $oficial, $metaTodas, $agentConectado, $agentDownload, $base. */
 use Cardapim\Core\Icon;
 use Cardapim\Shared\Validation\Documento;
 
@@ -73,9 +73,9 @@ $detalhe = static function (string $provedor, array $i) use ($e): string {
         </article>
         <?php endif; ?>
         <article class="integracao-cartao">
-            <div class="integracao-topo"><span class="integracao-icone" aria-hidden="true"><?= Icon::svg('shield-check') ?></span><span class="etiqueta etiqueta-neutra">Homologação</span></div>
+            <div class="integracao-topo"><span class="integracao-icone" aria-hidden="true"><?= Icon::svg('shield-check') ?></span><?php if ($oficial): ?><span class="etiqueta etiqueta-ok"><?= Icon::svg('circle-check') ?>Em uso</span><?php else: ?><span class="etiqueta etiqueta-neutra"><?= $metaTodas ? 'Opcional' : 'Homologação' ?></span><?php endif; ?></div>
             <h2>WhatsApp oficial — Meta</h2>
-            <p>Conexão oficial da conta comercial do restaurante. Disponível inicialmente em piloto.</p>
+            <p>Conexão oficial da conta comercial do restaurante.<?= $metaTodas ? '' : ' Disponível inicialmente em piloto.' ?></p>
             <a class="btn btn-outline btn-sm btn-block" href="<?= $e($base . '/integracoes/meta') ?>">Ver detalhes</a>
         </article>
         <article class="integracao-cartao is-agent">

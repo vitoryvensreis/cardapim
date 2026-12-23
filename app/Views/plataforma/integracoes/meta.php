@@ -110,15 +110,17 @@ $url = $base . '/integracoes/meta';
         <?php endif; ?>
     </section>
     <section class="bloco" id="restaurantes">
-        <div class="bloco-cabecalho"><h2><?= Icon::svg('store') ?>WhatsApp oficial dos restaurantes</h2><p>Embedded Signup v5. Piloto restrito a uma loja para homologação. O canal de códigos de acesso não é alterado.</p></div>
+        <div class="bloco-cabecalho"><h2><?= Icon::svg('store') ?>WhatsApp oficial dos restaurantes</h2><p>Cada loja conecta o próprio número. O canal de códigos de acesso não é alterado.</p></div>
         <form method="post" action="<?= $e($url . '/piloto') ?>">
             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
             <?= Campo::texto(['nome'=>'app_id','rotulo'=>'App ID do aplicativo Meta','valor'=>$piloto['app_id'],'attrs'=>['inputmode'=>'numeric','maxlength'=>32]]) ?>
             <?= Campo::texto(['nome'=>'config_id','rotulo'=>'Configuration ID — Facebook Login for Business','valor'=>$piloto['config_id'],'dica'=>'Selecione a variação WhatsApp Embedded Signup e o produto Cloud API. Use o mesmo app do webhook acima.','attrs'=>['inputmode'=>'numeric','maxlength'=>32]]) ?>
-            <?= Campo::texto(['nome'=>'slug','rotulo'=>'Endereço do restaurante piloto (slug)','valor'=>$piloto['slug'],'dica'=>'Exemplo: pizzaria-teste, sem domínio ou barras.','attrs'=>['maxlength'=>100]]) ?>
-            <?= Campo::alternador('piloto_ativo','Liberar piloto','Somente para testes autorizados da loja acima. Use um número exclusivo da API; não migre o número em uso.',$piloto['ativo']) ?>
-            <div class="bloco-rodape"><button class="btn btn-primary" type="submit">Salvar piloto</button></div>
+            <?= Campo::texto(['nome'=>'slug','rotulo'=>'Endereço da loja de testes','valor'=>$piloto['slug'],'dica'=>'Exemplo: pizzaria-teste, sem domínio ou barras.','attrs'=>['maxlength'=>100]]) ?>
+            <?= Campo::alternador('piloto_ativo','Ligar a conexão oficial','Ligada, a loja de testes acima já pode conectar.',$piloto['ativo']) ?>
+            <?= Campo::alternador('todas','Liberar para todas as lojas','Ligue só depois que a Meta aprovar as permissões do aplicativo. Antes disso, a conexão das lojas é recusada por ela.',$piloto['todas']) ?>
+            <?= Campo::alternador('aplicativo','Aceitar número em uso no WhatsApp Business','A loja conecta sem sair do aplicativo do celular. Antes, assine o campo smb_message_echoes no webhook da Meta: é por ele que o bot para quando alguém da loja responde.',$piloto['aplicativo']) ?>
+            <div class="bloco-rodape"><button class="btn btn-primary" type="submit">Salvar</button></div>
         </form>
-        <p class="texto-suave">A liberação para outras empresas depende da análise de permissões pela Meta. Esta etapa permite conectar, registrar, consultar modelos e enviar testes; não troca o provedor dos avisos automáticos.</p>
+        <p class="texto-suave">Depois de conectar, a loja escolhe se o número oficial cuida dos avisos de pedido e do bot. A autorização é conferida todo dia e renovada antes de vencer.</p>
     </section>
 </div>

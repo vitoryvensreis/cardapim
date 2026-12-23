@@ -24,6 +24,7 @@ use Throwable;
  *   marca o WhatsApp com alerta ("erro") e avisa a tela, com o que fazer;
  * - voltou a funcionar: tira o alerta sozinho.
  * Servidor do WhatsApp fora do ar nao conta como falha da loja (nada muda; a proxima rodada confere de novo).
+ * Tambem confere e renova a autorizacao do WhatsApp oficial (WhatsAppOficial::manter).
  * Ao final, tenta de novo as boas-vindas que falharam (SaudacaoWhatsApp).
  */
 final class VigiaWhatsApp
@@ -108,6 +109,11 @@ final class VigiaWhatsApp
             $total['reiniciados'] += $r['reiniciou'] ? 1 : 0;
             $total['alertas'] += $r['alertou'] ? 1 : 0;
             $total['recuperados'] += $r['recuperou'] ? 1 : 0;
+        }
+        try {
+            WhatsAppOficial::manter($this->db);
+        } catch (Throwable $e) {
+            error_log('[Deliveryzim] Vigia, WhatsApp oficial: ' . get_class($e));
         }
         \Cardapim\Services\Pedidos\SaudacaoWhatsApp::expirar($this->db);
         foreach (FilaWhatsApp::lojas($this->db) as $loja) {

@@ -6,12 +6,14 @@ namespace Cardapim\Services\Pedidos;
 
 use Cardapim\Core\Database;
 use Cardapim\Modules\Integracoes\IntegracaoErro;
+use Cardapim\Modules\Integracoes\MetaOficialApi;
 use Cardapim\Modules\Integracoes\ProvedorWhatsApp;
 use Cardapim\Modules\Integracoes\WhatsAppProvedores;
 use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Services\Gerencia\Integracoes\BaseIntegracao;
 use Cardapim\Shared\Numero;
 use Cardapim\Services\WhatsApp\FilaWhatsApp;
+use Cardapim\Services\WhatsApp\WhatsAppOficial;
 use PDO;
 use PDOException;
 use Throwable;
@@ -254,7 +256,11 @@ final class AvisosWhatsApp
             // Persiste a intenção antes da chamada externa. Uma queda não deve causar reenvio cego.
             $db->prepare("UPDATE pedido_avisos SET ultimo_erro = ? WHERE id = ?")->execute([self::RESERVA_ENVIO, (int) $a['id']]);
             try {
-                $api->enviarTexto($sessao, $token, '55' . $a['cliente_whatsapp'], (string) $a['mensagem']);
+                if ($api instanceof MetaOficialApi) {
+                    WhatsAppOficial::enviarAviso($db, $idRestaurante, $api, $sessao, $token, $a);
+                } else {
+                    $api->enviarTexto($sessao, $token, '55' . $a['cliente_whatsapp'], (string) $a['mensagem']);
+                }
                 $db->prepare("UPDATE pedido_avisos SET status = 'enviado', enviado_em = ?, ultimo_erro = NULL WHERE id = ?")->execute([date('Y-m-d H:i:s'), (int) $a['id']]);
                 $enviados++;
             } catch (IntegracaoErro $erro) {

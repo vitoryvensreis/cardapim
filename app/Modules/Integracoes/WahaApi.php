@@ -22,7 +22,7 @@ use Cardapim\Services\WhatsApp\AtendimentoSaudacao;
  * O webhook de cada sessao de loja aponta para /webhooks/waha/{WAHA_WEBHOOK_TOKEN} (evento "message":
  * so mensagens recebidas). A sessao da plataforma (codigos de acesso) nao tem webhook.
  */
-class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSessao
+class WahaApi implements ConversaWhatsApp, WebhookDeMensagens, RecuperacaoDeSessao
 {
     /** Status do WAHA -> status unico dos servicos. PASSKEY_*: o WhatsApp pediu uma confirmacao no celular. */
     private const STATUS = [

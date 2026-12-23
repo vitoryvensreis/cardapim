@@ -13,7 +13,7 @@ Desligado, ou com erro ao receber a mensagem, valem as boas-vindas de sempre ([s
 
 ## Caminho da mensagem
 
-1. O WAHA chama o webhook. `WahaWebhookController` confere segredo, loja e assinatura e chama `BotWhatsApp::receber`, que só grava.
+1. O WAHA chama o webhook. `WahaWebhookController` confere segredo, loja e assinatura e chama `BotWhatsApp::receber`, que só grava. No [WhatsApp oficial](whatsapp-oficial.md), quem chama é o webhook da Meta.
 2. `bin/whatsapp-bot.php` (cron, 2 processos separados da fila de avisos) espera o tempo sorteado para aquela mensagem, marca como vista, mostra "digitando" e responde.
 3. Cumprimento na primeira mensagem recebe a saudação com o link, sem usar IA. O resto passa por `BotAtendente` e `IaConversa`.
 

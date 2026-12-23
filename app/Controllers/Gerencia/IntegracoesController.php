@@ -24,6 +24,7 @@ use Cardapim\Services\Ifood\IfoodCatalogo;
 use Cardapim\Services\Ifood\IfoodConta;
 use Cardapim\Services\Ifood\IfoodDiagnostico;
 use Cardapim\Services\WhatsApp\BotWhatsApp;
+use Cardapim\Services\WhatsApp\WhatsAppOficial;
 use Cardapim\Shared\Seguranca\Cripto;
 
 /** Aba Integracoes: iFood, WhatsApp (WAHA) e Asaas. Rotas em /{slug}/gerencia/integracoes/... */
@@ -37,8 +38,10 @@ final class IntegracoesController extends BaseGerencia
         return $this->tela('gerencia/integracoes/inicio', 'integracoes', 'Integrações', [
             'integracoes' => (new IntegracaoRepository($this->db))->todas($this->restaurante['id']),
             'ifoodDisponivel' => IfoodApi::disponivel(),
-            'whatsappPermitido' => WhatsAppService::permitido($this->db, (int) $this->restaurante['id']),
-            'whatsappDisponivel' => WhatsAppProvedores::algumDisponivel(),
+            'whatsappPermitido' => $this->oficial() || WhatsAppService::permitido($this->db, (int) $this->restaurante['id']),
+            'whatsappDisponivel' => $this->oficial() || WhatsAppProvedores::algumDisponivel(),
+            'oficial' => $this->oficial(),
+            'metaTodas' => (static fn (array $c): bool => $c['ativo'] && $c['todas'])((new \Cardapim\Services\Plataforma\MetaRestaurantesConfig($this->db))->estado()),
             'bot' => BotWhatsApp::config($this->db, (int) $this->restaurante['id']),
             'agentConectado' => $this->agentConectado(),
             'agentDownload' => self::agentDownload(),
@@ -116,7 +119,7 @@ final class IntegracoesController extends BaseGerencia
         AvisosWhatsApp::agendarEnvio((int) $this->restaurante['id']); // tenta de novo o que ficou na fila
         return $this->tela('gerencia/integracoes/whatsapp', 'integracoes', 'WhatsApp', [
             'integracao' => $integracao,
-            'disponivel' => WhatsAppProvedores::algumDisponivel(),
+            'disponivel' => $this->oficial() || WhatsAppProvedores::algumDisponivel(),
             'erros' => [],
             'valores' => ['mensagem' => 'Olá! Esta é uma mensagem de teste do ' . $this->restaurante['nome'] . ' pelo ' . marca() . '.'],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
@@ -158,7 +161,7 @@ final class IntegracoesController extends BaseGerencia
         }
         return $this->tela('gerencia/integracoes/whatsapp', 'integracoes', 'WhatsApp', [
             'integracao' => (new IntegracaoRepository($this->db))->buscar($this->restaurante['id'], 'whatsapp'),
-            'disponivel' => WhatsAppProvedores::algumDisponivel(),
+            'disponivel' => $this->oficial() || WhatsAppProvedores::algumDisponivel(),
             'erros' => $resultado->erros,
             'valores' => ['telefone' => $this->post('telefone'), 'mensagem' => (string) ($_POST['mensagem'] ?? '')],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
@@ -191,7 +194,7 @@ final class IntegracoesController extends BaseGerencia
         $id = (int) $this->restaurante['id'];
         $mensagem = (string) ($_POST['saudacao_mensagem'] ?? '');
         $ativo = isset($_POST['saudacao_ativo']);
-        if ($ativo && !\Cardapim\Modules\Integracoes\WhatsAppProvedores::recebimentoConfigurado()) {
+        if ($ativo && !$this->oficial() && !WhatsAppProvedores::recebimentoConfigurado()) {
             return $this->voltar($this->url('integracoes/whatsapp') . '#saudacao', 'erro',
                 'O recebimento de mensagens ainda não foi configurado no servidor. Avise o suporte.');
         }
@@ -227,7 +230,7 @@ final class IntegracoesController extends BaseGerencia
             'avisosLigados' => AvisosWhatsApp::ligados($this->db, (int) $this->restaurante['id']),
             'avisosRecentes' => AvisosWhatsApp::recentes($this->db, (int) $this->restaurante['id']),
             'saudacao' => SaudacaoWhatsApp::configuracao($this->db, (int) $this->restaurante['id']),
-            'webhookConfigurado' => \Cardapim\Modules\Integracoes\WhatsAppProvedores::recebimentoConfigurado(),
+            'webhookConfigurado' => $this->oficial() || WhatsAppProvedores::recebimentoConfigurado(),
             // Diagnostico das boas-vindas: o que aconteceu com as ultimas mensagens e se a instancia recebe mensagens.
             'saudacaoEventos' => \Cardapim\Services\WhatsApp\DiagnosticoSaudacao::ultimos((int) $this->restaurante['id']),
             'saudacaoEnvios' => \Cardapim\Services\WhatsApp\DiagnosticoSaudacao::envios($this->db, (int) $this->restaurante['id']),
@@ -348,8 +351,14 @@ final class IntegracoesController extends BaseGerencia
         if ($r = $this->entrar($slug, $exigirCsrf)) {
             return $r;
         }
-        return WhatsAppService::permitido($this->db, (int) $this->restaurante['id']) ? null
+        return $this->oficial() || WhatsAppService::permitido($this->db, (int) $this->restaurante['id']) ? null
             : $this->voltar($this->url('integracoes'), 'erro', 'Esta opção não está disponível para o seu restaurante.');
+    }
+
+    /** A loja usa o WhatsApp oficial da Meta: avisos, boas-vindas e bot valem mesmo com o QR Code desligado. */
+    private function oficial(): bool
+    {
+        return WhatsAppOficial::emUso($this->db, (int) $this->restaurante['id']);
     }
 
     private function whatsappConectado(): bool

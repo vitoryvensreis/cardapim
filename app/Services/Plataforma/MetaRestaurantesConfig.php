@@ -19,10 +19,12 @@ final class MetaRestaurantesConfig
         $q = $this->db->prepare('SELECT valor FROM configuracoes WHERE chave=?');
         $q->execute([self::CHAVE]);
         $d = json_decode((string) $q->fetchColumn(), true);
-        return ['app_id'=>(string)($d['app_id'] ?? ''),'config_id'=>(string)($d['config_id'] ?? ''),'slug'=>(string)($d['slug'] ?? ''),'ativo'=>($d['ativo'] ?? false) === true];
+        return ['app_id'=>(string)($d['app_id'] ?? ''),'config_id'=>(string)($d['config_id'] ?? ''),'slug'=>(string)($d['slug'] ?? ''),'ativo'=>($d['ativo'] ?? false) === true,
+            'todas'=>($d['todas'] ?? false) === true,'aplicativo'=>($d['aplicativo'] ?? false) === true];
     }
 
-    public function salvar(string $app, string $config, string $slug, bool $ativo): void
+    /** $todas = qualquer loja conecta (senão, só a do slug). $aplicativo = aceita número em uso no WhatsApp Business do celular. */
+    public function salvar(string $app, string $config, string $slug, bool $ativo, bool $todas = false, bool $aplicativo = false): void
     {
         if (!MetaRestauranteApi::idValido($app) || !MetaRestauranteApi::idValido($config)
             || preg_match('/\A[a-z0-9][a-z0-9-]{0,99}\z/', $slug) !== 1) {
@@ -35,7 +37,10 @@ final class MetaRestaurantesConfig
         if (empty($webhook['app_secret']) || empty($webhook['waba_id']) || !Esquema::tem($this->db,'meta_restaurantes')) {
             throw new \DomainException('Configure o webhook central e aplique a atualização do banco primeiro.');
         }
-        $json = json_encode(['app_id'=>$app,'config_id'=>$config,'slug'=>$slug,'ativo'=>$ativo], JSON_THROW_ON_ERROR);
+        if (($todas || $aplicativo) && !Esquema::tem($this->db,'meta_oficial')) {
+            throw new \DomainException('Aplique a atualização do banco antes de liberar para as lojas.');
+        }
+        $json = json_encode(['app_id'=>$app,'config_id'=>$config,'slug'=>$slug,'ativo'=>$ativo,'todas'=>$todas,'aplicativo'=>$aplicativo], JSON_THROW_ON_ERROR);
         $q = $this->db->prepare("INSERT INTO configuracoes (chave,valor,tipo,descricao) VALUES (?,?,'texto',?) ON DUPLICATE KEY UPDATE valor=?");
         $q->execute([self::CHAVE,$json,'Piloto Meta por restaurante',$json]);
     }
@@ -43,6 +48,6 @@ final class MetaRestaurantesConfig
     public function liberado(string $slug): bool
     {
         $cfg = $this->estado();
-        return $cfg['ativo'] && $cfg['slug'] === $slug && Esquema::tem($this->db,'meta_restaurantes');
+        return $cfg['ativo'] && ($cfg['todas'] || $cfg['slug'] === $slug) && Esquema::tem($this->db,'meta_restaurantes');
     }
 }

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Cardapim\Services\WhatsApp;
 
+use Cardapim\Modules\Integracoes\ConversaWhatsApp;
 use Cardapim\Modules\Integracoes\IaConversa;
 use Cardapim\Modules\Integracoes\IntegracaoErro;
-use Cardapim\Modules\Integracoes\WahaApi;
 use Cardapim\Modules\Integracoes\WhatsAppProvedores;
 use Cardapim\Modules\Restaurante\HorarioFuncionamento;
 use Cardapim\Realtime\TempoReal;
@@ -80,7 +80,7 @@ final class BotWhatsApp
 
     /**
      * Mensagem que chegou (ou que a loja enviou pelo celular). true = o bot cuida dela e as boas-vindas nao saem.
-     * @param array<string,mixed> $p payload do WAHA (assinatura ja conferida)
+     * @param array<string,mixed> $p payload do WAHA, ou da Meta ja convertido por MetaEvento (assinatura ja conferida)
      */
     public static function receber(PDO $db, int $loja, array $p, ?DateTimeImmutable $agora = null): bool
     {
@@ -253,7 +253,7 @@ final class BotWhatsApp
     /* ---------- Fila ---------- */
 
     /** Conversas esperando resposta neste slot. Retorna quantas tratou. */
-    public static function processarFila(PDO $db, int $slot, ?IaConversa $ia = null, ?WahaApi $api = null): int
+    public static function processarFila(PDO $db, int $slot, ?IaConversa $ia = null, ?ConversaWhatsApp $api = null): int
     {
         if (!Esquema::tem($db, 'bot_whatsapp')) {
             return 0;
@@ -271,7 +271,7 @@ final class BotWhatsApp
             }
             $total++;
             try {
-                self::atender($db, (int) $c['id_restaurante'], (int) $c['id'], $ia, $api ?? new WahaApi());
+                self::atender($db, (int) $c['id_restaurante'], (int) $c['id'], $ia, $api);
             } catch (Throwable $e) {
                 error_log('[Deliveryzim] Bot loja ' . $c['id_restaurante'] . ': ' . get_class($e) . ' em ' . basename($e->getFile()) . ':' . $e->getLine());
             }
@@ -281,7 +281,7 @@ final class BotWhatsApp
         return $total;
     }
 
-    private static function atender(PDO $db, int $loja, int $id, ?IaConversa $ia, WahaApi $api): void
+    private static function atender(PDO $db, int $loja, int $id, ?IaConversa $ia, ?ConversaWhatsApp $api): void
     {
         $config = self::config($db, $loja);
         $conversa = self::buscarConversa($db, $loja, $id);
@@ -304,6 +304,10 @@ final class BotWhatsApp
         $sessao = $integracao['dados']['sessao'] ?? null;
         $token = $repo->credenciais($loja, 'whatsapp')['token'] ?? null;
         if (!in_array($integracao['status'], ['conectado', 'erro'], true) || !is_string($sessao) || !is_string($token) || WhatsAppProvedores::legado($integracao['dados'])) {
+            return;
+        }
+        $api ??= WhatsAppProvedores::daIntegracao($integracao['dados'], $token);
+        if (!$api instanceof ConversaWhatsApp) {
             return;
         }
         $telefone = $conversa['telefone'];
