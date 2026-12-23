@@ -230,6 +230,11 @@ return static function (Router $router): void {
     $router->post($g . '/integracoes/whatsapp/avisos', [IntegracoesController::class, 'whatsappAvisos']);
     $router->post($g . '/integracoes/whatsapp/saudacao', [IntegracoesController::class, 'whatsappSaudacao']);
     $router->post($g . '/integracoes/whatsapp/saudacao/webhook', [IntegracoesController::class, 'whatsappSaudacaoWebhook']);
+    $router->get($g . '/integracoes/whatsapp/bot', [IntegracoesController::class, 'bot']);
+    $router->post($g . '/integracoes/whatsapp/bot', [IntegracoesController::class, 'botSalvar']);
+    $router->post($g . '/integracoes/whatsapp/bot/ativo', [IntegracoesController::class, 'botAtivar']);
+    $router->post($g . '/integracoes/whatsapp/bot/devolver', [IntegracoesController::class, 'botDevolver']);
+    $router->post($g . '/integracoes/whatsapp/bot/duvida', [IntegracoesController::class, 'botDuvida']);
     $router->post($g . '/integracoes/whatsapp/desconectar', [IntegracoesController::class, 'whatsappDesconectar']);
     // Importar cardapio por planilha (CSV/XLSX): enviar -> conferir -> importar.
     $router->get($g . '/integracoes/importar-cardapio', [ImportarCardapioController::class, 'inicio']);

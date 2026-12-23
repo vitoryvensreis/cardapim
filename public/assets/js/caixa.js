@@ -165,6 +165,7 @@
     if (msg.canal === "pedidos") {
       const novo = msg.tipo === "pedido.novo";
       atualizarFila(novo);
+      if (msg.tipo === "whatsapp.atendente") avisar("Um cliente no WhatsApp está esperando uma pessoa da loja.", "erro");
     }
     atualizarTela();
   });

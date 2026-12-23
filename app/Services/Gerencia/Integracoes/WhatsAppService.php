@@ -13,6 +13,7 @@ use Cardapim\Modules\Integracoes\WhatsAppProvedores;
 use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Services\Gerencia\Resultado;
 use Cardapim\Shared\Validation\Documento;
+use Cardapim\Services\WhatsApp\BotWhatsApp;
 use PDO;
 
 /**
@@ -106,8 +107,9 @@ final class WhatsAppService extends BaseIntegracao
                     // So grava de novo quando esta faltando (no WAHA, gravar reinicia a sessao).
                     if ($api instanceof WebhookDeMensagens && $api->webhookConfigurado() && !$this->daPlataforma()) {
                         try {
-                            if ($api->situacaoWebhook($sessao, (string) $cred['token']) === 'errado') {
-                                $api->configurarWebhook($sessao, (string) $cred['token']);
+                            $comBot = BotWhatsApp::ativo($this->db, (int) $this->idRestaurante);
+                            if ($comBot || $api->situacaoWebhook($sessao, (string) $cred['token']) === 'errado') {
+                                $api->configurarWebhook($sessao, (string) $cred['token'], $comBot);
                             }
                         } catch (IntegracaoErro) {
                             // a tela de WhatsApp mostra a situacao e o botao para corrigir
@@ -265,7 +267,7 @@ final class WhatsAppService extends BaseIntegracao
             return Resultado::falha('Este servidor de WhatsApp não permite o ajuste pelo painel.');
         }
         try {
-            $api->configurarWebhook($sessao, (string) $cred['token']);
+            $api->configurarWebhook($sessao, (string) $cred['token'], !$this->daPlataforma() && BotWhatsApp::ativo($this->db, (int) $this->idRestaurante));
         } catch (IntegracaoErro $erro) {
             return Resultado::falha($erro->getMessage());
         }

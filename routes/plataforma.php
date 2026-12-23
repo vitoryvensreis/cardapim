@@ -68,6 +68,10 @@ return static function (Router $router): void {
     $router->post('/painel/integracoes/whatsapp/codigo', [IntegracoesController::class, 'whatsappCodigo']);
     $router->post('/painel/integracoes/whatsapp/teste', [IntegracoesController::class, 'whatsappTeste']);
     $router->post('/painel/integracoes/whatsapp/desconectar', [IntegracoesController::class, 'whatsappDesconectar']);
+    $router->get('/painel/integracoes/bot', [IntegracoesController::class, 'bot']);
+    $router->post('/painel/integracoes/bot', [IntegracoesController::class, 'botSalvar']);
+    $router->post('/painel/integracoes/bot/testar', [IntegracoesController::class, 'botTestar']);
+    $router->post('/painel/integracoes/bot/liberar', [IntegracoesController::class, 'botLiberar']);
     $router->get('/painel/integracoes/sms', [IntegracoesController::class, 'sms']);
     $router->post('/painel/integracoes/sms', [IntegracoesController::class, 'smsSalvar']);
     $router->post('/painel/integracoes/sms/teste', [IntegracoesController::class, 'smsTeste']);

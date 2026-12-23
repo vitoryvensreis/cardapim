@@ -206,6 +206,26 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
         }
     }
 
+    /** Mostra ou tira o "digitando..." da conversa enquanto o bot prepara a resposta. */
+    public function digitando(string $sessao, string $chat, bool $ligar): void
+    {
+        $this->sinal($ligar ? '/api/startTyping' : '/api/stopTyping', ['session' => $sessao, 'chatId' => $chat]);
+    }
+
+    /** Numero (so digitos, com DDI) de um contato que o WhatsApp mostra como LID; null = o servidor nao sabe. */
+    public function numeroDoLid(string $sessao, string $lid): ?string
+    {
+        if (preg_match('/\A[0-9]{6,24}@lid\z/D', $lid) !== 1) {
+            return null;
+        }
+        try {
+            $pn = $this->chamar('GET', '/api/' . WhatsAppProvedores::sessao($sessao) . '/lids/' . rawurlencode($lid))->json()['pn'] ?? null;
+        } catch (IntegracaoErro) {
+            return null;
+        }
+        return is_string($pn) && preg_match('/\A([0-9]{10,15})@(?:c\.us|s\.whatsapp\.net)\z/', $pn, $m) === 1 ? $m[1] : null;
+    }
+
     private function sinal(string $caminho, array $corpo): void
     {
         if (!$this->configurado()) {
@@ -277,14 +297,17 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
         return 'errado';
     }
 
-    /** Grava de novo o webhook da sessao (o WAHA reinicia a sessao para aplicar; o aparelho continua conectado). */
-    public function configurarWebhook(string $sessao, string $token): void
+    /**
+     * Grava de novo o webhook da sessao (o WAHA reinicia a sessao para aplicar; o aparelho continua conectado).
+     * $comBot: loja com o bot ligado tambem avisa as mensagens enviadas pela propria loja (para o bot parar quando alguem responde).
+     */
+    public function configurarWebhook(string $sessao, string $token, bool $comBot = false): void
     {
         if (self::urlWebhook() === '') {
             throw new IntegracaoErro('O recebimento de mensagens ainda não foi configurado no servidor. Avise o suporte.');
         }
         $nome = WhatsAppProvedores::sessao($sessao);
-        $r = $this->chamar('PUT', '/api/sessions/' . $nome, ['name' => $nome, 'config' => self::configuracao($nome, $token)]);
+        $r = $this->chamar('PUT', '/api/sessions/' . $nome, ['name' => $nome, 'config' => self::configuracao($nome, $token, $comBot)]);
         if (!$r->ok()) {
             throw new IntegracaoErro('O servidor do WhatsApp não aceitou o ajuste agora (código ' . $r->status . '). Tente de novo em instantes.');
         }
@@ -329,7 +352,7 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
      * Configuracao da sessao: webhook so para lojas (a da plataforma so envia codigos), assinado com o token da loja.
      * @return array<string,mixed>
      */
-    public static function configuracao(string $sessao, string $token): array
+    public static function configuracao(string $sessao, string $token, bool $comBot = false): array
     {
         $url = self::urlWebhook();
         if ($url === '' || WhatsAppProvedores::restauranteDaSessao($sessao) === null) {
@@ -337,7 +360,7 @@ class WahaApi implements ProvedorWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
         }
         return ['webhooks' => [[
             'url' => $url,
-            'events' => ['message'],
+            'events' => $comBot ? ['message', 'message.any'] : ['message'],
             'hmac' => ['key' => $token],
             // Deliveryzim fora do ar por instantes: tenta de novo (2 s, 4 s, 8 s...). Mensagem antiga e ignorada pela saudacao.
             'retries' => ['policy' => 'exponential', 'delaySeconds' => 2, 'attempts' => 4],

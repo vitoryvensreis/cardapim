@@ -612,7 +612,38 @@
 
   /* ---------- Inicio: recupera a sacola e confere com o servidor ---------- */
   sacola = ler();
+  /* Sacola montada pelo bot do WhatsApp (BotAtendente::linkSacola): #pedido=id-qtd[-pPORCAO][-cID.QTD][-oOBS]_... Troca a
+     sacola guardada; preco e disponibilidade sao conferidos logo abaixo, como sempre. */
+  const doLink = /^#pedido=([\w.-]+)$/.exec(window.location.hash);
+  let sacolaDoLink = false;
+  let faltouItem = false;
+  if (doLink) {
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    const guardada = sacola;
+    let fora = 0;
+    sacola = [];
+    doLink[1].split("_").slice(0, 30).forEach((parte) => {
+      const [id, qtd, ...extras] = parte.split("-");
+      const produto = produtos.get(Number(id));
+      const quantidade = Number(qtd);
+      if (!produto || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > MAX_QTD) { fora += 1; return; }
+      const valor = (letra) => extras.find((x) => x[0] === letra)?.slice(1) || "";
+      const comps = extras.filter((x) => x[0] === "c").map((x) => { const [c, n] = x.slice(1).split(".").map(Number); return { id: c, qtd: n }; });
+      const conferido = produto.grupos.length ? Comp.conferir(produto.grupos, comps) : null;
+      if (conferido && !conferido.ok) { fora += 1; return; }
+      let obs = "";
+      try { obs = decodeURIComponent(valor("o").replace(/../g, "%$&")); } catch (e) { obs = ""; }
+      adicionar(produto, quantidade, obs, null, Number(valor("p")) || null, conferido ? comps : [], conferido);
+    });
+    sacolaDoLink = sacola.length > 0;
+    faltouItem = fora > 0;
+    if (!sacolaDoLink) sacola = guardada;
+  }
   atualizar();
+  if (sacolaDoLink) {
+    if (barra?.getClientRects().length && dSacola) UI.abrir(dSacola); // no computador a sacola ja aparece ao lado
+    window.CardapimToast(faltouItem ? "Um item mudou no cardápio e ficou de fora. Confira sua sacola." : "Sua sacola está pronta. Confira e toque em Continuar.");
+  }
   if (sacola.length) {
     fetch(`/api/v1/restaurantes/${encodeURIComponent(slug)}/sacola`, {
       method: "POST",
