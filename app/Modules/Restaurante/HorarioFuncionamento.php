@@ -95,6 +95,31 @@ final class HorarioFuncionamento
     }
 
     /**
+     * Primeira abertura depois deste momento (8 dias a frente); null = nao da para saber.
+     * @param list<array{dia_semana:int,turno:int,abre:string,fecha:string}> $turnos
+     * @param list<string> $fechamentos datas AAAA-MM-DD
+     */
+    public static function proximaAbertura(bool $sempreAberto, array $turnos, DateTimeImmutable $agora, array $fechamentos = []): ?DateTimeImmutable
+    {
+        for ($i = 0; $i <= 8; $i++) {
+            $dia = $agora->modify('+' . $i . ' days');
+            if (in_array($dia->format('Y-m-d'), $fechamentos, true)) {
+                continue;
+            }
+            $horas = $sempreAberto ? ['00:00'] : array_map(static fn (array $t): string => substr($t['abre'], 0, 5),
+                array_filter($turnos, static fn (array $t): bool => (int) $t['dia_semana'] === (int) $dia->format('w')));
+            sort($horas);
+            foreach ($horas as $hora) {
+                $abre = $dia->setTime((int) substr($hora, 0, 2), (int) substr($hora, 3, 2));
+                if ($abre > $agora) {
+                    return $abre;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * Dia do expediente de um momento (numero do dia do pedido: zera quando a loja fecha).
      * Turno de ontem que vira a noite (ex.: 18:00 as 02:00): ate a hora em que ele fecha, ainda e o dia de ontem.
      * Almoco e jantar no mesmo dia continuam no mesmo dia. Sem horario ou "sempre aberto": vira a meia-noite.

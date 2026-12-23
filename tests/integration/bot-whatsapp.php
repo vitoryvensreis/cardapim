@@ -405,6 +405,49 @@ $ia = new IaRoteiro(['Temos.']);
 $rodar($ia, $w);
 $ok(!str_contains(json_encode($ia->recebido[0][1]), 'conversa de ontem') && count($w->vistas) === 1, 'conversa de ontem nao e lida');
 
+/* Loja fechada: um aviso so, sem IA e sem visualizar o resto; aberta de novo, conversa nova */
+$h = Cardapim\Modules\Restaurante\HorarioFuncionamento::class;
+$turnos = [['dia_semana' => 3, 'turno' => 1, 'abre' => '11:00', 'fecha' => '14:00'], ['dia_semana' => 3, 'turno' => 2, 'abre' => '18:00', 'fecha' => '02:00'], ['dia_semana' => 5, 'turno' => 1, 'abre' => '18:00', 'fecha' => '23:00']];
+$abre = static fn (string $em, array $fechado = []): ?string => $h::proximaAbertura(false, $turnos, new DateTimeImmutable($em), $fechado)?->format('Y-m-d H:i');
+$ok($abre('2026-12-23 10:00') === '2026-12-23 11:00' && $abre('2026-12-23 15:00') === '2026-12-23 18:00' && $abre('2026-12-24 03:00') === '2026-12-25 18:00' && $abre('2026-12-24 03:00', ['2026-12-25']) === '2026-12-30 11:00', 'proxima abertura');
+$ok($h::proximaAbertura(false, [], new DateTimeImmutable('now')) === null, 'sem horario nao ha proxima abertura');
+$b = new BotAtendente($db, $perfil, $cfg, null);
+$em = new DateTimeImmutable('2026-12-23 15:00');
+$ok(str_ends_with($b->foraDoHorario(new DateTimeImmutable('2026-12-23 18:00'), $em), 'Abrimos hoje às 18:00.') && str_ends_with($b->foraDoHorario(new DateTimeImmutable('2026-12-24 11:00'), $em), 'Abrimos amanhã às 11:00.') && str_ends_with($b->foraDoHorario(new DateTimeImmutable('2026-12-25 18:00'), $em), 'Abrimos sexta-feira às 18:00.'), 'texto diz quando abre');
+$repoPerfil = new PerfilRepository($db);
+$horariosAntes = $repoPerfil->horarios($loja);
+$gravar = static function (array $lista) use ($db, $loja): void {
+    $db->exec("DELETE FROM restaurante_horarios WHERE id_restaurante = $loja");
+    $q = $db->prepare('INSERT INTO restaurante_horarios (id_restaurante, dia_semana, turno, abre, fecha) VALUES (?, ?, ?, ?, ?)');
+    foreach ($lista as $t) {
+        $q->execute([$loja, $t['dia_semana'], $t['turno'], $t['abre'], $t['fecha']]);
+    }
+};
+$gravar([['dia_semana' => (int) date('w', time() + 3 * 86400), 'turno' => 1, 'abre' => '18:00', 'fecha' => '23:00']]);
+$db->exec("UPDATE restaurantes SET sempre_aberto = 0 WHERE id = $loja");
+$limpar();
+$total = count($w->enviadas);
+BotWhatsApp::receber($db, $loja, $msg('quero uma pizza'));
+$ia = new IaRoteiro(['nao deveria sair']);
+$rodar($ia, $w);
+$ok(count($w->enviadas) === $total + 1 && str_starts_with($ultimo(), 'Olá! Estamos fora do horário de funcionamento. Abrimos ') && !str_contains($ultimo(), 'http') && $ia->recebido === [], 'fechada: um aviso, sem link e sem IA');
+$w->vistas = [];
+BotWhatsApp::receber($db, $loja, $msg('oi?'));
+$rodar($ia, $w);
+BotWhatsApp::receber($db, $loja, $msg('tem alguem ai'));
+$rodar($ia, $w);
+$ok(count($w->enviadas) === $total + 1 && $w->vistas === [] && $ia->recebido === [], 'fechada: depois do aviso fica em silencio');
+$db->exec("UPDATE bot_mensagens SET criado_em = '" . date('Y-m-d H:i:s', time() - 9 * 86400) . "' WHERE id_restaurante = $loja");
+BotWhatsApp::receber($db, $loja, $msg('oi'));
+$rodar($ia, $w);
+$ok(count($w->enviadas) === $total + 2, 'outro periodo fechado: avisa de novo, uma vez');
+$db->exec("UPDATE restaurantes SET sempre_aberto = 1 WHERE id = $loja");
+BotWhatsApp::receber($db, $loja, $msg('boa noite'));
+$rodar($ia, $w);
+$ok(count($w->enviadas) === $total + 3 && str_contains($ultimo(), 'atendimento virtual'), 'abriu: volta a atender do comeco');
+$gravar($horariosAntes);
+$limpar();
+
 /* Outra loja nao enxerga a conversa */
 $outra = $db->query("SELECT id FROM restaurantes WHERE id <> $loja LIMIT 1")->fetchColumn();
 if ($outra !== false) {

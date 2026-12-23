@@ -8,6 +8,7 @@ use Cardapim\Modules\Integracoes\IaConversa;
 use Cardapim\Modules\Integracoes\IntegracaoErro;
 use Cardapim\Modules\Integracoes\WahaApi;
 use Cardapim\Modules\Integracoes\WhatsAppProvedores;
+use Cardapim\Modules\Restaurante\HorarioFuncionamento;
 use Cardapim\Realtime\TempoReal;
 use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Repositories\Gerencia\PerfilRepository;
@@ -42,6 +43,8 @@ final class BotWhatsApp
     private const MAX_POR_CONTATO_HORA = 30;
     private const MAX_POR_LOJA_DIA = 1500;
     public const DIAS_GUARDA = 90;
+    /** Marca (coluna modelo) do aviso de loja fechada: sai um por periodo fechado. */
+    private const FECHADO = 'fechado';
 
     /** @return array{liberado:bool,ativo:bool,pausado_ate:?string,espera_max:int,nome:?string,informacoes:?string,ignorar:?string} */
     public static function config(PDO $db, int $loja): array
@@ -130,8 +133,9 @@ final class BotWhatsApp
     private static function quando(PDO $db, int $conversa, int $max, DateTimeImmutable $agora): string
     {
         $q = $db->prepare("SELECT id_externo, criado_em FROM bot_mensagens WHERE id_conversa = ? AND autor = 'cliente'
-            AND id > (SELECT COALESCE(MAX(r.id), 0) FROM bot_mensagens r WHERE r.id_conversa = ? AND r.autor <> 'cliente') ORDER BY id LIMIT 1");
-        $q->execute([$conversa, $conversa]);
+            AND id > (SELECT COALESCE(MAX(r.id), 0) FROM bot_mensagens r WHERE r.id_conversa = ? AND r.autor <> 'cliente') AND criado_em >= ? ORDER BY id LIMIT 1");
+        // Mensagens antigas sem resposta (loja fechada) nao contam.
+        $q->execute([$conversa, $conversa, $agora->modify('-' . self::VALIDADE_MINUTOS . ' minutes')->format('Y-m-d H:i:s')]);
         $primeira = $q->fetch(PDO::FETCH_ASSOC);
         $minimo = $agora->getTimestamp() + self::ESPERA_SEGUNDOS;
         if ($primeira === false) {
@@ -286,7 +290,7 @@ final class BotWhatsApp
             || ($perfil['status_rest'] ?? '') !== 'ativo') {
             return;
         }
-        $q = $db->prepare('SELECT id, id_externo, autor, texto, criado_em FROM bot_mensagens WHERE id_conversa = ? AND id_restaurante = ? AND criado_em >= ? ORDER BY id DESC LIMIT 20');
+        $q = $db->prepare('SELECT id, id_externo, autor, texto, modelo, criado_em FROM bot_mensagens WHERE id_conversa = ? AND id_restaurante = ? AND criado_em >= ? ORDER BY id DESC LIMIT 20');
         // So a conversa do dia. Logo depois da meia-noite entram as ultimas 2 horas, para nao cortar um pedido no meio.
         $q->execute([$id, $loja, min(date('Y-m-d 00:00:00'), date('Y-m-d H:i:s', time() - 2 * 3600))]);
         $historico = array_reverse($q->fetchAll(PDO::FETCH_ASSOC));
@@ -310,10 +314,10 @@ final class BotWhatsApp
             }
         }
 
-        // So a conversa atual: depois de um silencio longo, comeca outra (com o link e a sacola vazia).
+        // So a conversa atual: depois de um silencio longo ou do aviso de loja fechada, comeca outra (com o link e a sacola vazia).
         $atual = [];
         foreach ($historico as $i => $m) {
-            if ($i > 0 && strtotime($m['criado_em']) - strtotime($historico[$i - 1]['criado_em']) > self::NOVA_CONVERSA_HORAS * 3600) {
+            if ($i > 0 && ($historico[$i - 1]['modelo'] === self::FECHADO || strtotime($m['criado_em']) - strtotime($historico[$i - 1]['criado_em']) > self::NOVA_CONVERSA_HORAS * 3600)) {
                 $atual = [];
             }
             $atual[] = $m;
@@ -322,6 +326,11 @@ final class BotWhatsApp
         $sacola = $primeira ? [] : (json_decode((string) $conversa['sacola'], true) ?: []);
         $fechamento = $primeira ? null : json_decode((string) $conversa['fechamento'], true);
         $bot = new BotAtendente($db, $perfil, $config, $telefone, $ia);
+        // Loja fechada: um aviso so e silencio ate abrir (a mensagem fica sem visualizar para a equipe).
+        $fechada = self::avisoFechada($db, $loja, $id, $perfil, $bot);
+        if ($fechada === '') {
+            return;
+        }
         // Visualiza agora, depois da espera, so o que ainda nao foi respondido.
         $novas = [];
         foreach (array_reverse($atual) as $m) {
@@ -334,7 +343,9 @@ final class BotWhatsApp
         $destino = $conversa['chat'];
         $destino = str_ends_with($destino, '@lid') ? $destino : substr($destino, 0, -5);
 
-        if ($primeira && array_filter($atual, static fn (array $m): bool => !BotAtendente::cumprimento($m['texto'])) === []) {
+        if ($fechada !== null) {
+            $r = ['texto' => $fechada, 'sacola' => [], 'fechamento' => null, 'pedido' => null, 'pausar' => null, 'duvida' => null, 'modelo' => self::FECHADO, 'entrada' => 0, 'saida' => 0];
+        } elseif ($primeira && array_filter($atual, static fn (array $m): bool => !BotAtendente::cumprimento($m['texto'])) === []) {
             $r = ['texto' => $bot->saudacao(), 'sacola' => [], 'fechamento' => null, 'pedido' => null, 'pausar' => null, 'duvida' => null, 'modelo' => null, 'entrada' => 0, 'saida' => 0];
         } else {
             $api->digitando($sessao, $conversa['chat'], true);
@@ -374,6 +385,32 @@ final class BotWhatsApp
             self::pausarConversa($db, $loja, $id, $r['pausar']);
             TempoReal::publicar($loja, 'pedidos', 'whatsapp.atendente');
         }
+    }
+
+    /** null = loja aberta (ou sem horario cadastrado); '' = fechada e ja avisada neste periodo; texto = aviso a enviar. @param array<string,mixed> $perfil */
+    private static function avisoFechada(PDO $db, int $loja, int $conversa, array $perfil, BotAtendente $bot): ?string
+    {
+        $repo = new PerfilRepository($db);
+        $sempre = (int) $perfil['sempre_aberto'] === 1;
+        $turnos = $repo->horarios($loja);
+        $fechamentos = $repo->fechamentos($loja);
+        $agora = new DateTimeImmutable('now');
+        // Mesma regra do cardapio online (CardapioPublico::informacoes).
+        if ((!$sempre && $turnos === [] && !in_array($agora->format('Y-m-d'), $fechamentos, true))
+            || HorarioFuncionamento::abertoEm($sempre, $turnos, $agora, $fechamentos)) {
+            return null;
+        }
+        $q = $db->prepare('SELECT MAX(criado_em) FROM bot_mensagens WHERE id_conversa = ? AND id_restaurante = ? AND modelo = ?');
+        $q->execute([$conversa, $loja, self::FECHADO]);
+        $ultimo = $q->fetchColumn();
+        if (is_string($ultimo)) {
+            // Se a loja nao abriu desde o ultimo aviso, ainda e o mesmo periodo.
+            $abriu = HorarioFuncionamento::proximaAbertura($sempre, $turnos, new DateTimeImmutable($ultimo), $fechamentos);
+            if ($abriu === null || $abriu > $agora) {
+                return '';
+            }
+        }
+        return $bot->foraDoHorario(HorarioFuncionamento::proximaAbertura($sempre, $turnos, $agora, $fechamentos), $agora);
     }
 
     /** Trava contra conversa entre dois robos e uso fora do normal. */
