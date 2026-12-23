@@ -108,6 +108,7 @@ return static function (Router $router): void {
     $router->get('/painel/restaurantes/{id}', [RestaurantesController::class, 'ver']);
     $router->post('/painel/restaurantes/{id}', [RestaurantesController::class, 'salvar']);
     $router->post('/painel/restaurantes/{id}/status', [RestaurantesController::class, 'status']);
+    $router->post('/painel/restaurantes/{id}/whatsapp', [RestaurantesController::class, 'whatsapp']);
     $router->post('/painel/restaurantes/{id}/plano', [RestaurantesController::class, 'plano']);
     $router->post('/painel/restaurantes/{id}/excluir', [RestaurantesController::class, 'excluir']);
 

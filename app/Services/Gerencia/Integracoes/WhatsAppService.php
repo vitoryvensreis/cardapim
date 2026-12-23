@@ -12,6 +12,7 @@ use Cardapim\Modules\Integracoes\WebhookDeMensagens;
 use Cardapim\Modules\Integracoes\WhatsAppProvedores;
 use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Services\Gerencia\Resultado;
+use Cardapim\Shared\Esquema;
 use Cardapim\Shared\Validation\Documento;
 use Cardapim\Services\WhatsApp\BotWhatsApp;
 use PDO;
@@ -30,6 +31,33 @@ final class WhatsAppService extends BaseIntegracao
     public function __construct(PDO $db, UsuarioLogado $autor, ?int $idRestaurante, private readonly ?ProvedorWhatsApp $api = null)
     {
         parent::__construct($db, $autor, $idRestaurante);
+    }
+
+    /** A administracao deixa esta loja usar o WhatsApp por QR Code? Padrao: sim. */
+    public static function permitido(PDO $db, int $loja): bool
+    {
+        if (!Esquema::tem($db, 'whatsapp_qr')) {
+            return true;
+        }
+        $q = $db->prepare('SELECT whatsapp_qr FROM restaurantes WHERE id = ?');
+        $q->execute([$loja]);
+        return (int) $q->fetchColumn() === 1;
+    }
+
+    /** Liga ou desliga para a loja. Desligar encerra a sessao: nada mais entra nem sai por ela (avisos, boas-vindas e bot). */
+    public function permitir(bool $ligar): Resultado
+    {
+        if ($this->idRestaurante === null || !Esquema::tem($this->db, 'whatsapp_qr')) {
+            return Resultado::falha('Esta opção ainda não está disponível.');
+        }
+        $this->db->prepare('UPDATE restaurantes SET whatsapp_qr = ? WHERE id = ?')->execute([$ligar ? 1 : 0, $this->idRestaurante]);
+        if (!$ligar && $this->integracoes->buscar($this->idRestaurante, 'whatsapp')['status'] !== 'desconectado') {
+            $this->desconectar();
+        }
+        $this->log($ligar ? 'WhatsApp por QR Code ligado' : 'WhatsApp por QR Code desligado', 'Alterado pela administração.');
+        return Resultado::sucesso($ligar
+            ? 'WhatsApp por QR Code ligado. A loja já pode conectar em Integrações.'
+            : 'WhatsApp por QR Code desligado. O celular foi desconectado e a opção saiu do painel da loja.');
     }
 
     /** Cria a sessao (se preciso) e pede um QR Code novo. */

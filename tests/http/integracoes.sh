@@ -87,6 +87,36 @@ estado="$(curl -s -b "$gj" "$g/integracoes/whatsapp/estado")"
 [[ "$estado" == *'"estado":"desconectado"'* ]] && ok "desconectado" || falha "continua conectado: $estado"
 curl -s -H 'X-Api-Key: chave-waha-ci' "$fake/waha/api/sessions?all=true" | grep -q "$sessao" && falha "sessao continua no WAHA" || ok "desconectar apaga a sessao no WAHA"
 
+echo "WhatsApp por QR Code ligado ou desligado pelo adm em cada loja"
+aj="$tmp/adm"
+esperar "adm entra" "$(login "$aj" ci_master)" "303"
+rid="$(curl -s -b "$aj" "$base/painel/restaurantes?busca=$slug" | grep -o '/painel/restaurantes/[0-9]*"' | head -1 | grep -o '[0-9]*')"
+chave_whatsapp() { # jar pagina-com-csrf ligar -> codigo
+  local t; t="$(token "$1" "$2")"
+  curl -s -o /dev/null -c "$1" -b "$1" -w '%{http_code}' --data-urlencode "_csrf=$t" --data-urlencode "ligar=$3" "$base/painel/restaurantes/$rid/whatsapp"
+}
+pagina "$gj" "$g/integracoes" >/dev/null
+contem "ligado por padrao: cartao do WhatsApp" "$tmp/pagina.html" 'integracao-cartao is-whatsapp'
+contem "ligado por padrao: cartao do bot" "$tmp/pagina.html" 'integracao-cartao is-bot'
+enviar "$gj" /integracoes/whatsapp/conectar >/dev/null
+sessao2="$(ls "$(php -r 'echo sys_get_temp_dir();')/cardapim-fake-integracoes" | grep -o "wpp-deliveryzim_r${rid}_[a-f0-9]*" | head -1 | sed 's/^wpp-//')"
+[[ -n "$sessao2" ]] && ok "loja com sessao aberta antes de desligar" || falha "sessao nao criada"
+chave_whatsapp "$gj" "$g/integracoes" 0 >/dev/null
+esperar "gerente nao desliga pela rota do adm" "$(pagina "$gj" "$g/integracoes/whatsapp")" "200"
+esperar "adm desliga" "$(chave_whatsapp "$aj" "$base/painel/restaurantes/$rid" 0)" "303"
+curl -s -H 'X-Api-Key: chave-waha-ci' "$fake/waha/api/sessions?all=true" | grep -q "$sessao2" && falha "sessao continua no WAHA" || ok "desligar encerra a sessao no WAHA"
+pagina "$gj" "$g/integracoes" >/dev/null
+nao_contem "desligado: sem cartao do WhatsApp" "$tmp/pagina.html" 'integracao-cartao is-whatsapp'
+nao_contem "desligado: sem cartao do bot" "$tmp/pagina.html" 'integracao-cartao is-bot'
+contem "desligado: WhatsApp oficial continua" "$tmp/pagina.html" 'WhatsApp oficial'
+for caminho in /integracoes/whatsapp /integracoes/whatsapp/bot; do
+  esperar "desligado: $caminho bloqueado" "$(curl -s -o /dev/null -b "$gj" -w '%{http_code} %{redirect_url}' "$g$caminho")" "303 $g/integracoes"
+done
+esperar "desligado: conectar bloqueado" "$(enviar "$gj" /integracoes/whatsapp/conectar)" "303 $g/integracoes"
+curl -s -H 'X-Api-Key: chave-waha-ci' "$fake/waha/api/sessions?all=true" | grep -q "deliveryzim_r${rid}_" && falha "abriu sessao desligado" || ok "nenhuma sessao aberta desligado"
+esperar "adm liga de novo" "$(chave_whatsapp "$aj" "$base/painel/restaurantes/$rid" 1)" "303"
+esperar "ligado: tela volta" "$(pagina "$gj" "$g/integracoes/whatsapp")" "200"
+
 echo "WhatsApp: limpeza de sessoes abandonadas"
 curl -s "$fake/_teste/wpp-sessao/deliveryzim_r1_deadbeef" >/dev/null
 curl -s "$fake/_teste/wpp-sessao/outro-projeto" >/dev/null # instancia de outro sistema no mesmo servidor

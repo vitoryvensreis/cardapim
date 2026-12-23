@@ -126,6 +126,23 @@ $situacaoAssinatura = $assinatura === null ? 'Sem assinatura' : match ((string) 
         </div>
     </section>
 
+    <?php if (isset($rest['whatsapp_qr'])): $whatsLigado = (int) $rest['whatsapp_qr'] === 1; ?>
+    <section class="bloco" id="whatsapp" aria-labelledby="titulo-whatsapp">
+        <div class="bloco-cabecalho">
+            <h2 id="titulo-whatsapp"><?= Icon::svg('message-circle') ?>WhatsApp por QR Code</h2>
+            <p>Agora: <strong><?= $whatsLigado ? 'Ligado' : 'Desligado' ?></strong>.
+                <?= $whatsLigado ? 'A loja conecta o celular em Integrações e usa avisos, boas-vindas e bot.' : 'A opção e o bot não aparecem para a loja, e nenhuma mensagem sai pelo celular dela.' ?>
+                Não muda o WhatsApp oficial da Meta.</p>
+        </div>
+        <form class="bloco-rodape" method="post" action="/painel/restaurantes/<?= $idR ?>/whatsapp"<?php if ($whatsLigado): ?>
+              data-confirm="O celular da loja é desconectado e os clientes param de receber avisos, boas-vindas e respostas do bot. Para voltar, ligue de novo e leia o QR Code." data-confirm-titulo="Desligar o WhatsApp de <?= $e((string) $rest['nome']) ?>?" data-confirm-acao="Desligar" data-confirm-perigo="1"<?php endif; ?>>
+            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+            <input type="hidden" name="ligar" value="<?= $whatsLigado ? '0' : '1' ?>">
+            <button class="btn <?= $whatsLigado ? 'btn-outline' : 'btn-wine' ?> btn-sm" type="submit"><?= Icon::svg('power', 'icon-sm') ?><?= $whatsLigado ? 'Desligar para esta loja' : 'Ligar para esta loja' ?></button>
+        </form>
+    </section>
+    <?php endif; ?>
+
     <section class="bloco" id="plano" aria-labelledby="titulo-plano">
         <div class="bloco-cabecalho">
             <h2 id="titulo-plano"><?= Icon::svg('tags') ?>Plano e assinatura</h2>

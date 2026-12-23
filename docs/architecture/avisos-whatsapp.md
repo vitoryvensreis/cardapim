@@ -46,3 +46,10 @@ Gatilho removido no commit seguinte.
 ## Saudacao a quem envia mensagem para o restaurante
 
 A saudacao de primeiro contato do dia e **separada** da fila de status dos pedidos. O gerente a ativa na mesma tela de integracao, e os eventos chegam pelo webhook do WAHA. Veja [saudacao-whatsapp.md](saudacao-whatsapp.md).
+
+## Ligar ou desligar por loja
+
+`restaurantes.whatsapp_qr` (migration `20261223220000_whatsapp_por_loja.php`, padrão 1). O adm muda em `/painel/restaurantes/{id}#whatsapp`
+(`POST /painel/restaurantes/{id}/whatsapp`, `ligar` = 0 ou 1). Desligar **encerra a sessão no WAHA**, então avisos, boas-vindas e bot param de verdade;
+o cartão do WhatsApp e o do bot somem de Integrações e as rotas `/integracoes/whatsapp*` ficam bloqueadas no backend. Para voltar, a loja lê o QR Code
+de novo. As configurações (avisos, boas-vindas e bot) ficam guardadas. Não muda o WhatsApp oficial da Meta. Teste: `tests/http/integracoes.sh`.

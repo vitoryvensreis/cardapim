@@ -37,6 +37,7 @@ final class IntegracoesController extends BaseGerencia
         return $this->tela('gerencia/integracoes/inicio', 'integracoes', 'Integrações', [
             'integracoes' => (new IntegracaoRepository($this->db))->todas($this->restaurante['id']),
             'ifoodDisponivel' => IfoodApi::disponivel(),
+            'whatsappPermitido' => WhatsAppService::permitido($this->db, (int) $this->restaurante['id']),
             'whatsappDisponivel' => WhatsAppProvedores::algumDisponivel(),
             'bot' => BotWhatsApp::config($this->db, (int) $this->restaurante['id']),
             'agentConectado' => $this->agentConectado(),
@@ -108,7 +109,7 @@ final class IntegracoesController extends BaseGerencia
 
     public function whatsapp(string $slug): Response
     {
-        if ($r = $this->entrar($slug)) {
+        if ($r = $this->entrarWhatsapp($slug)) {
             return $r;
         }
         $integracao = (new IntegracaoRepository($this->db))->buscar($this->restaurante['id'], 'whatsapp');
@@ -130,7 +131,7 @@ final class IntegracoesController extends BaseGerencia
     /** JSON consultado pela tela enquanto o QR Code esta aberto. */
     public function whatsappEstado(string $slug): Response
     {
-        if ($r = $this->entrar($slug)) {
+        if ($r = $this->entrarWhatsapp($slug)) {
             return Response::json(['estado' => 'sessao', 'mensagem' => 'Sua sessão expirou. Recarregue a página.'], 401);
         }
         return Guard::semCache(Response::json($this->whatsappServico()->estado()));
@@ -139,7 +140,7 @@ final class IntegracoesController extends BaseGerencia
     /** JSON: codigo para conectar digitando no celular (quando a camera nao le o QR Code). */
     public function whatsappCodigo(string $slug): Response
     {
-        if ($this->entrar($slug) !== null || !Session::csrfValido($_POST['_csrf'] ?? null)) {
+        if ($this->entrarWhatsapp($slug) !== null || !Session::csrfValido($_POST['_csrf'] ?? null)) {
             return Response::json(['ok' => false, 'mensagem' => 'Sua sessão expirou. Recarregue a página.'], 401);
         }
         $r = $this->whatsappServico()->pedirCodigo($this->post('telefone'));
@@ -148,7 +149,7 @@ final class IntegracoesController extends BaseGerencia
 
     public function whatsappTeste(string $slug): Response
     {
-        if ($r = $this->entrar($slug, true)) {
+        if ($r = $this->entrarWhatsapp($slug, true)) {
             return $r;
         }
         $resultado = $this->whatsappServico()->enviarTeste($this->post('telefone'), (string) ($_POST['mensagem'] ?? ''));
@@ -167,7 +168,7 @@ final class IntegracoesController extends BaseGerencia
     /** Quais avisos de pedido o WhatsApp do restaurante manda para os clientes. */
     public function whatsappAvisos(string $slug): Response
     {
-        if ($r = $this->entrar($slug, true)) {
+        if ($r = $this->entrarWhatsapp($slug, true)) {
             return $r;
         }
         $escolhidos = array_values(array_filter((array) ($_POST['avisos'] ?? []), 'is_string'));
@@ -184,7 +185,7 @@ final class IntegracoesController extends BaseGerencia
     /** Saudacao automatica apenas na primeira mensagem do dia em horario de funcionamento. */
     public function whatsappSaudacao(string $slug): Response
     {
-        if ($r = $this->entrar($slug, true)) {
+        if ($r = $this->entrarWhatsapp($slug, true)) {
             return $r;
         }
         $id = (int) $this->restaurante['id'];
@@ -213,7 +214,7 @@ final class IntegracoesController extends BaseGerencia
     /** Aponta o recebimento de mensagens da instancia para o sistema (botao do diagnostico das boas-vindas). */
     public function whatsappSaudacaoWebhook(string $slug): Response
     {
-        if ($r = $this->entrar($slug, true)) {
+        if ($r = $this->entrarWhatsapp($slug, true)) {
             return $r;
         }
         return $this->responder($this->whatsappServico()->corrigirWebhook(), $this->url('integracoes/whatsapp') . '#saudacao-diagnostico');
@@ -243,7 +244,7 @@ final class IntegracoesController extends BaseGerencia
 
     public function bot(string $slug): Response
     {
-        if ($r = $this->entrar($slug)) {
+        if ($r = $this->entrarWhatsapp($slug)) {
             return $r;
         }
         $id = (int) $this->restaurante['id'];
@@ -258,7 +259,7 @@ final class IntegracoesController extends BaseGerencia
 
     public function botAtivar(string $slug): Response
     {
-        if ($r = $this->entrar($slug, true)) {
+        if ($r = $this->entrarWhatsapp($slug, true)) {
             return $r;
         }
         $id = (int) $this->restaurante['id'];
@@ -290,7 +291,7 @@ final class IntegracoesController extends BaseGerencia
 
     public function botSalvar(string $slug): Response
     {
-        if ($r = $this->entrar($slug, true)) {
+        if ($r = $this->entrarWhatsapp($slug, true)) {
             return $r;
         }
         $limpo = static fn (string $v, int $max): ?string => mb_substr(str_replace("\r\n", "\n", $v), 0, $max) ?: null;
@@ -306,7 +307,7 @@ final class IntegracoesController extends BaseGerencia
     /** A pessoa terminou de atender: o bot volta a responder esta conversa. */
     public function botDevolver(string $slug): Response
     {
-        if ($r = $this->entrar($slug, true)) {
+        if ($r = $this->entrarWhatsapp($slug, true)) {
             return $r;
         }
         $this->db->prepare('UPDATE bot_conversas SET pausado_ate = NULL, motivo_pausa = NULL WHERE id = ? AND id_restaurante = ?')
@@ -317,7 +318,7 @@ final class IntegracoesController extends BaseGerencia
     /** Pergunta que o bot nao soube: com resposta, ela entra nas informacoes da loja; sem resposta, so sai da lista. */
     public function botDuvida(string $slug): Response
     {
-        if ($r = $this->entrar($slug, true)) {
+        if ($r = $this->entrarWhatsapp($slug, true)) {
             return $r;
         }
         $loja = (int) $this->restaurante['id'];
@@ -339,6 +340,16 @@ final class IntegracoesController extends BaseGerencia
         }
         $this->db->prepare('UPDATE bot_mensagens SET duvida = NULL WHERE id_restaurante = ? AND duvida = ?')->execute([$loja, $duvida]);
         return $this->voltar($url, 'sucesso', $resposta !== '' ? 'Pronto, o bot aprendeu essa resposta.' : 'Pergunta retirada da lista.');
+    }
+
+    /** Entrada das telas de WhatsApp e bot: a administracao pode desligar o WhatsApp por QR Code na loja. */
+    private function entrarWhatsapp(string $slug, bool $exigirCsrf = false): ?Response
+    {
+        if ($r = $this->entrar($slug, $exigirCsrf)) {
+            return $r;
+        }
+        return WhatsAppService::permitido($this->db, (int) $this->restaurante['id']) ? null
+            : $this->voltar($this->url('integracoes'), 'erro', 'Esta opção não está disponível para o seu restaurante.');
     }
 
     private function whatsappConectado(): bool
@@ -831,7 +842,7 @@ final class IntegracoesController extends BaseGerencia
     /** POST simples: CSRF, executa e volta com o aviso. @param callable():Resultado $executar */
     private function acao(string $slug, callable $executar, string $voltarPara): Response
     {
-        if ($r = $this->entrar($slug, true)) {
+        if ($r = str_starts_with($voltarPara, 'integracoes/whatsapp') ? $this->entrarWhatsapp($slug, true) : $this->entrar($slug, true)) {
             return $r;
         }
         if (!Cripto::disponivel()) {
