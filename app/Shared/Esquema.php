@@ -65,6 +65,8 @@ final class Esquema
         'meta_restaurantes' => ['meta_restaurante_envios', 'message_hash'],
         // Bot do WhatsApp (ultima coluna criada).
         'bot_whatsapp' => ['restaurante_bot', 'espera_max'],
+        // WhatsApp por QR Code ligado ou desligado por loja.
+        'whatsapp_qr' => ['restaurantes', 'whatsapp_qr'],
         'meta_otp_status' => ['meta_otp_envios', 'atualizado_em'],
         'calculo_distancia' => ['restaurante_entrega_pagamento', 'calculo_distancia'],
         'fiscal_restaurante' => ['restaurante_fiscal', 'dados'],

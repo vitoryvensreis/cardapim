@@ -9,6 +9,8 @@ use Cardapim\Repositories\Gerencia\AssinaturaRepository;
 use Cardapim\Repositories\PlanoRepository;
 use Cardapim\Repositories\Plataforma\ExclusaoRestauranteRepository;
 use Cardapim\Repositories\Plataforma\RestauranteAdminRepository;
+use Cardapim\Services\Auditoria;
+use Cardapim\Services\Gerencia\Integracoes\WhatsAppService;
 use Cardapim\Services\Plataforma\AssinaturaCobranca;
 use Cardapim\Services\Plataforma\RestauranteAdminService;
 use Cardapim\Shared\Validation\Documento;
@@ -100,6 +102,21 @@ final class RestaurantesController extends BasePlataforma
         }
         $res = (new RestauranteAdminService($this->db, $this->usuario))->mudarStatus((int) $rest['id'], $this->post('status'), $this->post('motivo'));
         return $this->responder($res, '/painel/restaurantes/' . (int) $rest['id'] . '#situacao');
+    }
+
+    /** Liga ou desliga o WhatsApp por QR Code desta loja. */
+    public function whatsapp(string $id): Response
+    {
+        if ($r = $this->entrar(true)) {
+            return $r;
+        }
+        $rest = $this->restaurante($id);
+        if ($rest === null) {
+            return $this->voltar('/painel/restaurantes', 'erro', 'Restaurante não encontrado.');
+        }
+        Auditoria::noRestaurante('Plataforma · ' . $rest['nome']);
+        $res = (new WhatsAppService($this->db, $this->usuario, (int) $rest['id']))->permitir($this->post('ligar') === '1');
+        return $this->responder($res, '/painel/restaurantes/' . (int) $rest['id'] . '#whatsapp');
     }
 
     public function plano(string $id): Response

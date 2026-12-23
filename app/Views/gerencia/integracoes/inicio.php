@@ -1,5 +1,5 @@
 <?php
-/** Integracoes: visao geral. Espera: $integracoes (provedor => dados), $ifoodDisponivel, $whatsappDisponivel, $agentConectado, $agentDownload, $base. */
+/** Integracoes: visao geral. Espera: $integracoes (provedor => dados), $ifoodDisponivel, $whatsappDisponivel, $whatsappPermitido, $agentConectado, $agentDownload, $base. */
 use Cardapim\Core\Icon;
 use Cardapim\Shared\Validation\Documento;
 
@@ -9,6 +9,9 @@ $cartoes = [
     'whatsapp' => ['WhatsApp', 'message-circle', 'Conecte o WhatsApp do restaurante para avisar clientes e atender.', $whatsappDisponivel],
     'asaas' => ['Asaas', 'wallet', 'Receba o Pix dos pedidos online direto na sua conta Asaas.', true],
 ];
+if (!$whatsappPermitido) {
+    unset($cartoes['whatsapp']);
+}
 $detalhe = static function (string $provedor, array $i) use ($e): string {
     $d = $i['dados'];
     return match (true) {
@@ -51,6 +54,7 @@ $detalhe = static function (string $provedor, array $i) use ($e): string {
                 </a>
             </article>
         <?php endforeach; ?>
+        <?php if ($whatsappPermitido): ?>
         <article class="integracao-cartao is-bot">
             <div class="integracao-topo">
                 <span class="integracao-icone" aria-hidden="true"><?= Icon::svg('sparkles') ?></span>
@@ -67,6 +71,7 @@ $detalhe = static function (string $provedor, array $i) use ($e): string {
                 <?= Icon::svg($bot['liberado'] ? 'settings' : 'info', 'icon-sm') ?><?= !$bot['liberado'] ? 'Conhecer' : ($bot['ativo'] ? 'Gerenciar' : 'Configurar e ativar') ?>
             </a>
         </article>
+        <?php endif; ?>
         <article class="integracao-cartao">
             <div class="integracao-topo"><span class="integracao-icone" aria-hidden="true"><?= Icon::svg('shield-check') ?></span><span class="etiqueta etiqueta-neutra">Homologação</span></div>
             <h2>WhatsApp oficial — Meta</h2>
