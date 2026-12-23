@@ -679,7 +679,8 @@ DADOS DA LOJA
         if ($r['status'] === 429) {
             return $this->mandarLink('Estamos com muitos pedidos por aqui agora. Para garantir o seu, finalize pelo cardápio.');
         }
-        if ($r['status'] >= 500 || $r['status'] === 400) {
+        // Loja sem cidade ou estado no perfil: o cliente nao tem como resolver na conversa.
+        if ($r['status'] >= 500 || $r['status'] === 400 || isset($r['erros']['estado']) || (isset($r['erros']['cidade']) && trim((string) $this->loja['cidade']) === '')) {
             return $this->mandarLink('Não consegui concluir o pedido por aqui agora.');
         }
         $fora = array_values(array_filter($this->produtos(), static fn (array $p): bool => in_array($p['id'], $r['indisponiveis'] ?? [], true)));

@@ -252,10 +252,12 @@ $ok($db->query('SELECT texto FROM bot_mensagens ORDER BY id DESC LIMIT 1')->fetc
 /* Fechar o pedido na conversa: resumo do sistema, "sim" claro, um pedido so e origem WhatsApp */
 $pag = $db->query("SELECT * FROM restaurante_entrega_pagamento WHERE id_restaurante = $loja")->fetch(PDO::FETCH_ASSOC);
 $areas = $db->query("SELECT id, ativo FROM restaurante_areas_entrega WHERE id_restaurante = $loja")->fetchAll(PDO::FETCH_KEY_PAIR);
+$local = $db->query("SELECT cidade, estado FROM restaurantes WHERE id = $loja")->fetch(PDO::FETCH_NUM);
+$db->exec("UPDATE restaurantes SET cidade = 'Fortaleza', estado = 'CE' WHERE id = $loja");
 $db->exec("INSERT IGNORE INTO restaurante_entrega_pagamento (id_restaurante) VALUES ($loja)");
 $db->exec("UPDATE restaurante_entrega_pagamento SET aceita_entrega = 1, aceita_retirada = 1, pag_dinheiro = 1, pag_debito = 1, pag_pix_online = 0 WHERE id_restaurante = $loja");
 $db->exec("UPDATE restaurante_areas_entrega SET ativo = 0 WHERE id_restaurante = $loja");
-$db->exec("INSERT INTO restaurante_areas_entrega (id_restaurante, tipo, chave, bairro, cidade, taxa, ativo) VALUES ($loja, 'bairro', 'ci-bot', 'Bairro CI', '" . $perfil['cidade'] . "', 7.00, 1)");
+$db->exec("INSERT INTO restaurante_areas_entrega (id_restaurante, tipo, chave, bairro, cidade, taxa, ativo) VALUES ($loja, 'bairro', 'ci-bot', 'Bairro CI', 'Fortaleza', 7.00, 1)");
 $area = (int) $db->lastInsertId();
 $zerar = static function () use ($db, $loja): void {
     Cardapim\Core\RateLimiter::padrao(15, 3600)->limpar('pedido-ip|bot-loja-' . $loja);
@@ -317,8 +319,15 @@ $falar('no cartao', [[$sacola2], [['fechar_pedido', ['forma_pagamento' => 'Cart�
 $ok(str_contains($ultimo(), 'Pagamento: Cartão de débito'), 'entende o nome comum da forma de pagamento');
 $falar('aceita o que?', ['Aceitamos débito [debito] ou dinheiro [dinheiro].']);
 $ok(str_contains($ultimo(), 'Aceitamos débito ou dinheiro.'), 'codigo interno nao aparece para o cliente');
-$falar('quero pagar com pix', [[$sacola2], [['fechar_pedido', ['forma_pagamento' => 'pix_online'] + $fechar]]]);
-$ok(str_contains($ultimo(), '#pedido=' . $produto['id'] . '-2'), 'Pix com QR Code do site vai pelo link');
+$asaas = (new IntegracaoRepository($db))->buscar($loja, 'asaas');
+if ($asaas['id'] === null) {
+    (new IntegracaoRepository($db))->salvar($loja, 'asaas', ['status' => 'conectado', 'credenciais' => ['chave' => 'ci'], 'dados' => []]);
+    $db->exec("UPDATE restaurante_entrega_pagamento SET pag_pix_online = 1 WHERE id_restaurante = $loja");
+    $falar('quero pagar com pix', [[$sacola2], [['fechar_pedido', ['forma_pagamento' => 'pix'] + $fechar]]]);
+    $ok(str_contains($ultimo(), '#pedido=' . $produto['id'] . '-2'), 'Pix com QR Code do site vai pelo link');
+    $db->exec("DELETE FROM integracoes WHERE id_restaurante = $loja AND provedor = 'asaas'");
+    $db->exec("UPDATE restaurante_entrega_pagamento SET pag_pix_online = 0 WHERE id_restaurante = $loja");
+}
 for ($i = 0; $i < 15; $i++) {
     Cardapim\Core\RateLimiter::padrao(15, 3600)->permitir('pedido-ip|bot-loja-' . $loja);
 }
@@ -337,6 +346,7 @@ foreach (['não', 'sim, mas tira a cebola', 'pode trocar por coca zero?', 'esper
 }
 
 /* Devolve entrega, pagamento, estoque e pedidos */
+$db->prepare("UPDATE restaurantes SET cidade = ?, estado = ? WHERE id = $loja")->execute($local);
 foreach ($pedidos() as $x) {
     (new Cardapim\Services\Pedidos\CancelarPedido($db))->cancelar($loja, (int) $x['id'], 'Teste.', null, null);
 }
