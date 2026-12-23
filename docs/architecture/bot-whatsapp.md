@@ -14,10 +14,16 @@ Desligado, ou com erro ao receber a mensagem, valem as boas-vindas de sempre ([s
 ## Caminho da mensagem
 
 1. O WAHA chama o webhook. `WahaWebhookController` confere segredo, loja e assinatura e chama `BotWhatsApp::receber`, que só grava.
-2. `bin/whatsapp-bot.php` (cron, 2 processos separados da fila de avisos) espera 3 s por mais mensagens do mesmo cliente e responde.
+2. `bin/whatsapp-bot.php` (cron, 2 processos separados da fila de avisos) espera o tempo sorteado para aquela mensagem, marca como vista, mostra "digitando" e responde.
 3. Cumprimento na primeira mensagem recebe a saudação com o link, sem usar IA. O resto passa por `BotAtendente` e `IaConversa`.
 
 Com o bot ligado, a sessão também avisa as mensagens enviadas pela loja (`message.any`). Se alguém responde pelo celular, o bot sai daquela conversa por 30 minutos.
+
+## Tempo para ver e responder
+
+A loja escolhe o máximo (`espera_max`: na hora, 30 s, 1, 2 ou 3 minutos; padrão 3). A primeira mensagem espera um tempo variável até esse máximo. Com a conversa em andamento (o bot respondeu há menos de 10 minutos), varia de poucos segundos até 25 s, porque um pedido leva várias mensagens. O prazo conta da primeira mensagem sem resposta: escrever de novo não estica a espera.
+
+Ao responder, a IA recebe só a conversa do dia (no máximo 20 mensagens). Logo depois da meia-noite entram também as últimas 2 horas, para não cortar um pedido no meio.
 
 ## Fechamento do pedido
 

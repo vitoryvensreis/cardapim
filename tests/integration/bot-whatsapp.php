@@ -58,6 +58,11 @@ final class WahaFalso extends WahaApi
 {
     public array $enviadas = [];
     public ?string $pn = null;
+    public array $vistas = [];
+    public function visto(string $sessao, string $chat, array $ids): void
+    {
+        $this->vistas = $ids;
+    }
     public function enviarTexto(string $sessao, string $token, string $telefone, string $mensagem): void
     {
         $this->enviadas[] = [$sessao, $telefone, $mensagem];
@@ -372,6 +377,33 @@ if ($pag === false) {
 }
 $zerar();
 $limpar();
+
+/* Tempo para ver e responder: varia, respeita o maximo da loja e nao estica com mensagens seguidas */
+$tempos = array_map(static fn (int $i): int => BotWhatsApp::espera('m' . $i, 180, false), range(1, 300));
+$ok(max($tempos) <= 180 && min($tempos) >= 30 && count(array_unique($tempos)) > 60, 'espera varia ate 3 minutos');
+$tempos = array_map(static fn (int $i): int => BotWhatsApp::espera('m' . $i, 180, true), range(1, 300));
+$ok(max($tempos) <= 25 && min($tempos) >= 3 && count(array_unique($tempos)) > 10, 'no meio da conversa a espera e curta');
+$ok(BotWhatsApp::espera('x', 0, false) === 3, 'na hora: so o tempo de juntar mensagens');
+$limpar();
+$quando = static fn (): string => (string) $db->query("SELECT processar_em FROM bot_conversas WHERE id_restaurante = $loja")->fetchColumn();
+BotWhatsApp::receber($db, $loja, $msg('oi'));
+$marcado = $quando();
+BotWhatsApp::receber($db, $loja, $msg('tudo bem?'));
+$ok($marcado >= date('Y-m-d H:i:s', time() + 25) && $quando() === $marcado, 'mensagens seguidas mantem o horario marcado');
+$w->vistas = [];
+foreach (range(0, BotWhatsApp::SLOTS - 1) as $s) {
+    BotWhatsApp::processarFila($db, $s, new IaRoteiro([]), $w);
+}
+$ok($w->vistas === [], 'antes da hora nao visualiza nem responde');
+$rodar(new IaRoteiro([]), $w);
+$ok(count($w->vistas) === 2, 'na hora, visualiza as duas');
+
+/* So le a conversa do dia */
+$db->exec("UPDATE bot_mensagens SET criado_em = '" . date('Y-m-d H:i:s', time() - 26 * 3600) . "', texto = 'conversa de ontem' WHERE id_restaurante = $loja");
+BotWhatsApp::receber($db, $loja, $msg('tem batata?'));
+$ia = new IaRoteiro(['Temos.']);
+$rodar($ia, $w);
+$ok(!str_contains(json_encode($ia->recebido[0][1]), 'conversa de ontem') && count($w->vistas) === 1, 'conversa de ontem nao e lida');
 
 /* Outra loja nao enxerga a conversa */
 $outra = $db->query("SELECT id FROM restaurantes WHERE id <> $loja LIMIT 1")->fetchColumn();

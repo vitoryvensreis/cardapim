@@ -76,6 +76,8 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
             <form method="post" action="<?= $e($url) ?>">
                 <?= $oculto ?>
                 <?= Campo::texto(['nome' => 'nome', 'rotulo' => 'Como o bot se apresenta', 'valor' => (string) $bot['nome'], 'opcional' => true, 'attrs' => ['maxlength' => 60, 'placeholder' => 'o Assistente da ' . $restaurante['nome']], 'dica' => 'Em branco: "Sou o Assistente da ' . $restaurante['nome'] . '".']) ?>
+                <?= Campo::selecao(['nome' => 'espera_max', 'rotulo' => 'Tempo para ver e responder', 'valor' => (string) $bot['espera_max'], 'icone' => 'clock',
+                    'dica' => 'Varia a cada mensagem, até esse máximo. Com a conversa em andamento, responde em até 25 segundos para não perder a venda.'], BotWhatsApp::ESPERAS) ?>
                 <?= Campo::areaTexto(['nome' => 'informacoes', 'rotulo' => 'Informações da loja', 'valor' => (string) $bot['informacoes'], 'opcional' => true, 'attrs' => ['maxlength' => 4000, 'rows' => 7], 'dica' => 'Uma por linha. Ex.: Temos estacionamento grátis. Aceitamos reservas para mais de 10 pessoas. Não coloque preços: eles vêm do cardápio.']) ?>
                 <?= Campo::areaTexto(['nome' => 'ignorar', 'rotulo' => 'Contatos que o bot não atende', 'valor' => (string) $bot['ignorar'], 'opcional' => true, 'attrs' => ['maxlength' => 4000, 'rows' => 4], 'dica' => 'Um número com DDD por linha: fornecedores, equipe e contatos pessoais.']) ?>
                 <div class="bloco-rodape"><button class="btn btn-primary" type="submit" data-submit-label="Salvando..."><?= Icon::svg('save', 'icon-sm') ?>Salvar informações</button></div>
