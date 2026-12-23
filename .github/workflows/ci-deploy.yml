@@ -260,7 +260,6 @@ jobs:
           php tests/integration/meta-otp-status.php
           php database/verify-meta-restaurantes.php --verify
           php tests/integration/meta-restaurantes.php
-          php tests/integration/whatsapp-oficial.php
           php database/verify-insumo-sem-controle.php --verify
           php database/seed-demo-planos.php --apply
           php database/seed-demo-planos.php --apply
@@ -295,6 +294,7 @@ jobs:
           php database/seed-cardapio-exemplo.php --verify
           php tests/integration/gerencia.php
           php tests/integration/bot-whatsapp.php
+          php tests/integration/whatsapp-oficial.php
           php tests/integration/relatorios.php
           php tests/integration/fiscal-restaurante.php
           php tests/integration/fiscal-produtos.php
