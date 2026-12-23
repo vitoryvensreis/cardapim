@@ -14,6 +14,9 @@ final class IntegracaoErro extends RuntimeException
 
     public const ENVIO_INCERTO = 1001;
 
+    /** WhatsApp oficial: passaram 24 horas da ultima mensagem do cliente; so um modelo aprovado pode sair. */
+    public const FORA_DA_JANELA = 1002;
+
     public function envioIncerto(): bool
     {
         return $this->getCode() === self::ENVIO_INCERTO;

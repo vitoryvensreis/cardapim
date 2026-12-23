@@ -8,18 +8,20 @@ $url = $base . '/integracoes/meta';
     <header class="painel-cabecalho"><div>
         <a class="voltar-link" href="<?= $e($base . '/integracoes') ?>"><?= Icon::svg('arrow-left','icon-sm') ?>Integrações</a>
         <h1>WhatsApp oficial — Meta</h1>
-        <p>Conexão do próprio restaurante. Não altera o WhatsApp já conectado nem os códigos de acesso da plataforma.</p>
+        <p>Conexão do próprio restaurante, direto com a Meta. Você escolhe quando ela passa a cuidar dos avisos e do bot.</p>
     </div></header>
     <?php if (!$liberado): ?>
         <section class="bloco"><h2>Integração em homologação</h2><p>A conexão oficial está em fase de testes. A integração atual do restaurante continua disponível.</p></section>
     <?php else: ?>
         <section class="bloco">
-            <div class="bloco-cabecalho"><h2><?= Icon::svg('link') ?>Conectar sua conta</h2><p>Use um número exclusivo para a API oficial nesta fase piloto. Não migre seu WhatsApp Business em uso. O faturamento é da sua conta Meta.</p></div>
-            <form method="post" action="<?= $e($url . '/conectar') ?>" data-meta-signup data-app-id="<?= $e($cfg['app_id']) ?>" data-config-id="<?= $e($cfg['config_id']) ?>">
+            <div class="bloco-cabecalho"><h2><?= Icon::svg('link') ?>Conectar sua conta</h2><p><?= $cfg['aplicativo'] ? 'Se o número já está no aplicativo WhatsApp Business, você continua usando no celular normalmente.' : 'Use um número exclusivo para a API oficial. Não migre seu WhatsApp Business em uso.' ?> O faturamento é da sua conta Meta.</p></div>
+            <?php if ($conta && !empty($conta['alerta'])): ?><div class="notice notice-warning"><?= Icon::svg('circle-exclamation-point') ?><div><p><?= $e((string) $conta['alerta']) ?></p></div></div><?php endif; ?>
+            <form method="post" action="<?= $e($url . '/conectar') ?>" data-meta-signup data-aplicativo="<?= $cfg['aplicativo'] ? '1' : '0' ?>" data-app-id="<?= $e($cfg['app_id']) ?>" data-config-id="<?= $e($cfg['config_id']) ?>">
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                 <input type="hidden" name="code">
                 <input type="hidden" name="waba_id">
                 <input type="hidden" name="phone_id">
+                <input type="hidden" name="aplicativo">
                 <button class="btn btn-primary" type="button" data-meta-connect disabled><?= Icon::svg('link','icon-sm') ?>Conectar com a Meta</button>
                 <p data-meta-feedback role="status" class="texto-suave">Carregando conexão oficial…</p>
             </form>
@@ -42,6 +44,42 @@ $url = $base . '/integracoes/meta';
                     </form>
                 <?php elseif ($conta['inscrito']): ?><p>Inscrição do webhook confirmada.</p><?php endif; ?>
             </section>
+            <?php if ($conta['registrado'] && $conta['inscrito'] && $podeUsar): ?>
+                <section class="bloco" id="uso">
+                    <div class="bloco-cabecalho">
+                        <h2><?= Icon::svg('bell') ?>Avisos de pedido e bot</h2>
+                        <?php if ($emUso): ?><span class="etiqueta etiqueta-ok"><?= Icon::svg('circle-check') ?>Em uso</span><?php endif; ?>
+                        <p><?= $emUso ? 'Os avisos de pedido, as boas-vindas e o bot saem por este número.' : 'Use este número para avisar os clientes e atender com o bot.' ?></p>
+                    </div>
+                    <?php if ($emUso): ?>
+                        <p>Se o cliente falou com a loja nas últimas 24 horas, o aviso sai com o seu texto. Depois disso, a Meta só aceita um modelo aprovado e cobra o envio na sua conta.</p>
+                        <?php foreach ($avisos as $evento => $situacao):
+                            [$classe, $texto] = match ($situacao) {
+                                'APPROVED' => ['etiqueta-ok', 'Aprovado'],
+                                'PENDING', 'IN_APPEAL' => ['etiqueta-atencao', 'Em análise'],
+                                null => ['etiqueta-neutra', 'Não criado'],
+                                default => ['etiqueta-alerta', 'Recusado ou pausado'],
+                            }; ?>
+                            <div class="resumo-linha"><span><?= $e(\Cardapim\Services\Pedidos\AvisosWhatsApp::EVENTOS[$evento][0]) ?></span><span class="etiqueta <?= $classe ?>"><?= $e($texto) ?></span></div>
+                        <?php endforeach; ?>
+                        <div class="bloco-rodape">
+                            <?php if (in_array(null, $avisos, true)): ?>
+                                <form method="post" action="<?= $e($url . '/usar') ?>"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><button class="btn btn-primary" type="submit" data-submit-label="Enviando...">Criar os modelos que faltam</button></form>
+                            <?php endif; ?>
+                            <a class="btn btn-outline" href="<?= $e($base . '/integracoes/whatsapp#avisos') ?>"><?= Icon::svg('settings','icon-sm') ?>Escolher os avisos</a>
+                            <form method="post" action="<?= $e($url . '/parar') ?>" data-confirm="Os avisos de pedido e o bot param até você conectar outro WhatsApp." data-confirm-titulo="Parar de usar o número oficial?" data-confirm-acao="Parar" data-confirm-perigo="1">
+                                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                                <button class="btn btn-outline link-perigo" type="submit">Parar de usar</button>
+                            </form>
+                        </div>
+                    <?php else: ?>
+                        <form class="bloco-rodape" method="post" action="<?= $e($url . '/usar') ?>" data-confirm="Os avisos de pedido, as boas-vindas e o bot passam para este número. O WhatsApp conectado por QR Code, se houver, sai do sistema." data-confirm-titulo="Usar o número oficial?" data-confirm-acao="Usar">
+                            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                            <button class="btn btn-primary" type="submit" data-submit-label="Preparando..."><?= Icon::svg('check','icon-sm') ?>Usar nos avisos e no bot</button>
+                        </form>
+                    <?php endif; ?>
+                </section>
+            <?php endif; ?>
             <?php if ($conta['registrado'] && $conta['inscrito']): ?>
                 <section class="bloco">
                     <div class="bloco-cabecalho"><h2>Modelos aprovados e mensagem de teste</h2><p>Cadastre um modelo de utilidade em português do Brasil, sem variáveis, mídia ou botões, no Gerenciador do WhatsApp. Configure também a forma de pagamento da sua conta.</p></div>
@@ -54,7 +92,7 @@ $url = $base . '/integracoes/meta';
                             <?= Campo::selecao(['nome'=>'modelo','rotulo'=>'Modelo aprovado'],array_combine(array_keys($modelos),array_keys($modelos))) ?>
                             <?= Campo::texto(['nome'=>'telefone','rotulo'=>'Celular de teste com DDD','tipo'=>'tel','attrs'=>['maxlength'=>20]]) ?>
                             <label><input type="checkbox" name="consentimento" value="1" required> O destinatário autorizou este teste.</label>
-                            <p>O envio é real e pode gerar cobrança. Os avisos automáticos de pedidos ainda usam a integração anterior.</p>
+                            <p>O envio é real e pode gerar cobrança.</p>
                             <button class="btn btn-primary" type="submit">Enviar mensagem de teste</button>
                         </form>
                     <?php endif; ?>
@@ -65,7 +103,7 @@ $url = $base . '/integracoes/meta';
                 <?php if ($envios === []): ?><p>Nenhum envio registrado.</p><?php endif; ?>
                 <a class="btn btn-outline" href="<?= $e($url) ?>">Atualizar</a>
             </section>
-            <section class="bloco"><h2>Desconectar</h2><p>Remove a credencial local, sem excluir seu número da Meta. O número permanece reservado a esta loja.</p>
+            <section class="bloco"><h2>Desconectar</h2><p>Remove a credencial local, sem excluir seu número da Meta.<?= $emUso ? ' Os avisos de pedido e o bot param.' : '' ?></p>
                 <form method="post" action="<?= $e($url . '/desconectar') ?>">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <button class="btn btn-outline" type="submit">Desconectar do Deliveryzim</button>

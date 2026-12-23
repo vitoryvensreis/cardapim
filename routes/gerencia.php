@@ -221,6 +221,8 @@ return static function (Router $router): void {
     $router->post($g . '/integracoes/meta/registrar', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'registrar']);
     $router->post($g . '/integracoes/meta/inscrever', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'inscrever']);
     $router->post($g . '/integracoes/meta/testar', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'testar']);
+    $router->post($g . '/integracoes/meta/usar', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'usar']);
+    $router->post($g . '/integracoes/meta/parar', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'parar']);
     $router->post($g . '/integracoes/meta/desconectar', [\Cardapim\Controllers\Gerencia\MetaRestauranteController::class, 'desconectar']);
     $router->get($g . '/integracoes/whatsapp', [IntegracoesController::class, 'whatsapp']);
     $router->post($g . '/integracoes/whatsapp/conectar', [IntegracoesController::class, 'whatsappConectar']);

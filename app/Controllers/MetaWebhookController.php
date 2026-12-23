@@ -66,6 +66,7 @@ final class MetaWebhookController
                     if (!is_string($waba) || $waba === ($cfg['waba_id'] ?? '') || !\Cardapim\Modules\Integracoes\MetaRestauranteApi::idValido($waba)) {
                         continue;
                     }
+                    \Cardapim\Services\WhatsApp\WhatsAppOficial::receber($db, $entry);
                     foreach ($lojas->contasPorWaba($waba) as $loja) {
                         foreach (MetaWebhook::extrair(['object'=>$dados['object'] ?? '', 'entry'=>[$entry]], $waba, $loja['phone_id'], 'deliveryzim-loja:') as $evento) {
                             // O hash da mensagem é vinculado apenas a uma loja e número conhecidos.

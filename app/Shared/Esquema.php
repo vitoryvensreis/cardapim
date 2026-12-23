@@ -63,6 +63,8 @@ final class Esquema
         'avisos_loja' => ['avisos_loja_exibicoes', 'clicou_em'],
         // Forma de medir a distancia das faixas por restaurante (trajeto ou linha reta).
         'meta_restaurantes' => ['meta_restaurante_envios', 'message_hash'],
+        // WhatsApp oficial para todas as lojas (tabela criada no fim da migracao).
+        'meta_oficial' => ['meta_janelas', 'ultima_em'],
         // Bot do WhatsApp (ultima coluna criada).
         'bot_whatsapp' => ['restaurante_bot', 'espera_max'],
         // WhatsApp por QR Code ligado ou desligado por loja.

@@ -53,3 +53,5 @@ A saudacao de primeiro contato do dia e **separada** da fila de status dos pedid
 (`POST /painel/restaurantes/{id}/whatsapp`, `ligar` = 0 ou 1). Desligar **encerra a sessão no WAHA**, então avisos, boas-vindas e bot param de verdade;
 o cartão do WhatsApp e o do bot somem de Integrações e as rotas `/integracoes/whatsapp*` ficam bloqueadas no backend. Para voltar, a loja lê o QR Code
 de novo. As configurações (avisos, boas-vindas e bot) ficam guardadas. Não muda o WhatsApp oficial da Meta. Teste: `tests/http/integracoes.sh`.
+
+Loja no WhatsApp oficial: o envio segue a regra das 24 horas ([whatsapp-oficial.md](whatsapp-oficial.md)).

@@ -64,9 +64,10 @@ final class MetaOtpController extends BasePlataforma
     {
         return $this->acao(function (): Resultado {
             try {
-                (new MetaRestaurantesConfig($this->db))->salvar($this->post('app_id'), $this->post('config_id'), $this->post('slug'), $this->post('piloto_ativo') === '1');
-                \Cardapim\Services\Auditoria::registrar($this->usuario,'Meta: piloto de restaurantes','Configuração de Embedded Signup alterada.');
-                return Resultado::sucesso('Configuração do piloto salva.');
+                (new MetaRestaurantesConfig($this->db))->salvar($this->post('app_id'), $this->post('config_id'), $this->post('slug'), $this->post('piloto_ativo') === '1',
+                    $this->post('todas') === '1', $this->post('aplicativo') === '1');
+                \Cardapim\Services\Auditoria::registrar($this->usuario,'Meta: piloto de restaurantes','Todas as lojas: ' . ($this->post('todas') === '1' ? 'sim' : 'não') . '. Número do aplicativo: ' . ($this->post('aplicativo') === '1' ? 'sim' : 'não') . '.');
+                return Resultado::sucesso('Configuração salva.');
             } catch (\DomainException $e) {
                 return Resultado::falha($e->getMessage());
             }

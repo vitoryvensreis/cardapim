@@ -12,6 +12,7 @@ $data = static fn (?string $v): string => $v ? date('d/m/Y H:i', (int) strtotime
 $statusIntegracao = $integracao['status'];
 $numero = (string) ($integracao['dados']['numero'] ?? '');
 $plataforma = !empty($plataforma);
+$oficial = !$plataforma && \Cardapim\Modules\Integracoes\WhatsAppProvedores::oficial($integracao['dados']);
 $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
 ?>
 <div class="painel-page painel-page-form<?= $plataforma ? ' integracoes-comunicacao' : '' ?>">
@@ -144,6 +145,14 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
             </form>
         </section>
     <?php else: ?>
+        <?php if ($oficial): ?>
+        <section class="bloco" id="conexao" aria-labelledby="titulo-conexao">
+            <div class="bloco-cabecalho"><h2 id="titulo-conexao"><?= Icon::svg('shield-check') ?>WhatsApp oficial</h2></div>
+            <?php if ($integracao['ultimo_erro']): ?><div class="notice notice-warning"><?= Icon::svg('circle-exclamation-point') ?><div><p><?= $e((string) $integracao['ultimo_erro']) ?></p></div></div><?php endif; ?>
+            <div class="resumo-linha"><span>Número</span><strong><?= $e(Documento::formatarTelefone($numero)) ?></strong></div>
+            <div class="bloco-rodape"><a class="btn btn-outline" href="<?= $e($base . '/integracoes/meta') ?>"><?= Icon::svg('settings', 'icon-sm') ?>Abrir WhatsApp oficial</a></div>
+        </section>
+        <?php else: ?>
         <section class="bloco whatsapp-conexao" id="conexao" aria-labelledby="titulo-conexao" aria-live="polite"
                  data-whatsapp-estado="<?= $e($base . '/integracoes/whatsapp/estado') ?>" data-estado-inicial="<?= $e($statusIntegracao) ?>">
             <div class="bloco-cabecalho"><h2 id="titulo-conexao"><?= Icon::svg('message-circle') ?>Conexão</h2></div>
@@ -220,6 +229,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                 <button class="btn btn-outline btn-sm link-perigo" type="submit"><?= Icon::svg('unplug', 'icon-sm') ?><?= $statusIntegracao === 'conectado' ? 'Desconectar' : 'Cancelar conexão' ?></button>
             </form>
         </section>
+        <?php endif; ?>
 
         <?php if (!$plataforma && isset($avisosLigados)): ?>
         <section class="bloco" id="avisos" aria-labelledby="titulo-avisos">
@@ -353,6 +363,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
         <?php endif; ?>
         <?php endif; ?>
 
+        <?php if (!$oficial): ?>
         <section class="bloco" id="teste" aria-labelledby="titulo-teste" data-so-conectado<?= $statusIntegracao === 'conectado' ? '' : ' hidden' ?>>
             <div class="bloco-cabecalho">
                 <h2 id="titulo-teste"><?= Icon::svg('send') ?>Enviar mensagem de teste</h2>
@@ -370,6 +381,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                 </div>
             </form>
         </section>
+        <?php endif; ?>
     <?php endif; ?>
     <?php if ($plataforma && isset($filaWhatsApp)): ?>
         <section class="bloco" id="monitoramento-whatsapp" aria-labelledby="titulo-monitoramento-whatsapp">

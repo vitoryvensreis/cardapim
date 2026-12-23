@@ -7,11 +7,15 @@ use Cardapim\Core\RateLimiter;
 use Cardapim\Core\Response;
 use Cardapim\Modules\Integracoes\MetaRestauranteApi;
 use Cardapim\Modules\Integracoes\IntegracaoErro;
+use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Repositories\Gerencia\MetaRestauranteRepository;
 use Cardapim\Repositories\Plataforma\MetaOtpRepository;
 use Cardapim\Repositories\Plataforma\MetaWebhookRepository;
 use Cardapim\Services\Auditoria;
+use Cardapim\Services\Gerencia\Integracoes\WhatsAppService;
 use Cardapim\Services\Plataforma\MetaRestaurantesConfig;
+use Cardapim\Services\WhatsApp\WhatsAppOficial;
+use Cardapim\Shared\Esquema;
 use Cardapim\Shared\Seguranca\Cripto;
 use Cardapim\Shared\Validation\Documento;
 use Throwable;
@@ -30,17 +34,22 @@ final class MetaRestauranteController extends BaseGerencia
         $conta = $liberado ? $this->repo()->buscar($this->loja()) : null;
         $modelos = [];
         $erro = '';
+        $avisos = [];
+        $emUso = $liberado && WhatsAppOficial::emUso($this->db,$this->loja());
         if ($conta && $conta['credenciais'] && $conta['registrado'] && $conta['inscrito']) {
             try {
-                $modelos = (new MetaRestauranteApi())->modelos($conta['waba_id'],Cripto::decifrar($conta['credenciais']));
+                $token = Cripto::decifrar($conta['credenciais']);
+                $modelos = (new MetaRestauranteApi())->modelos($conta['waba_id'],$token);
+                $avisos = $emUso ? WhatsAppOficial::modelos(new MetaRestauranteApi(),$conta['waba_id'],$token) : [];
             } catch (Throwable) { $erro = 'Não foi possível consultar os modelos. Confira a autorização e a conta na Meta.'; }
         }
         if ($conta !== null) { $conta['conectado'] = !empty($conta['credenciais']); unset($conta['credenciais']); }
         $cfg = $liberado ? $this->config()->estado() : [];
         return $this->tela('gerencia/integracoes/meta','integracoes','WhatsApp oficial',[
-            'liberado'=>$liberado,'conta'=>$conta,'cfg'=>$cfg,'modelos'=>$modelos,'erro'=>$erro,
+            'liberado'=>$liberado,'conta'=>$conta,'cfg'=>$cfg,'modelos'=>$modelos,'erro'=>$erro,'emUso'=>$emUso,'avisos'=>$avisos,
+            'podeUsar'=>Esquema::tem($this->db,'meta_oficial'),
             'envios'=>$liberado ? $this->repo()->recentes($this->loja()) : [],
-            'pageScripts'=> $liberado ? ['js/meta-restaurante.js'] : [],
+            'pageScripts'=> $liberado ? ['js/meta-restaurante.js','js/forms.js'] : [],
         ]);
     }
 
@@ -51,18 +60,73 @@ final class MetaRestauranteController extends BaseGerencia
             $webhook = (new MetaWebhookRepository($this->db))->buscar();
             $central = (new MetaOtpRepository($this->db))->buscar();
             $waba = $this->post('waba_id'); $phone = $this->post('phone_id');
-            if (!MetaRestauranteApi::idValido($waba) || !MetaRestauranteApi::idValido($phone)
-                || empty($webhook['waba_id']) || empty($central['phone_id'])
-                || $waba === $webhook['waba_id'] || $phone === $central['phone_id']) {
-                throw new \DomainException('Use uma conta e número próprios do restaurante, não o número de autenticação da plataforma.');
+            // Numero que continua no aplicativo do celular: a Meta so informa a conta; o numero e conferido no servidor.
+            $aplicativo = $cfg['aplicativo'] && $this->post('aplicativo') === '1';
+            if (!MetaRestauranteApi::idValido($waba) || (!$aplicativo && !MetaRestauranteApi::idValido($phone))
+                || empty($webhook['waba_id']) || empty($central['phone_id'])) {
+                throw new \DomainException('A Meta não informou a conta e o número. Tente conectar de novo.');
             }
             $api = new MetaRestauranteApi();
-            $token = $api->trocar($cfg['app_id'],(string)($webhook['app_secret'] ?? ''),$this->post('code'));
-            $numero = $api->verificarConta($waba,$phone,$token);
-            $this->repo()->vincular($this->loja(),$waba,$phone,$numero,$token);
-            Auditoria::registrar($this->usuario,'Meta: autorização da loja','Ativos verificados; credenciais protegidas.');
-            return 'Autorização recebida. Complete o registro e a inscrição abaixo.';
+            $secret = (string)($webhook['app_secret'] ?? '');
+            $token = $api->trocar($cfg['app_id'],$secret,$this->post('code'));
+            [$phone,$numero] = $aplicativo ? $api->numeroDoAplicativo($waba,$token) : [$phone,$api->verificarConta($waba,$phone,$token)];
+            if ($waba === $webhook['waba_id'] || $phone === $central['phone_id']) {
+                throw new \DomainException('Use uma conta e número próprios do restaurante, não o número de autenticação da plataforma.');
+            }
+            try {
+                $expira = $api->situacaoToken($cfg['app_id'],$secret,$token)['expira'];
+            } catch (IntegracaoErro) { $expira = null; } // o vigia confere e grava a validade depois
+            try {
+                $this->repo()->vincular($this->loja(),$waba,$phone,$numero,$token,$aplicativo,$expira);
+            } catch (\PDOException $e) {
+                if ($e->getCode() !== '23000') { throw $e; }
+                throw new \DomainException('Este número já está conectado a outro restaurante. Fale com o suporte.');
+            }
+            Auditoria::registrar($this->usuario,'Meta: autorização da loja',$aplicativo ? 'Número mantido também no aplicativo WhatsApp Business.' : 'Ativos verificados; credenciais protegidas.');
+            $conta = $this->repo()->buscar($this->loja());
+            if (WhatsAppOficial::emUso($this->db,$this->loja())) {
+                WhatsAppOficial::ligar($this->db,$this->loja(),$conta,$token); // conectou de novo: o canal volta com a autorizacao nova
+            }
+            if (!$conta['registrado']) {
+                return 'Autorização recebida. Complete o registro e a inscrição abaixo.';
+            }
+            $api->inscrever($waba,$token);
+            $this->repo()->marcar($this->loja(),'inscrito',$conta);
+            if ($aplicativo) {
+                $api->concluirAplicativo($phone,$token);
+            }
+            return 'Número conectado. Falta só escolher se ele cuida dos avisos e do bot, abaixo.';
         });
+    }
+
+    /** O numero oficial passa a cuidar dos avisos de pedido, das boas-vindas e do bot (no lugar do WhatsApp por QR Code). */
+    public function usar(string $slug): Response
+    {
+        return $this->acao($slug, function (): string {
+            [$c,$token] = $this->autorizacao();
+            if (!$c['registrado'] || !$c['inscrito'] || !Esquema::tem($this->db,'meta_oficial')) {
+                throw new \DomainException('Conclua a conexão do número primeiro.');
+            }
+            $criados = WhatsAppOficial::criarModelos(new MetaRestauranteApi(),$c['waba_id'],$token);
+            if (!WhatsAppOficial::emUso($this->db,$this->loja())) {
+                if ((new IntegracaoRepository($this->db))->buscar($this->loja(),'whatsapp')['status'] !== 'desconectado') {
+                    (new WhatsAppService($this->db,$this->usuario,$this->loja()))->desconectar();
+                }
+                WhatsAppOficial::ligar($this->db,$this->loja(),$c,$token);
+                Auditoria::registrar($this->usuario,'WhatsApp oficial em uso','Avisos de pedido, boas-vindas e bot passaram para o número oficial.');
+            }
+            return $criados > 0 ? 'Pronto. Enviamos ' . $criados . ' modelos de aviso para a análise da Meta, que costuma levar de minutos a 1 dia.' : 'Pronto. Avisos e bot usam o número oficial.';
+        });
+    }
+
+    public function parar(string $slug): Response
+    {
+        return $this->acao($slug, function (): string {
+            if (WhatsAppOficial::desligar($this->db,$this->loja())) {
+                Auditoria::registrar($this->usuario,'WhatsApp oficial fora de uso','Avisos de pedido, boas-vindas e bot pararam de usar o número oficial.');
+            }
+            return 'Avisos e bot não usam mais o número oficial. Para voltar ao QR Code, conecte em Integrações > WhatsApp.';
+        }, true);
     }
 
     public function registrar(string $slug): Response
@@ -117,8 +181,9 @@ final class MetaRestauranteController extends BaseGerencia
     public function desconectar(string $slug): Response
     {
         return $this->acao($slug, function (): string {
+            WhatsAppOficial::desligar($this->db,$this->loja());
             $this->repo()->desconectar($this->loja());
-            Auditoria::registrar($this->usuario,'Meta: desconexão local','Credencial removida; número reservado à mesma loja.');
+            Auditoria::registrar($this->usuario,'Meta: desconexão local','Credencial removida.');
             return 'Conexão local removida. Revogue também o acesso do Deliveryzim nas configurações comerciais da Meta, se desejar.';
         }, true);
     }
@@ -133,7 +198,7 @@ final class MetaRestauranteController extends BaseGerencia
     private function acao(string $slug, callable $f, bool $desconectar = false): Response
     {
         if ($r = $this->entrar($slug,true)) { return $r; }
-        if (!$this->config()->liberado($slug) && !($desconectar && \Cardapim\Shared\Esquema::tem($this->db,'meta_restaurantes'))) {
+        if (!$this->config()->liberado($slug) && !($desconectar && Esquema::tem($this->db,'meta_restaurantes'))) {
             return $this->voltar($this->destino(),'erro','Integração ainda não liberada.');
         }
         if (!$desconectar && !RateLimiter::padrao(12,3600)->permitir('meta-loja|' . $this->loja())) {

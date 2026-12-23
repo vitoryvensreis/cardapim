@@ -17,6 +17,8 @@ use Cardapim\Core\Config;
 final class WhatsAppProvedores
 {
     public const WAHA = 'waha';
+    /** API oficial, conectada pela propria loja (docs/architecture/whatsapp-oficial.md). */
+    public const META = 'meta';
 
     /** Sessoes do Deliveryzim. Grupo 1 = r{id} ou "plataforma". */
     public const PADRAO_SESSAO = '/\Adeliveryzim_(r[1-9][0-9]{0,17}|plataforma)_[a-f0-9]{8}\z/';
@@ -26,10 +28,16 @@ final class WhatsAppProvedores
         return new WahaApi();
     }
 
-    /** @param array<string,mixed> $dados integracoes.dados */
-    public static function daIntegracao(array $dados): ProvedorWhatsApp
+    /** @param array<string,mixed> $dados integracoes.dados @param string $token so para os sinais de leitura e digitacao da API oficial */
+    public static function daIntegracao(array $dados, string $token = ''): ProvedorWhatsApp
     {
-        return self::criar();
+        return self::oficial($dados) ? new MetaOficialApi((string) ($dados['phone_id'] ?? ''), $token) : self::criar();
+    }
+
+    /** A loja usa o WhatsApp oficial nos avisos e no bot? @param array<string,mixed> $dados */
+    public static function oficial(array $dados): bool
+    {
+        return ($dados['provedor'] ?? null) === self::META;
     }
 
     /** Servidor para uma conexao nova. */
@@ -41,7 +49,7 @@ final class WhatsAppProvedores
     /** Conexao feita na Evolution (antes da troca para o WAHA): a sessao nao existe mais, precisa conectar de novo. */
     public static function legado(array $dados): bool
     {
-        return is_string($dados['sessao'] ?? null) && ($dados['provedor'] ?? null) !== self::WAHA;
+        return is_string($dados['sessao'] ?? null) && !in_array($dados['provedor'] ?? null, [self::WAHA, self::META], true);
     }
 
     /** @return list<ProvedorWhatsApp> servidores configurados no .env */
