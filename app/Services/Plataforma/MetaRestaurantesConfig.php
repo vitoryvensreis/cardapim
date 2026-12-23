@@ -48,6 +48,12 @@ final class MetaRestaurantesConfig
     public function liberado(string $slug): bool
     {
         $cfg = $this->estado();
-        return $cfg['ativo'] && ($cfg['todas'] || $cfg['slug'] === $slug) && Esquema::tem($this->db,'meta_restaurantes');
+        if (!$cfg['ativo'] || (!$cfg['todas'] && $cfg['slug'] !== $slug) || !Esquema::tem($this->db,'meta_restaurantes')) {
+            return false;
+        }
+        // A administração também pode desligar em uma loja só.
+        $q = $this->db->prepare('SELECT whatsapp_oficial FROM restaurantes WHERE slug=?');
+        $q->execute([$slug]);
+        return (int) $q->fetchColumn() === 1;
     }
 }

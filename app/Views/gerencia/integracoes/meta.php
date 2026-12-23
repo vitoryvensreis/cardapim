@@ -49,7 +49,7 @@ $url = $base . '/integracoes/meta';
                     <div class="bloco-cabecalho">
                         <h2><?= Icon::svg('bell') ?>Avisos de pedido e bot</h2>
                         <?php if ($emUso): ?><span class="etiqueta etiqueta-ok"><?= Icon::svg('circle-check') ?>Em uso</span><?php endif; ?>
-                        <p><?= $emUso ? 'Os avisos de pedido, as boas-vindas e o bot saem por este número.' : 'Use este número para avisar os clientes e atender com o bot.' ?></p>
+                        <p><?= $emUso ? 'Este número está disponível para os avisos, as boas-vindas e o bot.' : 'Use este número para avisar os clientes e atender com o bot. Ele funciona junto com o WhatsApp por QR Code, em outro número.' ?></p>
                     </div>
                     <?php if ($emUso): ?>
                         <p>Se o cliente falou com a loja nas últimas 24 horas, o aviso sai com o seu texto. Depois disso, a Meta só aceita um modelo aprovado e cobra o envio na sua conta.</p>
@@ -67,13 +67,14 @@ $url = $base . '/integracoes/meta';
                                 <form method="post" action="<?= $e($url . '/usar') ?>"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><button class="btn btn-primary" type="submit" data-submit-label="Enviando...">Criar os modelos que faltam</button></form>
                             <?php endif; ?>
                             <a class="btn btn-outline" href="<?= $e($base . '/integracoes/whatsapp#avisos') ?>"><?= Icon::svg('settings','icon-sm') ?>Escolher os avisos</a>
-                            <form method="post" action="<?= $e($url . '/parar') ?>" data-confirm="Os avisos de pedido e o bot param até você conectar outro WhatsApp." data-confirm-titulo="Parar de usar o número oficial?" data-confirm-acao="Parar" data-confirm-perigo="1">
+                            <a class="btn btn-outline" href="<?= $e($base . '/integracoes/whatsapp/bot') ?>"><?= Icon::svg('sparkles','icon-sm') ?>Configurar o bot</a>
+                            <form method="post" action="<?= $e($url . '/parar') ?>" data-confirm="Os avisos e o bot param de sair por este número. O WhatsApp por QR Code, se houver, continua." data-confirm-titulo="Parar de usar o número oficial?" data-confirm-acao="Parar" data-confirm-perigo="1">
                                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                                 <button class="btn btn-outline link-perigo" type="submit">Parar de usar</button>
                             </form>
                         </div>
                     <?php else: ?>
-                        <form class="bloco-rodape" method="post" action="<?= $e($url . '/usar') ?>" data-confirm="Os avisos de pedido, as boas-vindas e o bot passam para este número. O WhatsApp conectado por QR Code, se houver, sai do sistema." data-confirm-titulo="Usar o número oficial?" data-confirm-acao="Usar">
+                        <form class="bloco-rodape" method="post" action="<?= $e($url . '/usar') ?>" data-confirm="O bot passa a atender também neste número. Se a loja já usa o QR Code, os avisos continuam por ele até você mudar." data-confirm-titulo="Usar o número oficial?" data-confirm-acao="Usar">
                             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                             <button class="btn btn-primary" type="submit" data-submit-label="Preparando..."><?= Icon::svg('check','icon-sm') ?>Usar nos avisos e no bot</button>
                         </form>
@@ -103,7 +104,7 @@ $url = $base . '/integracoes/meta';
                 <?php if ($envios === []): ?><p>Nenhum envio registrado.</p><?php endif; ?>
                 <a class="btn btn-outline" href="<?= $e($url) ?>">Atualizar</a>
             </section>
-            <section class="bloco"><h2>Desconectar</h2><p>Remove a credencial local, sem excluir seu número da Meta.<?= $emUso ? ' Os avisos de pedido e o bot param.' : '' ?></p>
+            <section class="bloco"><h2>Desconectar</h2><p>Remove a credencial local, sem excluir seu número da Meta.<?= $emUso ? ' Os avisos e o bot param de usar este número.' : '' ?></p>
                 <form method="post" action="<?= $e($url . '/desconectar') ?>">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <button class="btn btn-outline" type="submit">Desconectar do Deliveryzim</button>

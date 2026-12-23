@@ -12,7 +12,10 @@ $data = static fn (?string $v): string => $v ? date('d/m/Y H:i', (int) strtotime
 $statusIntegracao = $integracao['status'];
 $numero = (string) ($integracao['dados']['numero'] ?? '');
 $plataforma = !empty($plataforma);
-$oficial = !$plataforma && \Cardapim\Modules\Integracoes\WhatsAppProvedores::oficial($integracao['dados']);
+$whatsapps ??= []; // conexoes em uso: QR Code e oficial
+$oficial = $whatsapps['whatsapp_oficial'] ?? null;
+$mostrarQr = $plataforma || !empty($qrPermitido);
+$conectado = in_array('conectado', array_column($whatsapps, 'status'), true);
 $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
 ?>
 <div class="painel-page painel-page-form<?= $plataforma ? ' integracoes-comunicacao' : '' ?>">
@@ -24,7 +27,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                 ? 'Gerencie o número auxiliar da plataforma, os códigos de acesso e a saúde das filas. As conexões das lojas são independentes.'
                 : 'Conecte o WhatsApp do restaurante para enviar avisos aos clientes e, depois, atender por ele.' ?></p>
         </div>
-        <?php require __DIR__ . '/_status.php'; ?>
+        <?php $statusQr = $statusIntegracao; $statusIntegracao = $mostrarQr ? $statusQr : ($oficial['status'] ?? 'desconectado'); require __DIR__ . '/_status.php'; $statusIntegracao = $statusQr; ?>
     </header>
 
     <?php if ($plataforma && isset($otpConfig, $otpResumo)): ?>
@@ -120,7 +123,18 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
         </section>
     <?php endif; ?>
 
-    <?php if (!$disponivel): ?>
+        <?php if ($oficial): ?>
+        <section class="bloco" id="oficial" aria-labelledby="titulo-oficial">
+            <div class="bloco-cabecalho"><h2 id="titulo-oficial"><?= Icon::svg('shield-check') ?>WhatsApp oficial</h2></div>
+            <?php if ($oficial['ultimo_erro']): ?><div class="notice notice-warning"><?= Icon::svg('circle-exclamation-point') ?><div><p><?= $e((string) $oficial['ultimo_erro']) ?></p></div></div><?php endif; ?>
+            <div class="resumo-linha"><span>Número</span><strong><?= $e(Documento::formatarTelefone((string) ($oficial['dados']['numero'] ?? ''))) ?></strong></div>
+            <div class="bloco-rodape"><a class="btn btn-outline" href="<?= $e($base . '/integracoes/meta') ?>"><?= Icon::svg('settings', 'icon-sm') ?>Abrir WhatsApp oficial</a></div>
+        </section>
+        <?php endif; ?>
+
+    <?php if (!$mostrarQr): ?>
+        <?php // a administracao deixou so o oficial nesta loja ?>
+    <?php elseif (!$disponivel): ?>
         <section class="bloco">
             <div class="lista-vazia">
                 <?= Icon::svg('clock') ?>
@@ -145,17 +159,9 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
             </form>
         </section>
     <?php else: ?>
-        <?php if ($oficial): ?>
-        <section class="bloco" id="conexao" aria-labelledby="titulo-conexao">
-            <div class="bloco-cabecalho"><h2 id="titulo-conexao"><?= Icon::svg('shield-check') ?>WhatsApp oficial</h2></div>
-            <?php if ($integracao['ultimo_erro']): ?><div class="notice notice-warning"><?= Icon::svg('circle-exclamation-point') ?><div><p><?= $e((string) $integracao['ultimo_erro']) ?></p></div></div><?php endif; ?>
-            <div class="resumo-linha"><span>Número</span><strong><?= $e(Documento::formatarTelefone($numero)) ?></strong></div>
-            <div class="bloco-rodape"><a class="btn btn-outline" href="<?= $e($base . '/integracoes/meta') ?>"><?= Icon::svg('settings', 'icon-sm') ?>Abrir WhatsApp oficial</a></div>
-        </section>
-        <?php else: ?>
         <section class="bloco whatsapp-conexao" id="conexao" aria-labelledby="titulo-conexao" aria-live="polite"
                  data-whatsapp-estado="<?= $e($base . '/integracoes/whatsapp/estado') ?>" data-estado-inicial="<?= $e($statusIntegracao) ?>">
-            <div class="bloco-cabecalho"><h2 id="titulo-conexao"><?= Icon::svg('message-circle') ?>Conexão</h2></div>
+            <div class="bloco-cabecalho"><h2 id="titulo-conexao"><?= Icon::svg('message-circle') ?><?= $oficial ? 'WhatsApp por QR Code' : 'Conexão' ?></h2></div>
 
             <div class="whatsapp-painel" data-painel="carregando"<?= $statusIntegracao === 'conectado' ? ' hidden' : '' ?>>
                 <span class="whatsapp-carregando" aria-hidden="true"><?= Icon::svg('loader-circle', 'icon-lg') ?></span>
@@ -229,15 +235,15 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                 <button class="btn btn-outline btn-sm link-perigo" type="submit"><?= Icon::svg('unplug', 'icon-sm') ?><?= $statusIntegracao === 'conectado' ? 'Desconectar' : 'Cancelar conexão' ?></button>
             </form>
         </section>
-        <?php endif; ?>
+    <?php endif; ?>
 
-        <?php if (!$plataforma && isset($avisosLigados)): ?>
+        <?php if ($whatsapps !== [] || (!$plataforma && $mostrarQr && $statusIntegracao !== 'desconectado')): ?>
         <section class="bloco" id="avisos" aria-labelledby="titulo-avisos">
             <div class="bloco-cabecalho">
                 <h2 id="titulo-avisos"><?= Icon::svg('bell') ?>Avisos automáticos para os clientes</h2>
                 <p>Quando o pedido do cardápio online muda de etapa, o cliente recebe uma mensagem deste WhatsApp, com o link para acompanhar. Escolha quais avisos mandar.</p>
             </div>
-            <?php if ($statusIntegracao !== 'conectado'): ?>
+            <?php if (!$conectado): ?>
                 <p class="avisos-nota"><?= Icon::svg('info', 'icon-sm') ?>Os avisos só saem com o WhatsApp conectado. Se ele cair, os avisos esperam e são enviados quando voltar (por até 1 hora).</p>
             <?php endif; ?>
             <form method="post" action="<?= $e($base . '/integracoes/whatsapp/avisos') ?>">
@@ -251,6 +257,11 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                         </label>
                     <?php endforeach; ?>
                 </fieldset>
+                <?php if (count($whatsapps) === 2): ?>
+                    <?= Campo::selecao(['nome' => 'avisos_canal', 'rotulo' => 'Por qual número avisar', 'valor' => $avisosCanal, 'icone' => 'message-circle',
+                        'dica' => 'Pedido fechado com o bot continua na mesma conversa. Pelo oficial, a Meta pode cobrar o aviso.'],
+                        array_map(static fn (string $c): string => \Cardapim\Repositories\Gerencia\IntegracaoRepository::WHATSAPPS[$c] . ' · ' . Documento::formatarTelefone((string) ($whatsapps[$c]['dados']['numero'] ?? '')), array_combine(array_keys($whatsapps), array_keys($whatsapps)))) ?>
+                <?php endif; ?>
                 <div class="bloco-rodape">
                     <button class="btn btn-primary" type="submit" data-submit-label="Salvando..."><?= Icon::svg('save', 'icon-sm') ?>Salvar avisos</button>
                 </div>
@@ -363,7 +374,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
         <?php endif; ?>
         <?php endif; ?>
 
-        <?php if (!$oficial): ?>
+        <?php if ($mostrarQr && $disponivel && $statusIntegracao !== 'desconectado'): ?>
         <section class="bloco" id="teste" aria-labelledby="titulo-teste" data-so-conectado<?= $statusIntegracao === 'conectado' ? '' : ' hidden' ?>>
             <div class="bloco-cabecalho">
                 <h2 id="titulo-teste"><?= Icon::svg('send') ?>Enviar mensagem de teste</h2>
@@ -382,7 +393,6 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
             </form>
         </section>
         <?php endif; ?>
-    <?php endif; ?>
     <?php if ($plataforma && isset($filaWhatsApp)): ?>
         <section class="bloco" id="monitoramento-whatsapp" aria-labelledby="titulo-monitoramento-whatsapp">
             <div class="bloco-cabecalho"><h2 id="titulo-monitoramento-whatsapp"><?= Icon::svg('shield-check') ?>Monitoramento de conexão</h2><p>O sistema acompanha as sessões sem enviar mensagens de teste automáticas.</p></div>

@@ -82,8 +82,12 @@ final class VisaoGeralService
     /** Motivo do alerta quando o WhatsApp da loja precisa de alguem (marcado pelo vigia ou pela tela); null = tudo certo. */
     private function alertaWhatsapp(): ?string
     {
-        $w = (new \Cardapim\Repositories\Gerencia\IntegracaoRepository($this->db))->buscar($this->idRestaurante, 'whatsapp');
-        return $w['status'] === 'erro' ? ($w['ultimo_erro'] ?? 'O WhatsApp da loja está desconectado.') : null;
+        foreach ((new \Cardapim\Repositories\Gerencia\IntegracaoRepository($this->db))->whatsapps($this->idRestaurante) as $w) {
+            if ($w['status'] === 'erro') {
+                return $w['ultimo_erro'] ?? 'O WhatsApp da loja está desconectado.';
+            }
+        }
+        return null;
     }
 
     /** @return array{ativas:int, ocupadas:int, aberto:int} */

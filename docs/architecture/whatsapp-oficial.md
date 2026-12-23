@@ -18,9 +18,22 @@ As duas últimas vêm desligadas. Desligar a conexão impede novas conexões; qu
 
 - **Número só da API:** autoriza na Meta, registra o PIN, inscreve o webhook.
 - **Número do aplicativo:** a Meta devolve só a conta (`waba_id`). O servidor busca o número com `is_on_biz_app`, não registra PIN (já é registrado), inscreve o webhook e chama `smb_app_data`, exigido em até 24 horas. Contatos e histórico não são usados nem guardados: os campos `history` e `smb_app_state_sync` não devem ser assinados.
-- **Usar nos avisos e no bot** (`POST .../meta/usar`): cria os modelos que faltam, encerra o WhatsApp por QR Code, se houver, e grava `integracoes` (provedor `whatsapp`, `dados.provedor = 'meta'`). **Parar de usar** (`.../meta/parar`) desfaz sem desconectar o número.
+- **Usar nos avisos e no bot** (`POST .../meta/usar`): cria os modelos que faltam e grava `integracoes` (provedor `whatsapp_oficial`). O WhatsApp por QR Code (provedor `whatsapp`) não muda. **Parar de usar** (`.../meta/parar`) desfaz sem desconectar o número.
 
 O número é único entre as lojas. A mesma conta (WABA) pode ter números de lojas diferentes. Para trocar de número, desconecte antes.
+
+## Junto com o QR Code
+
+A loja pode usar as duas conexões ao mesmo tempo, em **números diferentes**. O mesmo número nas duas é recusado, porque receberia tudo em dobro.
+
+| O quê | Por onde sai | Onde escolher |
+| --- | --- | --- |
+| Bot | Pelo número em que o cliente escreveu | Bot → Onde o bot atende (`restaurante_bot.canais`: `todos`, `whatsapp`, `whatsapp_oficial`) |
+| Boas-vindas | Pelo número que recebeu | - |
+| Avisos de pedido | Por um número só | WhatsApp → Por qual número avisar (`restaurante_avisos_whatsapp.canal`, padrão QR Code) |
+| Aviso de pedido fechado com o bot | Pela conversa em que foi fechado | - |
+
+Cada número tem sua conversa (`bot_conversas.canal`). Se um cai, o bot segue no outro; os avisos esperam o número escolhido voltar. Um número da loja escrevendo para o outro não aciona o bot. A administração liga e desliga cada conexão por loja em `/painel/restaurantes/{id}` (`whatsapp_qr` e `whatsapp_oficial`).
 
 ## Mensagens
 
@@ -44,4 +57,4 @@ Texto livre só vale até 24 horas depois da última mensagem do cliente (`meta_
 
 ## Banco e testes
 
-Migration aditiva `20261224100000_meta_oficial_lojas.php` (troca o índice único de `waba_id` por um comum). Verificação: `database/verify-meta-restaurantes.php --verify`. Testes: `tests/integration/whatsapp-oficial.php`, `tests/integration/meta-restaurantes.php`, `tests/unit/meta-restaurante.php`.
+Migration aditiva `20261224100000_meta_oficial_lojas.php` (troca o índice único de `waba_id` por um comum). Migration `20261224110000_dois_whatsapps.php`: conexão em cada conversa, aviso e boas-vindas. Verificação: `database/verify-meta-restaurantes.php --verify`. Testes: `tests/integration/whatsapp-oficial.php`, `tests/integration/meta-restaurantes.php`, `tests/unit/meta-restaurante.php`.

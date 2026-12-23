@@ -10,11 +10,14 @@ use Cardapim\Core\Database;
 use Cardapim\Modules\Integracoes\MetaEvento;
 use Cardapim\Modules\Integracoes\MetaOficialApi;
 use Cardapim\Modules\Integracoes\MetaRestauranteApi;
+use Cardapim\Modules\Integracoes\WahaApi;
 use Cardapim\Modules\Integracoes\WhatsAppProvedores;
 use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Repositories\Gerencia\MetaRestauranteRepository;
 use Cardapim\Repositories\Plataforma\MetaWebhookRepository;
 use Cardapim\Services\Pedidos\AvisosWhatsApp;
+use Cardapim\Services\Pedidos\SaudacaoWhatsApp;
+use Cardapim\Services\Plataforma\MetaRestaurantesConfig;
 use Cardapim\Services\WhatsApp\BotWhatsApp;
 use Cardapim\Services\WhatsApp\WhatsAppOficial;
 use Cardapim\Shared\Http\ClienteHttp;
@@ -88,7 +91,7 @@ try {
 
     /* Conectada mas nao escolhida: nada entra no bot */
     BotWhatsApp::salvar($db, $loja, ['liberado' => 1, 'ativo' => 1, 'pausado_ate' => null, 'espera_max' => 0]);
-    $integracoes->limpar($loja, 'whatsapp');
+    $integracoes->limpar($loja, 'whatsapp_oficial');
     WhatsAppOficial::receber($db, $valor(['messages' => [$msg('oi', 'A0')]]));
     $ok($conversas() === 0 && !WhatsAppOficial::emUso($db, $loja), 'so vale depois que a loja escolhe usar');
 
@@ -192,33 +195,121 @@ try {
     $graph = new MetaRestauranteApi($http);
     $ok(WhatsAppOficial::manter($db, $graph) === 1 && WhatsAppOficial::manter($db, $graph) === 0, 'confere uma vez, nao a cada minuto');
     $conta = $contas->buscar($loja);
-    $ok(Cripto::decifrar($conta['credenciais']) === $novo && $integracoes->credenciais($loja, 'whatsapp')['token'] === $novo && strtotime($conta['expira_em']) > time() + 59 * 86400 - 60 && $conta['alerta'] === null, 'renova sozinho e troca no canal em uso');
+    $ok(Cripto::decifrar($conta['credenciais']) === $novo && $integracoes->credenciais($loja, 'whatsapp_oficial')['token'] === $novo && strtotime($conta['expira_em']) > time() + 59 * 86400 - 60 && $conta['alerta'] === null, 'renova sozinho e troca no canal em uso');
 
     /* Nao renovou: avisa perto do fim, sem parar; vencida: para e avisa */
     $http->respostas = ['input_token=' => [200, ['data' => ['is_valid' => true, 'expires_at' => time() + 5 * 86400]]], 'fb_exchange_token' => [400, ['error' => ['code' => 1]]]];
     $venceEm(5);
     WhatsAppOficial::manter($db, $graph);
-    $ok(str_contains((string) $contas->buscar($loja)['alerta'], 'vence em') && $integracoes->buscar($loja, 'whatsapp')['status'] === 'conectado', 'perto de vencer: avisa e segue funcionando');
+    $ok(str_contains((string) $contas->buscar($loja)['alerta'], 'vence em') && $integracoes->buscar($loja, 'whatsapp_oficial')['status'] === 'conectado', 'perto de vencer: avisa e segue funcionando');
     $http->respostas = ['input_token=' => [200, ['data' => ['is_valid' => false]]]];
     $venceEm(-1);
     WhatsAppOficial::manter($db, $graph);
-    $ok($integracoes->buscar($loja, 'whatsapp')['status'] === 'erro', 'vencida: a loja ve o alerta');
+    $ok($integracoes->buscar($loja, 'whatsapp_oficial')['status'] === 'erro', 'vencida: a loja ve o alerta');
     WhatsAppOficial::ligar($db, $loja, $contas->buscar($loja), $novo);
     $http->respostas = ['input_token=' => [503, []]];
     $venceEm(5);
     WhatsAppOficial::manter($db, $graph);
-    $ok($integracoes->buscar($loja, 'whatsapp')['status'] === 'conectado', 'Meta fora do ar nao derruba a loja');
+    $ok($integracoes->buscar($loja, 'whatsapp_oficial')['status'] === 'conectado', 'Meta fora do ar nao derruba a loja');
 
     /* Desconectou no aplicativo do celular */
     WhatsAppOficial::receber($db, ['id' => $waba, 'changes' => [['field' => 'account_update', 'value' => ['event' => 'PARTNER_REMOVED', 'waba_info' => ['waba_id' => $waba]]]]]);
-    $ok($integracoes->buscar($loja, 'whatsapp')['ultimo_erro'] === WhatsAppOficial::ALERTA_REMOVIDO, 'desconexao pelo celular vira alerta');
+    $ok($integracoes->buscar($loja, 'whatsapp_oficial')['ultimo_erro'] === WhatsAppOficial::ALERTA_REMOVIDO, 'desconexao pelo celular vira alerta');
     WhatsAppOficial::receber($db, ['id' => $waba, 'changes' => [['field' => 'account_update', 'value' => ['event' => 'ACCOUNT_RECONNECTED']]]]);
-    $ok($integracoes->buscar($loja, 'whatsapp')['status'] === 'conectado', 'reconexao tira o alerta');
+    $ok($integracoes->buscar($loja, 'whatsapp_oficial')['status'] === 'conectado', 'reconexao tira o alerta');
 
-    /* Deixar de usar */
+    /* Os dois numeros juntos: QR Code e oficial */
+    $wahaFalso = new class extends WahaApi {
+        public array $enviadas = [];
+        public function configurado(): bool { return true; }
+        public function visto(string $sessao, string $chat, array $ids): void {}
+        public function digitando(string $sessao, string $chat, bool $ligar): void {}
+        public function numeroDoLid(string $sessao, string $lid): ?string { return null; }
+        public function enviarTexto(string $sessao, string $token, string $telefone, string $mensagem): void { $this->enviadas[] = $telefone; }
+    };
+    $integracoes->salvar($loja, 'whatsapp', ['status' => 'conectado', 'credenciais' => ['token' => 'tok'], 'dados' => ['sessao' => WhatsAppProvedores::novaSessao($loja), 'provedor' => 'waha', 'numero' => '5585966665555']]);
+    $ok(array_keys($integracoes->whatsapps($loja)) === ['whatsapp', 'whatsapp_oficial'], 'QR Code e oficial conectados juntos');
+    $sessaoQr = $integracoes->buscar($loja, 'whatsapp')['dados']['sessao'];
+    $sessaoOficial = $integracoes->buscar($loja, 'whatsapp_oficial')['dados']['sessao'];
+    $ok($integracoes->donoDaSessaoWhatsApp($sessaoQr) === ['id' => $loja, 'canal' => 'whatsapp'] && $integracoes->donoDaSessaoWhatsApp($sessaoOficial) === ['id' => $loja, 'canal' => 'whatsapp_oficial'], 'cada sessao sabe a sua conexao');
+
+    $porQr = static fn (string $id, string $de = '5585944443333'): bool => BotWhatsApp::receber($db, $loja, ['id' => 'false_' . $de . '@c.us_' . $id, 'from' => $de . '@c.us', 'fromMe' => false, 'timestamp' => time(), 'body' => 'oi', 'hasMedia' => false]);
+    $porOficial = static fn (string $id, string $de = '5585944443333') => WhatsAppOficial::receber($db, $valor(['messages' => [$msg('oi', $id, $de)]]));
+    $canais = static fn (string $tel = '5585944443333'): string => (string) $db->query("SELECT GROUP_CONCAT(canal ORDER BY canal) FROM bot_conversas WHERE id_restaurante = $loja AND telefone = '$tel'")->fetchColumn();
+    $limpar = static fn () => $db->exec("DELETE FROM bot_conversas WHERE id_restaurante = $loja");
+    $limpar();
+    $porQr('Q1');
+    $porOficial('OF1');
+    $ok($canais() === 'whatsapp,whatsapp_oficial', 'o mesmo cliente tem uma conversa em cada numero');
+    $db->exec("UPDATE bot_conversas SET processar_em = NULL WHERE id_restaurante = $loja AND canal = 'whatsapp'");
+    $http->chamadas = [];
+    $http->respostas = [];
+    $rodar();
+    $ok(count($http->enviadas()) === 1 && $wahaFalso->enviadas === [], 'conversa do oficial responde pelo oficial');
+    $db->exec("UPDATE bot_conversas SET processar_em = '" . date('Y-m-d H:i:s', time() - 1) . "' WHERE id_restaurante = $loja AND canal = 'whatsapp'");
+    foreach (range(0, BotWhatsApp::SLOTS - 1) as $s) {
+        BotWhatsApp::processarFila($db, $s, null, $wahaFalso);
+    }
+    $ok($wahaFalso->enviadas === ['5585944443333'], 'conversa do QR Code responde pelo QR Code');
+
+    foreach (['whatsapp' => 'QR Code', 'whatsapp_oficial' => 'oficial'] as $so => $nome) {
+        $limpar();
+        BotWhatsApp::salvar($db, $loja, ['canais' => $so]);
+        $porQr('S1' . $so);
+        $porOficial('S2');
+        $ok($canais() === $so, "bot so no $nome: o outro numero fica sem bot");
+    }
+    BotWhatsApp::salvar($db, $loja, ['canais' => 'todos']);
+    $limpar();
+    $porQr('L1', '5585999990000');
+    $porOficial('L2', '5585966665555');
+    $ok((int) $db->query("SELECT COUNT(*) FROM bot_conversas WHERE id_restaurante = $loja")->fetchColumn() === 0, 'um numero da loja nao conversa com o bot do outro');
+
+    /* Avisos: um numero so, a escolha da loja; pedido do bot segue na conversa dele */
+    $enviarAviso = static function (int $id) use ($db, $loja, $http): string {
+        $db->exec("DELETE FROM pedido_avisos WHERE id_restaurante = $loja");
+        AvisosWhatsApp::enfileirar($db, $loja, $id, 'recebido');
+        $http->chamadas = [];
+        // Sem provedor injetado: a conexao escolhida aparece no erro de cada uma (nada sai para a internet).
+        AvisosWhatsApp::enviarPendentes($db, $loja, 5);
+        return (string) $db->query("SELECT CONCAT(status, '|', COALESCE(ultimo_erro, '')) FROM pedido_avisos WHERE id_restaurante = $loja")->fetchColumn();
+    };
+    $ok(AvisosWhatsApp::canal($db, $loja) === 'whatsapp', 'avisos saem pelo QR Code por padrao');
+    $integracoes->salvar($loja, 'whatsapp', ['status' => 'erro']);
+    $ok(str_contains($enviarAviso($pedido('85933332222')), 'desconectado'), 'QR Code caido: o aviso espera, nao vai pelo oficial sem a loja pedir');
+    $integracoes->salvar($loja, 'whatsapp', ['status' => 'conectado']);
+    AvisosWhatsApp::salvarCanal($db, $loja, 'whatsapp_oficial');
+    $integracoes->salvar($loja, 'whatsapp_oficial', ['status' => 'erro']);
+    $ok(AvisosWhatsApp::canal($db, $loja) === 'whatsapp_oficial' && str_contains($enviarAviso($pedido('85933332222')), 'desconectado'), 'avisos pelo oficial quando a loja escolhe');
+    AvisosWhatsApp::salvarCanal($db, $loja, 'qualquer');
+    $ok(AvisosWhatsApp::canal($db, $loja) === 'whatsapp_oficial', 'escolha invalida nao grava');
+    AvisosWhatsApp::salvarCanal($db, $loja, 'whatsapp');
+    $limpar();
+    $integracoes->salvar($loja, 'whatsapp_oficial', ['status' => 'conectado']);
+    $porOficial('PB', '5585922221111');
+    $integracoes->salvar($loja, 'whatsapp_oficial', ['status' => 'erro']);
+    $doBot = $pedido('85922221111');
+    $db->exec("UPDATE pedidos SET origem = 'whatsapp' WHERE id = $doBot");
+    $ok(str_contains($enviarAviso($doBot), 'desconectado'), 'pedido fechado com o bot avisa pela conversa dele');
+
+    /* Boas-vindas saem pelo numero que recebeu */
+    $integracoes->salvar($loja, 'whatsapp_oficial', ['status' => 'conectado']);
+    BotWhatsApp::salvar($db, $loja, ['ativo' => 0]);
+    SaudacaoWhatsApp::salvar($db, $loja, true, 'Oi {{cardapio}}');
+    $db->exec("DELETE FROM whatsapp_saudacao_diaria WHERE id_restaurante = $loja");
+    $porOficial('BV', '5585911112222');
+    $ok($db->query("SELECT canal FROM whatsapp_saudacao_diaria WHERE id_restaurante = $loja")->fetchColumn() === 'whatsapp_oficial', 'boas-vindas pelo numero que recebeu');
+
+    /* Deixar de usar um nao mexe no outro */
     $ok(WhatsAppOficial::desligar($db, $loja) && !WhatsAppOficial::emUso($db, $loja) && !empty($contas->buscar($loja)['credenciais']), 'parar de usar mantem o numero conectado');
-    $integracoes->salvar($loja, 'whatsapp', ['status' => 'conectado', 'dados' => ['sessao' => WhatsAppProvedores::novaSessao($loja), 'provedor' => 'waha']]);
-    $ok(!WhatsAppOficial::desligar($db, $loja) && $integracoes->buscar($loja, 'whatsapp')['status'] === 'conectado', 'nao mexe no WhatsApp por QR Code');
+    $ok($integracoes->buscar($loja, 'whatsapp')['status'] === 'conectado', 'nao mexe no WhatsApp por QR Code');
+
+    /* Administracao desliga o oficial em uma loja so */
+    $config = new MetaRestaurantesConfig($db);
+    $config->salvar('1234567890', '9876543210', 'restaurante-modelo-cardapim', true, true);
+    $ok($config->liberado('restaurante-modelo-cardapim'), 'liberado para todas');
+    $db->exec("UPDATE restaurantes SET whatsapp_oficial = 0 WHERE id = $loja");
+    $ok(!$config->liberado('restaurante-modelo-cardapim'), 'desligado nesta loja');
     echo "OK: WhatsApp oficial das lojas.\n";
 } finally {
     $db->rollBack();

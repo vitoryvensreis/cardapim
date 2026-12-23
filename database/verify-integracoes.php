@@ -18,7 +18,7 @@ try {
         return $q->fetchAll(PDO::FETCH_KEY_PAIR);
     };
     $i = $colunas('integracoes');
-    if (($i['provedor'] ?? '') !== "enum('ifood','asaas','whatsapp')" || ($i['status'] ?? '') !== "enum('desconectado','pendente','conectado','erro')"
+    if (($i['provedor'] ?? '') !== "enum('ifood','asaas','whatsapp','whatsapp_oficial')" || ($i['status'] ?? '') !== "enum('desconectado','pendente','conectado','erro')"
         || ($i['credenciais'] ?? '') !== 'text' || ($i['webhook_id'] ?? '') !== 'char(32)') {
         throw new RuntimeException('Colunas de integracoes incorretas.');
     }

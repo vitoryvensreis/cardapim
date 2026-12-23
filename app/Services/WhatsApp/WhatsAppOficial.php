@@ -24,10 +24,13 @@ use Throwable;
 /**
  * WhatsApp oficial (Meta) como canal da loja: liga nos avisos e no bot, recebe as mensagens, cuida da regra das
  * 24 horas e renova a autorizacao (docs/architecture/whatsapp-oficial.md).
- * O canal em uso fica em integracoes (provedor whatsapp, dados.provedor = meta): bot, avisos e boas-vindas nao mudam.
+ * Fica em integracoes (provedor whatsapp_oficial), separado do WhatsApp por QR Code (provedor whatsapp): a loja pode
+ * usar os dois juntos, em numeros diferentes.
  */
 final class WhatsAppOficial
 {
+    public const CANAL = 'whatsapp_oficial';
+
     /** Modelos dos avisos: evento => [texto, exemplos]. {{1}} loja, {{2}} numero do pedido, {{3}} link. Mudou o texto? Mude o PREFIXO. */
     public const MODELOS = [
         'recebido' => ['Olá! Aqui é da loja {{1}}. Recebemos o seu pedido {{2}}. Acompanhe cada etapa por este link: {{3}} . Se precisar, responda esta mensagem.', []],
@@ -51,15 +54,14 @@ final class WhatsAppOficial
     /** A loja usa o canal oficial nos avisos e no bot? */
     public static function emUso(PDO $db, int $loja): bool
     {
-        $i = (new IntegracaoRepository($db))->buscar($loja, 'whatsapp');
-        return $i['status'] !== 'desconectado' && WhatsAppProvedores::oficial($i['dados']);
+        return (new IntegracaoRepository($db))->buscar($loja, self::CANAL)['status'] !== 'desconectado';
     }
 
-    /** Passa os avisos e o bot para o numero oficial (quem chama ja encerrou o WhatsApp por QR Code). @param array<string,mixed> $conta meta_restaurantes */
+    /** Liga o numero oficial ao bot, as boas-vindas e aos avisos. O WhatsApp por QR Code nao muda. @param array<string,mixed> $conta meta_restaurantes */
     public static function ligar(PDO $db, int $loja, array $conta, string $token): void
     {
         $agora = date('Y-m-d H:i:s');
-        (new IntegracaoRepository($db))->salvar($loja, 'whatsapp', [
+        (new IntegracaoRepository($db))->salvar($loja, self::CANAL, [
             'status' => 'conectado',
             'credenciais' => ['token' => $token],
             'dados' => ['provedor' => WhatsAppProvedores::META, 'sessao' => WhatsAppProvedores::novaSessao($loja), 'phone_id' => (string) $conta['phone_id'],
@@ -72,7 +74,7 @@ final class WhatsAppOficial
     {
         $usa = self::emUso($db, $loja);
         if ($usa) {
-            (new IntegracaoRepository($db))->limpar($loja, 'whatsapp');
+            (new IntegracaoRepository($db))->limpar($loja, self::CANAL);
         }
         return $usa;
     }
@@ -98,7 +100,7 @@ final class WhatsAppOficial
         foreach ($contas->contasPorWaba((string) ($entry['id'] ?? '')) as $conta) {
             $loja = (int) $conta['id_restaurante'];
             $phone = (string) $conta['phone_id'];
-            $dados = $repo->buscar($loja, 'whatsapp')['dados'];
+            $dados = $repo->buscar($loja, self::CANAL)['dados'];
             if (!WhatsAppProvedores::oficial($dados) || ($dados['phone_id'] ?? null) !== $phone) {
                 continue;
             }
@@ -110,7 +112,7 @@ final class WhatsAppOficial
                 if (!$m['payload']['fromMe']) {
                     self::abrirJanela($db, $loja, (string) $m['payload']['from'], $m['payload']['timestamp']);
                 }
-                if (BotWhatsApp::receber($db, $loja, $m['payload'])) {
+                if (BotWhatsApp::receber($db, $loja, $m['payload'], null, self::CANAL)) {
                     continue;
                 }
                 $evento = EventoWaha::paraSaudacao($m);
@@ -254,7 +256,7 @@ final class WhatsAppOficial
                 if ($s['valido'] && ($s['expira'] === null || $s['expira'] > $expira + 86400) && $contas->trocarToken($conta, $novo)) {
                     $expira = $s['expira'];
                     if (self::emUso($db, $loja)) {
-                        (new IntegracaoRepository($db))->salvar($loja, 'whatsapp', ['credenciais' => ['token' => $novo]]);
+                        (new IntegracaoRepository($db))->salvar($loja, self::CANAL, ['credenciais' => ['token' => $novo]]);
                     }
                 }
             } catch (IntegracaoErro) {
@@ -276,7 +278,7 @@ final class WhatsAppOficial
     {
         (new MetaRestauranteRepository($db))->alerta($loja, $alerta);
         if (self::emUso($db, $loja)) {
-            (new IntegracaoRepository($db))->salvar($loja, 'whatsapp', ['status' => $alerta === null ? 'conectado' : 'erro', 'ultimo_erro' => $alerta]);
+            (new IntegracaoRepository($db))->salvar($loja, self::CANAL, ['status' => $alerta === null ? 'conectado' : 'erro', 'ultimo_erro' => $alerta]);
         }
     }
 }

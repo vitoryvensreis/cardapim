@@ -46,17 +46,20 @@ final class BotWhatsApp
     /** Marca (coluna modelo) do aviso de loja fechada: sai um por periodo fechado. */
     private const FECHADO = 'fechado';
 
-    /** @return array{liberado:bool,ativo:bool,pausado_ate:?string,espera_max:int,nome:?string,informacoes:?string,ignorar:?string} */
+    /** Onde o bot atende, quando a loja tem os dois numeros. */
+    public const CANAIS = ['todos' => 'Nos dois números', 'whatsapp' => 'Só no WhatsApp por QR Code', 'whatsapp_oficial' => 'Só no WhatsApp oficial'];
+
+    /** @return array{liberado:bool,ativo:bool,canais:string,pausado_ate:?string,espera_max:int,nome:?string,informacoes:?string,ignorar:?string} */
     public static function config(PDO $db, int $loja): array
     {
         $r = false;
         if (Esquema::tem($db, 'bot_whatsapp')) {
-            $q = $db->prepare('SELECT liberado, ativo, pausado_ate, espera_max, nome, informacoes, ignorar FROM restaurante_bot WHERE id_restaurante = ?');
+            $q = $db->prepare('SELECT liberado, ativo, canais, pausado_ate, espera_max, nome, informacoes, ignorar FROM restaurante_bot WHERE id_restaurante = ?');
             $q->execute([$loja]);
             $r = $q->fetch(PDO::FETCH_ASSOC);
         }
         $r = $r === false ? [] : $r;
-        return ['liberado' => (int) ($r['liberado'] ?? 0) === 1, 'ativo' => (int) ($r['ativo'] ?? 0) === 1, 'pausado_ate' => $r['pausado_ate'] ?? null,
+        return ['liberado' => (int) ($r['liberado'] ?? 0) === 1, 'ativo' => (int) ($r['ativo'] ?? 0) === 1, 'canais' => $r['canais'] ?? 'todos', 'pausado_ate' => $r['pausado_ate'] ?? null,
             'espera_max' => (int) ($r['espera_max'] ?? 180),
             'nome' => $r['nome'] ?? null, 'informacoes' => $r['informacoes'] ?? null, 'ignorar' => $r['ignorar'] ?? null];
     }
@@ -67,10 +70,10 @@ final class BotWhatsApp
         return $c['liberado'] && $c['ativo'];
     }
 
-    /** @param array<string,mixed> $campos liberado, ativo, pausado_ate, espera_max, nome, informacoes, ignorar */
+    /** @param array<string,mixed> $campos liberado, ativo, canais, pausado_ate, espera_max, nome, informacoes, ignorar */
     public static function salvar(PDO $db, int $loja, array $campos): void
     {
-        $campos = array_intersect_key($campos, array_flip(['liberado', 'ativo', 'pausado_ate', 'espera_max', 'nome', 'informacoes', 'ignorar']));
+        $campos = array_intersect_key($campos, array_flip(['liberado', 'ativo', 'canais', 'pausado_ate', 'espera_max', 'nome', 'informacoes', 'ignorar']));
         $db->prepare('INSERT IGNORE INTO restaurante_bot (id_restaurante) VALUES (?)')->execute([$loja]);
         if ($campos !== []) {
             $db->prepare('UPDATE restaurante_bot SET ' . implode(' = ?, ', array_keys($campos)) . ' = ? WHERE id_restaurante = ?')
@@ -82,12 +85,12 @@ final class BotWhatsApp
      * Mensagem que chegou (ou que a loja enviou pelo celular). true = o bot cuida dela e as boas-vindas nao saem.
      * @param array<string,mixed> $p payload do WAHA, ou da Meta ja convertido por MetaEvento (assinatura ja conferida)
      */
-    public static function receber(PDO $db, int $loja, array $p, ?DateTimeImmutable $agora = null): bool
+    public static function receber(PDO $db, int $loja, array $p, ?DateTimeImmutable $agora = null, string $canal = 'whatsapp'): bool
     {
         try {
             $agora ??= new DateTimeImmutable('now');
             $c = self::config($db, $loja);
-            if (!$c['liberado'] || !$c['ativo'] || ($c['pausado_ate'] !== null && $c['pausado_ate'] > $agora->format('Y-m-d H:i:s'))) {
+            if (!$c['liberado'] || !$c['ativo'] || !in_array($c['canais'], ['todos', $canal], true) || ($c['pausado_ate'] !== null && $c['pausado_ate'] > $agora->format('Y-m-d H:i:s'))) {
                 return false;
             }
             $id = is_string($p['id'] ?? null) ? $p['id'] : '';
@@ -96,8 +99,8 @@ final class BotWhatsApp
                 return false;
             }
             return $m[1] === 'true'
-                ? self::daLoja($db, $loja, $m[2], $id, $p, $agora)
-                : self::doCliente($db, $loja, $m[2], $id, $p, $agora, $c['ignorar'], $c['espera_max']);
+                ? self::daLoja($db, $loja, $canal, $m[2], $id, $p, $agora)
+                : self::doCliente($db, $loja, $canal, $m[2], $id, $p, $agora, $c['ignorar'], $c['espera_max']);
         } catch (Throwable $e) {
             error_log('[Deliveryzim] Bot: mensagem nao registrada (' . get_class($e) . ').');
             return false;
@@ -105,10 +108,10 @@ final class BotWhatsApp
     }
 
     /** @param array<string,mixed> $p */
-    private static function doCliente(PDO $db, int $loja, string $chat, string $id, array $p, DateTimeImmutable $agora, ?string $ignorar, int $esperaMax): bool
+    private static function doCliente(PDO $db, int $loja, string $canal, string $chat, string $id, array $p, DateTimeImmutable $agora, ?string $ignorar, int $esperaMax): bool
     {
         $telefone = self::telefone($chat, $p);
-        if (self::ignorado($ignorar, $telefone)) {
+        if (self::ignorado($ignorar, $telefone) || self::numeroDaLoja($db, $loja, $telefone)) {
             return true;
         }
         $texto = self::texto($p);
@@ -116,7 +119,7 @@ final class BotWhatsApp
             return true; // reacao, enquete, mensagem apagada: nada a responder
         }
         $hora = $agora->format('Y-m-d H:i:s');
-        $conversa = self::conversa($db, $loja, $chat, $telefone, $hora);
+        $conversa = self::conversa($db, $loja, $canal, $chat, $telefone, $hora);
         $q = $db->prepare("INSERT IGNORE INTO bot_mensagens (id_restaurante, id_conversa, id_externo, autor, texto, criado_em) VALUES (?, ?, ?, 'cliente', ?, ?)");
         $q->execute([$loja, $conversa, $id, $texto, $hora]);
         if ($q->rowCount() === 1) {
@@ -160,14 +163,14 @@ final class BotWhatsApp
      * Resposta automatica do WhatsApp Business chega colada na do cliente (ate 4 s) e nao conta como pessoa.
      * @param array<string,mixed> $p
      */
-    private static function daLoja(PDO $db, int $loja, string $chat, string $id, array $p, DateTimeImmutable $agora): bool
+    private static function daLoja(PDO $db, int $loja, string $canal, string $chat, string $id, array $p, DateTimeImmutable $agora): bool
     {
         if (($p['source'] ?? null) !== 'app') {
             return true;
         }
         $hora = $agora->format('Y-m-d H:i:s');
         $telefone = str_ends_with($chat, '@c.us') ? substr($chat, 0, -5) : null;
-        $conversa = self::conversa($db, $loja, $chat, $telefone, $hora);
+        $conversa = self::conversa($db, $loja, $canal, $chat, $telefone, $hora);
         $q = $db->prepare("SELECT MAX(criado_em) FROM bot_mensagens WHERE id_conversa = ? AND autor = 'cliente'");
         $q->execute([$conversa]);
         $ultima = $q->fetchColumn();
@@ -187,11 +190,11 @@ final class BotWhatsApp
             ->execute([$ate, mb_substr($motivo, 0, 160), $conversa, $loja]);
     }
 
-    /** Conversa da loja com este contato (cria na primeira vez). O mesmo numero pode vir como telefone ou como LID. */
-    private static function conversa(PDO $db, int $loja, string $chat, ?string $telefone, string $hora): int
+    /** Conversa da loja com este contato neste numero da loja (cria na primeira vez). O mesmo numero pode vir como telefone ou como LID. */
+    private static function conversa(PDO $db, int $loja, string $canal, string $chat, ?string $telefone, string $hora): int
     {
-        $q = $db->prepare('SELECT id, telefone FROM bot_conversas WHERE id_restaurante = ? AND (chat = ?' . ($telefone !== null ? ' OR telefone = ?' : '') . ') ORDER BY chat = ? DESC, id DESC LIMIT 1');
-        $q->execute([$loja, $chat, ...($telefone !== null ? [$telefone] : []), $chat]);
+        $q = $db->prepare('SELECT id, telefone FROM bot_conversas WHERE id_restaurante = ? AND canal = ? AND (chat = ?' . ($telefone !== null ? ' OR telefone = ?' : '') . ') ORDER BY chat = ? DESC, id DESC LIMIT 1');
+        $q->execute([$loja, $canal, $chat, ...($telefone !== null ? [$telefone] : []), $chat]);
         $r = $q->fetch(PDO::FETCH_ASSOC);
         if ($r !== false) {
             if ($r['telefone'] === null && $telefone !== null) {
@@ -199,11 +202,26 @@ final class BotWhatsApp
             }
             return (int) $r['id'];
         }
-        $db->prepare('INSERT IGNORE INTO bot_conversas (id_restaurante, chat, telefone, ultima_em, criado_em) VALUES (?, ?, ?, ?, ?)')
-            ->execute([$loja, $chat, $telefone, $hora, $hora]);
-        $q = $db->prepare('SELECT id FROM bot_conversas WHERE id_restaurante = ? AND chat = ?');
-        $q->execute([$loja, $chat]);
+        $db->prepare('INSERT IGNORE INTO bot_conversas (id_restaurante, canal, chat, telefone, ultima_em, criado_em) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$loja, $canal, $chat, $telefone, $hora, $hora]);
+        $q = $db->prepare('SELECT id FROM bot_conversas WHERE id_restaurante = ? AND canal = ? AND chat = ?');
+        $q->execute([$loja, $canal, $chat]);
         return (int) $q->fetchColumn();
+    }
+
+    /** Um numero da loja escrevendo para o outro: sem isto, os dois bots conversariam entre si. */
+    private static function numeroDaLoja(PDO $db, int $loja, ?string $telefone): bool
+    {
+        $contato = $telefone === null ? null : WhatsAppOficial::contato($telefone);
+        if ($contato === null) {
+            return false;
+        }
+        foreach ((new IntegracaoRepository($db))->whatsapps($loja) as $i) {
+            if (WhatsAppOficial::contato((string) ($i['dados']['numero'] ?? '')) === $contato) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Numero real do contato, quando o evento traz (LID nao e telefone). @param array<string,mixed> $p */
@@ -286,7 +304,7 @@ final class BotWhatsApp
         $config = self::config($db, $loja);
         $conversa = self::buscarConversa($db, $loja, $id);
         $perfil = (new PerfilRepository($db))->buscar($loja);
-        if (!$config['liberado'] || !$config['ativo'] || $conversa === null || self::pausada($conversa['pausado_ate']) || self::pausada($config['pausado_ate'])
+        if (!$config['liberado'] || !$config['ativo'] || $conversa === null || !in_array($config['canais'], ['todos', $conversa['canal']], true) || self::pausada($conversa['pausado_ate']) || self::pausada($config['pausado_ate'])
             || ($perfil['status_rest'] ?? '') !== 'ativo') {
             return;
         }
@@ -300,9 +318,9 @@ final class BotWhatsApp
             return;
         }
         $repo = new IntegracaoRepository($db);
-        $integracao = $repo->buscar($loja, 'whatsapp');
+        $integracao = $repo->buscar($loja, $conversa['canal']);
         $sessao = $integracao['dados']['sessao'] ?? null;
-        $token = $repo->credenciais($loja, 'whatsapp')['token'] ?? null;
+        $token = $repo->credenciais($loja, $conversa['canal'])['token'] ?? null;
         if (!in_array($integracao['status'], ['conectado', 'erro'], true) || !is_string($sessao) || !is_string($token) || WhatsAppProvedores::legado($integracao['dados'])) {
             return;
         }
@@ -436,10 +454,10 @@ final class BotWhatsApp
         return $ate !== null && $ate > date('Y-m-d H:i:s');
     }
 
-    /** @return array{chat:string,telefone:?string,sacola:?string,fechamento:?string,pausado_ate:?string}|null */
+    /** @return array{canal:string,chat:string,telefone:?string,sacola:?string,fechamento:?string,pausado_ate:?string}|null */
     private static function buscarConversa(PDO $db, int $loja, int $id): ?array
     {
-        $q = $db->prepare('SELECT chat, telefone, sacola, fechamento, pausado_ate FROM bot_conversas WHERE id = ? AND id_restaurante = ?');
+        $q = $db->prepare('SELECT canal, chat, telefone, sacola, fechamento, pausado_ate FROM bot_conversas WHERE id = ? AND id_restaurante = ?');
         $q->execute([$id, $loja]);
         return $q->fetch(PDO::FETCH_ASSOC) ?: null;
     }
@@ -459,7 +477,7 @@ final class BotWhatsApp
     /** @return array{esperando:list<array<string,mixed>>, duvidas:list<array<string,mixed>>, conversas:int, respostas:int} */
     public static function resumo(PDO $db, int $loja): array
     {
-        $q = $db->prepare("SELECT id, telefone, motivo_pausa, ultima_em FROM bot_conversas
+        $q = $db->prepare("SELECT id, canal, telefone, motivo_pausa, ultima_em FROM bot_conversas
             WHERE id_restaurante = ? AND pausado_ate > ? AND motivo_pausa <> 'Alguém da loja respondeu' ORDER BY ultima_em DESC LIMIT 20");
         $q->execute([$loja, date('Y-m-d H:i:s')]);
         $esperando = $q->fetchAll(PDO::FETCH_ASSOC);
@@ -475,14 +493,15 @@ final class BotWhatsApp
     /** Lojas com WhatsApp conectado ou ja liberadas, com o uso do mes (painel da plataforma). @return list<array<string,mixed>> */
     public static function lojas(PDO $db): array
     {
-        $q = $db->prepare("SELECT r.id, r.nome, r.slug, COALESCE(b.liberado, 0) AS liberado, COALESCE(b.ativo, 0) AS ativo, COALESCE(i.status, 'desconectado') AS whatsapp,
+        $q = $db->prepare("SELECT r.id, r.nome, r.slug, COALESCE(b.liberado, 0) AS liberado, COALESCE(b.ativo, 0) AS ativo, IF(i.conectado = 1, 'conectado', IF(i.conectado = 0, 'erro', 'desconectado')) AS whatsapp,
                 COALESCE(m.respostas, 0) AS respostas, COALESCE(m.entrada, 0) AS entrada, COALESCE(m.saida, 0) AS saida
             FROM restaurantes r
             LEFT JOIN restaurante_bot b ON b.id_restaurante = r.id
-            LEFT JOIN integracoes i ON i.id_restaurante = r.id AND i.provedor = 'whatsapp'
+            LEFT JOIN (SELECT id_restaurante, MAX(status = 'conectado') AS conectado FROM integracoes
+                WHERE provedor IN ('whatsapp', 'whatsapp_oficial') AND status IN ('conectado', 'erro') GROUP BY id_restaurante) i ON i.id_restaurante = r.id
             LEFT JOIN (SELECT id_restaurante, COUNT(*) AS respostas, SUM(tokens_entrada) AS entrada, SUM(tokens_saida) AS saida
                 FROM bot_mensagens WHERE autor = 'bot' AND criado_em >= ? GROUP BY id_restaurante) m ON m.id_restaurante = r.id
-            WHERE r.status_rest = 'ativo' AND (b.liberado = 1 OR i.status IN ('conectado', 'erro'))
+            WHERE r.status_rest = 'ativo' AND (b.liberado = 1 OR i.conectado IS NOT NULL)
             ORDER BY COALESCE(b.liberado, 0) DESC, r.nome LIMIT 500");
         $q->execute([date('Y-m-01 00:00:00')]);
         return $q->fetchAll(PDO::FETCH_ASSOC);

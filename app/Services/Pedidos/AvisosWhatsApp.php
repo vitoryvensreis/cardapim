@@ -107,8 +107,7 @@ final class AvisosWhatsApp
                     return false;
                 }
             }
-            $integracao = (new IntegracaoRepository($db))->buscar($idRestaurante, 'whatsapp');
-            if (!in_array($integracao['status'], ['conectado', 'erro'], true)) {
+            if ((new IntegracaoRepository($db))->whatsapps($idRestaurante) === []) {
                 return false;
             }
             $link = BaseIntegracao::urlPublica('/' . $p['restaurante_slug'] . '/pedido/' . (int) $p['id']);
@@ -171,6 +170,31 @@ final class AvisosWhatsApp
         return $loja . "\nSeu pedido " . $n . ' foi atualizado: ' . $link;
     }
 
+    /** Por qual numero saem os avisos quando a loja tem os dois (padrao: QR Code, sem custo por mensagem). */
+    public static function canal(PDO $db, int $loja): string
+    {
+        $q = $db->prepare('SELECT canal FROM restaurante_avisos_whatsapp WHERE id_restaurante = ?');
+        $q->execute([$loja]);
+        $canal = $q->fetchColumn();
+        return is_string($canal) && isset(IntegracaoRepository::WHATSAPPS[$canal]) ? $canal : 'whatsapp';
+    }
+
+    public static function salvarCanal(PDO $db, int $loja, string $canal): void
+    {
+        if (isset(IntegracaoRepository::WHATSAPPS[$canal])) {
+            $db->prepare('UPDATE restaurante_avisos_whatsapp SET canal = ? WHERE id_restaurante = ?')->execute([$canal, $loja]);
+        }
+    }
+
+    /** Pedido fechado com o bot: o aviso segue na mesma conversa. @param array<string,mixed> $emUso */
+    private static function canalDaConversa(PDO $db, int $loja, string $telefone, array $emUso): ?string
+    {
+        $q = $db->prepare('SELECT canal FROM bot_conversas WHERE id_restaurante = ? AND telefone IN (?, ?) ORDER BY ultima_em DESC LIMIT 1');
+        $q->execute([$loja, '55' . $telefone, (string) WhatsAppOficial::contato('55' . $telefone)]);
+        $canal = $q->fetchColumn();
+        return is_string($canal) && isset($emUso[$canal]) ? $canal : null;
+    }
+
     /** Envia a fila do restaurante no fim da requisicao, depois de entregar a resposta (nao atrasa a tela). */
     public static function agendarEnvio(int $idRestaurante): void
     {
@@ -212,7 +236,7 @@ final class AvisosWhatsApp
     private static function enviarLote(PDO $db, int $idRestaurante, int $limite, ?ProvedorWhatsApp $api): int
     {
         $agora = date('Y-m-d H:i:s');
-        $q = $db->prepare("SELECT a.id, a.evento, a.mensagem, a.tentativas, a.ultimo_erro, p.cliente_whatsapp, p.status AS pedido_status
+        $q = $db->prepare("SELECT a.id, a.evento, a.mensagem, a.tentativas, a.ultimo_erro, p.cliente_whatsapp, p.origem, p.status AS pedido_status
             FROM pedido_avisos a JOIN pedidos p ON p.id = a.id_pedido AND p.id_restaurante = a.id_restaurante
             WHERE a.id_restaurante = ? AND a.status = 'pendente' AND a.proxima_tentativa_em <= ? ORDER BY a.id LIMIT " . max(1, min(20, $limite)));
         $q->execute([$idRestaurante, $agora]);
@@ -221,12 +245,8 @@ final class AvisosWhatsApp
             return 0;
         }
         $repo = new IntegracaoRepository($db);
-        $integracao = $repo->buscar($idRestaurante, 'whatsapp');
-        $sessao = $integracao['dados']['sessao'] ?? null;
-        $token = $repo->credenciais($idRestaurante, 'whatsapp')['token'] ?? null;
-        $api ??= WhatsAppProvedores::daIntegracao($integracao['dados']);
-        $pronto = $api->configurado() && $integracao['status'] === 'conectado' && is_string($sessao) && is_string($token) && $token !== ''
-            && !WhatsAppProvedores::legado($integracao['dados']);
+        $emUso = $repo->whatsapps($idRestaurante);
+        $padrao = self::canal($db, $idRestaurante);
         $enviados = 0;
         foreach ($fila as $a) {
             if (($a['ultimo_erro'] ?? null) === self::RESERVA_ENVIO) {
@@ -249,17 +269,24 @@ final class AvisosWhatsApp
                 self::fechar($db, (int) $a['id'], 'ignorado', 'O pedido já passou desta etapa.');
                 continue;
             }
-            if (!$pronto) {
+            $canal = ($a['origem'] === 'whatsapp' ? self::canalDaConversa($db, $idRestaurante, (string) $a['cliente_whatsapp'], $emUso) : null)
+                ?? (isset($emUso[$padrao]) ? $padrao : (string) array_key_first($emUso));
+            $integracao = $emUso[$canal] ?? null;
+            $sessao = $integracao['dados']['sessao'] ?? null;
+            $token = $integracao === null ? null : ($repo->credenciais($idRestaurante, $canal)['token'] ?? null);
+            $envio = $api ?? WhatsAppProvedores::daIntegracao($integracao['dados'] ?? []);
+            if ($integracao === null || !$envio->configurado() || $integracao['status'] !== 'conectado' || !is_string($sessao) || !is_string($token) || $token === ''
+                || WhatsAppProvedores::legado($integracao['dados'])) {
                 self::falhou($db, (int) $a['id'], $tentativa, 'O WhatsApp do restaurante está desconectado.');
                 continue;
             }
             // Persiste a intenção antes da chamada externa. Uma queda não deve causar reenvio cego.
             $db->prepare("UPDATE pedido_avisos SET ultimo_erro = ? WHERE id = ?")->execute([self::RESERVA_ENVIO, (int) $a['id']]);
             try {
-                if ($api instanceof MetaOficialApi) {
-                    WhatsAppOficial::enviarAviso($db, $idRestaurante, $api, $sessao, $token, $a);
+                if ($envio instanceof MetaOficialApi) {
+                    WhatsAppOficial::enviarAviso($db, $idRestaurante, $envio, $sessao, $token, $a);
                 } else {
-                    $api->enviarTexto($sessao, $token, '55' . $a['cliente_whatsapp'], (string) $a['mensagem']);
+                    $envio->enviarTexto($sessao, $token, '55' . $a['cliente_whatsapp'], (string) $a['mensagem']);
                 }
                 $db->prepare("UPDATE pedido_avisos SET status = 'enviado', enviado_em = ?, ultimo_erro = NULL WHERE id = ?")->execute([date('Y-m-d H:i:s'), (int) $a['id']]);
                 $enviados++;

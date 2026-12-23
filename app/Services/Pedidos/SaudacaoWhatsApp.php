@@ -145,10 +145,11 @@ final class SaudacaoWhatsApp
         if ($sessao === '') {
             return self::ignorado('sessao_ausente', $evento);
         }
-        $id = (new IntegracaoRepository($db))->restaurantePorSessaoWhatsApp($sessao);
-        if ($id === null) {
+        $dono = (new IntegracaoRepository($db))->donoDaSessaoWhatsApp($sessao);
+        if ($dono === null) {
             return self::ignorado('sessao_sem_restaurante_ativo', $evento);
         }
+        $id = $dono['id'];
         $config = self::configuracao($db, $id);
         if (!$config['ativo']) {
             return self::ignorado('automacao_desligada', $evento);
@@ -163,11 +164,11 @@ final class SaudacaoWhatsApp
         }
         $texto = self::texto($config['mensagem'], (string) $loja['nome'], (string) $loja['slug']);
         $q = $db->prepare("INSERT IGNORE INTO whatsapp_saudacao_diaria
-            (id_restaurante, telefone, dia_local, mensagem, status, tentativas, proxima_tentativa_em, criado_em)
-            VALUES (?, ?, ?, ?, 'pendente', 0, ?, ?)");
+            (id_restaurante, canal, telefone, dia_local, mensagem, status, tentativas, proxima_tentativa_em, criado_em)
+            VALUES (?, ?, ?, ?, ?, 'pendente', 0, ?, ?)");
         $worker = FilaWhatsApp::vivo($id);
         $prazo = $worker ? date('Y-m-d H:i:s', FilaWhatsApp::prazoSaudacao($agora->getTimestamp(), $agora->getTimestamp())) : $agora->format('Y-m-d H:i:s');
-        $q->execute([$id, $telefone, $instante->format('Y-m-d'), $texto, $prazo, $agora->format('Y-m-d H:i:s')]);
+        $q->execute([$id, $dono['canal'], $telefone, $instante->format('Y-m-d'), $texto, $prazo, $agora->format('Y-m-d H:i:s')]);
         if ($q->rowCount() !== 1) {
             if ($worker) {
                 $db->prepare("UPDATE whatsapp_saudacao_diaria
@@ -221,19 +222,26 @@ final class SaudacaoWhatsApp
         if ($api === null && PHP_SAPI !== 'cli' && FilaWhatsApp::vivo($restaurante)) {
             return 0;
         }
-        return FilaWhatsApp::exclusivo($db, $restaurante, static fn (): int => self::enviarLote($db, $restaurante, $api, $limite));
+        return FilaWhatsApp::exclusivo($db, $restaurante, static function () use ($db, $restaurante, $api, $limite): int {
+            self::expirar($db, $restaurante);
+            if (!self::configuracao($db, $restaurante)['ativo']) {
+                return 0;
+            }
+            $total = 0;
+            foreach (array_keys(IntegracaoRepository::WHATSAPPS) as $canal) {
+                $total += self::enviarLote($db, $restaurante, $canal, $api, $limite);
+            }
+            return $total;
+        });
     }
 
-    private static function enviarLote(PDO $db, int $restaurante, ?ProvedorWhatsApp $api, int $limite): int
+    /** Boas-vindas pendentes de um dos numeros da loja: a resposta sai pelo mesmo que recebeu. */
+    private static function enviarLote(PDO $db, int $restaurante, string $canal, ?ProvedorWhatsApp $api, int $limite): int
     {
-        self::expirar($db, $restaurante);
-        if (!self::configuracao($db, $restaurante)['ativo']) {
-            return 0;
-        }
         $repo = new IntegracaoRepository($db);
-        $integracao = $repo->buscar($restaurante, 'whatsapp');
+        $integracao = $repo->buscar($restaurante, $canal);
         $sessao = $integracao['dados']['sessao'] ?? null;
-        $token = $repo->credenciais($restaurante, 'whatsapp')['token'] ?? null;
+        $token = $repo->credenciais($restaurante, $canal)['token'] ?? null;
         $api ??= WhatsAppProvedores::daIntegracao($integracao['dados']);
         // "erro" = o painel viu o WhatsApp cair por um instante; se a mensagem chegou, a conexao esta de pe.
         if (!$api->configurado() || !in_array($integracao['status'], ['conectado', 'erro'], true)
@@ -253,9 +261,9 @@ final class SaudacaoWhatsApp
         }
         $agora = time();
         $q = $db->prepare("SELECT id, telefone, mensagem, tentativas FROM whatsapp_saudacao_diaria
-            WHERE id_restaurante = ? AND status = 'pendente' AND proxima_tentativa_em <= ? AND criado_em >= ?
+            WHERE id_restaurante = ? AND canal = ? AND status = 'pendente' AND proxima_tentativa_em <= ? AND criado_em >= ?
             ORDER BY id LIMIT " . max(1, min(5, $limite)));
-        $q->execute([$restaurante, date('Y-m-d H:i:s', $agora), date('Y-m-d H:i:s', $agora - self::VALIDADE_MINUTOS * 60)]);
+        $q->execute([$restaurante, $canal, date('Y-m-d H:i:s', $agora), date('Y-m-d H:i:s', $agora - self::VALIDADE_MINUTOS * 60)]);
         $total = 0;
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $a) {
             // Reserva o envio (outro processo nao pega o mesmo); a reserva vence se este processo cair no meio.

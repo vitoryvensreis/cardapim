@@ -104,7 +104,7 @@ final class RestaurantesController extends BasePlataforma
         return $this->responder($res, '/painel/restaurantes/' . (int) $rest['id'] . '#situacao');
     }
 
-    /** Liga ou desliga o WhatsApp por QR Code desta loja. */
+    /** Liga ou desliga nesta loja o WhatsApp por QR Code ou o oficial. */
     public function whatsapp(string $id): Response
     {
         if ($r = $this->entrar(true)) {
@@ -115,7 +115,9 @@ final class RestaurantesController extends BasePlataforma
             return $this->voltar('/painel/restaurantes', 'erro', 'Restaurante não encontrado.');
         }
         Auditoria::noRestaurante('Plataforma · ' . $rest['nome']);
-        $res = (new WhatsAppService($this->db, $this->usuario, (int) $rest['id']))->permitir($this->post('ligar') === '1');
+        $servico = new WhatsAppService($this->db, $this->usuario, (int) $rest['id']);
+        $ligar = $this->post('ligar') === '1';
+        $res = $this->post('conexao') === 'oficial' ? $servico->permitirOficial($ligar) : $servico->permitir($ligar);
         return $this->responder($res, '/painel/restaurantes/' . (int) $rest['id'] . '#whatsapp');
     }
 
