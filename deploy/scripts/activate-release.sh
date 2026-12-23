@@ -43,6 +43,14 @@ if [[ -f "$shared/mapas/ceara.pmtiles" ]]; then
   ln -f "$shared/mapas/ceara.pmtiles" "$release/public/mapas/ceara.pmtiles"
 fi
 
+# Instalador do Agent (deploy/scripts/agent-publicar.sh): mesmo esquema do mapa, link fisico em /assets/agent/.
+if [[ -f "$shared/agent/versao.json" ]]; then
+  mkdir -p "$release/public/assets/agent"
+  chmod 755 "$release/public/assets/agent"
+  ln -f "$shared"/agent/Deliveryzim-Agent-Setup-*.exe "$shared/agent/versao.json" "$release/public/assets/agent/" \
+    || echo "ATENCAO: instalador do Agent nao ligado nesta release."
+fi
+
 php_bin="$(command -v php8.4 || command -v php || true)"
 [[ -n "$php_bin" ]] || { echo "PHP CLI nao encontrado"; exit 1; }
 "$php_bin" -v | head -n 1

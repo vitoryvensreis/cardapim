@@ -18,7 +18,7 @@ Ele só converte em ESC/POS (GS v 0 em faixas de 128 linhas) e corta.
 - Agent antigo (sem `imagem=1`) continua recebendo só os blocos. Agent antigo que reenvia a lista sem papel não apaga o
   papel já gravado.
 - Gerência > Impressoras > Testar impressão mostra a mesma imagem que vai para a impressora.
-- O Agent 0.9.0+ se atualiza sozinho (Releases do GitHub, SHA-256 conferido, instala com o Agent parado). Desde a 0.9.1
+- O Agent 0.9.0+ se atualiza sozinho (SHA-256 conferido, instala com o Agent parado). Desde a 0.9.2 ele procura em `/assets/agent/versao.json`, no próprio site; até a 0.9.1, nos Releases do GitHub. Desde a 0.9.1
   o instalador usa a pasta do Agent (PyInstaller onedir), sem descompactar no Temp.
 - **Aparência do cupom por loja** (Gerência > Impressoras > "Aparência do cupom"): fonte (Roboto Mono, padrão, ou Poppins),
   peso do texto, peso dos destaques (itens, títulos e total) e tamanho da letra (Pequena, Normal, Grande, Extra grande), com prévia em

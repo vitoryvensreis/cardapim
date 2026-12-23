@@ -49,7 +49,7 @@ final class ImpressorasController extends BaseGerencia
             'padraoProducao' => $pontos['producao']['padrao'] ?? ($pontos['producao']['ids'][0] ?? null),
             'completo' => $pontos['caixa_conta'] ?? ['ids' => [], 'padrao' => null],
             'fechamento' => $pontos['caixa_fechamento'] ?? ['ids' => [], 'padrao' => null],
-            'agentDownload' => IntegracoesController::AGENT_DOWNLOAD,
+            'agentDownload' => IntegracoesController::agentDownload(),
             // Testar impressao: produtos cadastrados (nome, categoria e as escolhas de complemento/combo).
             'produtosTeste' => $ativo ? $this->produtosTeste() : [],
             'logoCupom' => AssetUrl::asset('img/logo-preta.svg'),

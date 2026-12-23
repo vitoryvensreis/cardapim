@@ -20,6 +20,8 @@ jobs:
   windows:
     name: Gerar agente Windows
     runs-on: windows-latest
+    outputs:
+      versao: ${{ steps.versao.outputs.versao }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -71,6 +73,7 @@ jobs:
             dist/Deliveryzim-Agent-Setup.exe
             dist/Deliveryzim-Agent.exe
           if-no-files-found: error
+      # Ponte: o Agent ate a 0.9.1 so procura versao nova aqui. Tirar quando nenhuma loja usar mais a 0.9.1.
       - name: Publicar versão em Releases (main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
@@ -88,3 +91,44 @@ jobs:
               --title "Deliveryzim Agent $env:VERSAO (Windows)" `
               --notes "Baixe e abra o Deliveryzim-Agent-Setup.exe (instala, abre com o Windows e cria o atalho). O Deliveryzim-Agent.exe é a versão sem instalação. Gerado a partir da main ($env:GITHUB_SHA)."
           }
+
+  site:
+    name: Publicar o instalador no Deliveryzim
+    needs: windows
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CARDAPIM_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Deliveryzim-Agent-Windows-v${{ needs.windows.outputs.versao }}
+          path: agent-exe
+      - name: Enviar e publicar
+        shell: bash
+        env:
+          VERSAO: ${{ needs.windows.outputs.versao }}
+          DEPLOY_HOST: ${{ secrets.CARDAPIM_VPS_HOST }}
+          DEPLOY_USER: ${{ secrets.CARDAPIM_VPS_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.CARDAPIM_VPS_SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.CARDAPIM_VPS_KNOWN_HOSTS }}
+          DEPLOY_ROOT: ${{ vars.CARDAPIM_DEPLOY_ROOT }}
+          DEPLOY_SSH_PORT: ${{ vars.CARDAPIM_VPS_SSH_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSAO" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Versao invalida"; exit 1; }
+          [[ "$DEPLOY_ROOT" =~ ^/home/[A-Za-z0-9._-]+/apps/cardapim$ ]] || { echo "::error::Diretorio invalido"; exit 1; }
+          [[ "$DEPLOY_SSH_PORT" =~ ^[0-9]+$ ]] || { echo "::error::Porta SSH invalida"; exit 1; }
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/cardapim_deploy"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/cardapim_deploy" "$HOME/.ssh/known_hosts"
+          host="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh_cmd="ssh -i $HOME/.ssh/cardapim_deploy -p $DEPLOY_SSH_PORT -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          sha="$(sha256sum agent-exe/Deliveryzim-Agent-Setup.exe | cut -d' ' -f1)"
+          $ssh_cmd "$host" "mkdir -p '$DEPLOY_ROOT/shared/agent'"
+          rsync -a -e "$ssh_cmd" agent-exe/Deliveryzim-Agent-Setup.exe "$host:$DEPLOY_ROOT/shared/agent/novo.exe"
+          $ssh_cmd "$host" bash -s -- "$DEPLOY_ROOT" "$VERSAO" "$sha" < deploy/scripts/agent-publicar.sh

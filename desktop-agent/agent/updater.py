@@ -1,7 +1,7 @@
 """Atualização automática do Deliveryzim Agent (0.9.0+).
 
-Procura a versão mais nova nos Releases do GitHub (tag agent-vX.Y.Z), baixa o instalador, confere o SHA-256
-publicado pelo GitHub e instala em modo silencioso quando o Agent está parado (sem pedido tocando nem
+Procura a versão mais nova no site do Deliveryzim (/assets/agent/versao.json), baixa o instalador, confere o SHA-256
+publicado e instala em modo silencioso quando o Agent está parado (sem pedido tocando nem
 impressão saindo). O instalador mantém impressoras, vínculo e preferências (pasta de dados separada) e
 abre o Agent de novo no fim. Sem SHA-256 conferido, nada é instalado.
 """
@@ -10,14 +10,14 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 
 import requests
 
 from agent import __version__
+from agent.api import BASE_URL
 
-RELEASES = "https://api.github.com/repos/vitoryvensreis/cardapim/releases?per_page=20"
-ASSET = "Deliveryzim-Agent-Setup.exe"
-TAG = re.compile(r"^agent-v(\d+)\.(\d+)\.(\d+)$")
+SITE = BASE_URL + "/assets/agent/"
 MAX_BYTES = 200 * 1024 * 1024
 
 
@@ -26,32 +26,26 @@ def parse(version):
     return tuple(int(x) for x in match.groups()) if match else None
 
 
-def newest(releases, current=__version__):
-    """Release mais nova que a atual, com o instalador e o SHA-256: {"versao", "url", "sha256", "tamanho"} ou None."""
-    atual = parse(current) or (0, 0, 0)
-    best = None
-    for release in releases if isinstance(releases, list) else []:
-        if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
-            continue
-        match = TAG.match(str(release.get("tag_name") or ""))
-        if not match:
-            continue
-        version = tuple(int(x) for x in match.groups())
-        if version <= atual or (best and version <= best[0]):
-            continue
-        for asset in release.get("assets") or []:
-            digest = str(asset.get("digest") or "")
-            url = str(asset.get("browser_download_url") or "")
-            if asset.get("name") == ASSET and re.match(r"^sha256:[a-f0-9]{64}$", digest) \
-                    and url.startswith("https://github.com/"):
-                best = (version, {"versao": ".".join(map(str, version)), "url": url,
-                                  "sha256": digest.split(":", 1)[1], "tamanho": int(asset.get("size") or 0)})
-    return best[1] if best else None
+def newest(data, current=__version__):
+    """Versão publicada, se for mais nova que a atual: {"versao", "url", "sha256", "tamanho"} ou None."""
+    if not isinstance(data, dict):
+        return None
+    version = parse(data.get("versao"))
+    if not version or version <= (parse(current) or (0, 0, 0)):
+        return None
+    # O endereço é montado aqui: o Agent só baixa do site do Deliveryzim, diga o arquivo o que disser.
+    name = "Deliveryzim-Agent-Setup-" + ".".join(map(str, version)) + ".exe"
+    digest = str(data.get("sha256") or "")
+    if not re.match(r"^[a-f0-9]{64}$", digest):
+        return None
+    return {"versao": ".".join(map(str, version)), "url": SITE + name, "sha256": digest,
+            "tamanho": int(data.get("tamanho") or 0)}
 
 
 def check(user_agent):
-    response = requests.get(RELEASES, headers={"Accept": "application/vnd.github+json", "User-Agent": user_agent},
-                            timeout=(5, 15))
+    # O horário no endereço evita receber uma cópia antiga guardada no caminho.
+    response = requests.get(SITE + "versao.json", params={"t": int(time.time())},
+                            headers={"Accept": "application/json", "User-Agent": user_agent}, timeout=(5, 15))
     response.raise_for_status()
     return newest(response.json())
 

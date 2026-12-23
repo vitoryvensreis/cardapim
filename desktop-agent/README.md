@@ -1,5 +1,7 @@
 # Deliveryzim Agent para Windows — v0.9
 
+**Desde 0.9.2 — instalador no próprio site:** o botão de baixar e a atualização automática usam `https://deliveryzim.com.br/assets/agent/` (`versao.json` + `Deliveryzim-Agent-Setup-X.Y.Z.exe`), não mais o GitHub. A cada push na `main` que mexe no Agent, o GitHub Actions gera o instalador e `deploy/scripts/agent-publicar.sh` publica na VPS. Uma versão publicada não muda: para publicar de novo, aumente `__version__`. Os Releases do GitHub continuam por enquanto só como ponte para quem ainda está na 0.9.1 ou anterior; **o repositório só pode ficar privado depois que essas lojas atualizarem**.
+
 **Desde 0.9.1 — instalação em pasta:** o instalador coloca o Agent numa pasta em Programas (PyInstaller onedir), sem descompactar nada no Temp ao abrir. Acaba o erro "Failed to load Python DLL ... _MEI" no fim da instalação e o Agent abre mais rápido. O `Deliveryzim-Agent.exe` avulso dos Releases continua sendo um arquivo único.
 
 **Desde 0.9.0 — cupom desenhado pelo sistema e atualização automática:**
