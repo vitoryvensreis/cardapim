@@ -115,5 +115,10 @@ ok "navegador confere o Agent e mostra Som no Agent"
 pagina="$(curl -s -b "$gerente" "$base/$slug/gerencia/integracoes")"
 [[ "$pagina" == *"Baixar o Agent para Windows"* && "$pagina" == *"releases/latest/download/Deliveryzim-Agent-Setup.exe"* ]] \
   || fail "gerencia sem o botao para baixar o Agent"
+mkdir -p public/assets/agent
+printf '{"versao":"9.9.9"}' > public/assets/agent/versao.json
+pagina="$(curl -s -b "$gerente" "$base/$slug/gerencia/integracoes")"
+rm -r public/assets/agent
+[[ "$pagina" == *'href="/assets/agent/Deliveryzim-Agent-Setup-9.9.9.exe"'* ]] || fail "botao nao usa o instalador do site"
 ok "gerencia tem o botao para baixar o Agent"
 echo "Agent: receber pedido e som validados."

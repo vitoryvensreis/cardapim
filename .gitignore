@@ -25,6 +25,9 @@
 /public/mapas/
 *.pmtiles
 
+# Instalador do Agent: fica em shared/agent na VPS (deploy/scripts/agent-publicar.sh)
+/public/assets/agent/
+
 # Python
 __pycache__/
 *.pyc

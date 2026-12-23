@@ -40,12 +40,20 @@ final class IntegracoesController extends BaseGerencia
             'whatsappDisponivel' => WhatsAppProvedores::algumDisponivel(),
             'bot' => BotWhatsApp::config($this->db, (int) $this->restaurante['id']),
             'agentConectado' => $this->agentConectado(),
-            'agentDownload' => self::AGENT_DOWNLOAD,
+            'agentDownload' => self::agentDownload(),
         ]);
     }
 
-    /** Instalador mais recente do Deliveryzim Agent (publicado pelo GitHub Actions a cada versao). */
-    public const AGENT_DOWNLOAD = 'https://github.com/vitoryvensreis/cardapim/releases/latest/download/Deliveryzim-Agent-Setup.exe';
+    /** Instalador mais recente do Deliveryzim Agent, no proprio site (deploy/scripts/agent-publicar.sh). */
+    public static function agentDownload(): string
+    {
+        $dados = json_decode((string) @file_get_contents(dirname(__DIR__, 3) . '/public/assets/agent/versao.json'), true);
+        $versao = is_array($dados) ? (string) ($dados['versao'] ?? '') : '';
+        return preg_match('/\A\d+\.\d+\.\d+\z/', $versao) === 1
+            ? '/assets/agent/Deliveryzim-Agent-Setup-' . $versao . '.exe'
+            // So ate a primeira publicacao no site: depois dela este endereco nao e mais usado.
+            : 'https://github.com/vitoryvensreis/cardapim/releases/latest/download/Deliveryzim-Agent-Setup.exe';
+    }
 
     private function agentConectado(): bool
     {

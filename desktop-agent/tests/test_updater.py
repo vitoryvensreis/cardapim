@@ -4,33 +4,32 @@ from unittest.mock import MagicMock, patch
 
 from agent import updater
 
-DIGEST = "sha256:" + "a" * 64
-
-
-def release(tag, digest=DIGEST, name=updater.ASSET, draft=False, url=None):
-    return {"tag_name": tag, "draft": draft, "prerelease": False, "assets": [
-        {"name": name, "digest": digest, "size": 10,
-         "browser_download_url": url or "https://github.com/vitoryvensreis/cardapim/releases/download/" + tag + "/" + name}]}
+def publicada(versao, sha256="a" * 64, url=None):
+    return {"versao": versao, "sha256": sha256, "tamanho": 10,
+            "url": url or updater.SITE + "Deliveryzim-Agent-Setup-" + versao + ".exe"}
 
 
 class UpdaterTests(unittest.TestCase):
-    def test_escolhe_a_mais_nova_do_agent(self):
-        found = updater.newest([release("agent-v0.9.1"), release("agent-v0.10.0"), release("android-v9.0.0"),
-                                release("agent-v0.8.1")], "0.9.0")
+    def test_versao_mais_nova_no_site(self):
+        found = updater.newest(publicada("0.10.0"), "0.9.2")
         self.assertEqual(found["versao"], "0.10.0")
+        self.assertEqual(found["url"], "https://deliveryzim.com.br/assets/agent/Deliveryzim-Agent-Setup-0.10.0.exe")
         self.assertEqual(found["sha256"], "a" * 64)
 
-    def test_ignora_sem_sha256_rascunho_e_versao_igual(self):
-        self.assertIsNone(updater.newest([release("agent-v0.9.0")], "0.9.0"))
-        self.assertIsNone(updater.newest([release("agent-v1.0.0", digest="")], "0.9.0"))
-        self.assertIsNone(updater.newest([release("agent-v1.0.0", draft=True)], "0.9.0"))
-        self.assertIsNone(updater.newest([release("agent-v1.0.0", name="outro.exe")], "0.9.0"))
-        self.assertIsNone(updater.newest([release("agent-v1.0.0", url="https://exemplo.com/x.exe")], "0.9.0"))
-        self.assertIsNone(updater.newest("lixo", "0.9.0"))
+    def test_so_baixa_do_proprio_site(self):
+        found = updater.newest(publicada("1.0.0", url="https://exemplo.com/x.exe"), "0.9.2")
+        self.assertTrue(found["url"].startswith("https://deliveryzim.com.br/assets/agent/"))
+
+    def test_ignora_igual_antiga_sem_sha256(self):
+        self.assertIsNone(updater.newest(publicada("0.9.2"), "0.9.2"))
+        self.assertIsNone(updater.newest(publicada("0.9.1"), "0.9.2"))
+        self.assertIsNone(updater.newest(publicada("1.0.0", sha256=""), "0.9.2"))
+        self.assertIsNone(updater.newest(publicada("../1.0.0"), "0.9.2"))
+        self.assertIsNone(updater.newest("lixo", "0.9.2"))
 
     def test_download_confere_sha256(self):
         conteudo = b"instalador"
-        update = {"versao": "9.9.9", "url": "https://github.com/x", "sha256": hashlib.sha256(conteudo).hexdigest(), "tamanho": 10}
+        update = {"versao": "9.9.9", "url": updater.SITE + "x.exe", "sha256": hashlib.sha256(conteudo).hexdigest(), "tamanho": 10}
         resposta = MagicMock()
         resposta.__enter__.return_value = resposta
         resposta.iter_content.return_value = [conteudo]
