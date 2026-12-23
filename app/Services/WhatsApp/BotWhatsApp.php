@@ -285,28 +285,31 @@ final class BotWhatsApp
         }
         $primeira = array_diff(array_column($atual, 'autor'), ['cliente']) === [];
         $sacola = $primeira ? [] : (json_decode((string) $conversa['sacola'], true) ?: []);
+        $fechamento = $primeira ? null : json_decode((string) $conversa['fechamento'], true);
         $bot = new BotAtendente($db, $perfil, $config, $telefone, $ia);
         $destino = $conversa['chat'];
         $destino = str_ends_with($destino, '@lid') ? $destino : substr($destino, 0, -5);
 
         if ($primeira && array_filter($atual, static fn (array $m): bool => !BotAtendente::cumprimento($m['texto'])) === []) {
-            $r = ['texto' => $bot->saudacao(), 'sacola' => [], 'pausar' => null, 'duvida' => null, 'modelo' => null, 'entrada' => 0, 'saida' => 0];
+            $r = ['texto' => $bot->saudacao(), 'sacola' => [], 'fechamento' => null, 'pedido' => null, 'pausar' => null, 'duvida' => null, 'modelo' => null, 'entrada' => 0, 'saida' => 0];
         } else {
             $api->digitando($sessao, $conversa['chat'], true);
             try {
-                $r = $bot->responder($atual, $sacola);
-                if ($primeira && !str_contains($r['texto'], $bot->linkCardapio())) {
+                $r = $bot->responder($atual, $sacola, $fechamento);
+                if ($primeira && $r['fechamento'] === null && !str_contains($r['texto'], $bot->linkCardapio())) {
                     $r['texto'] .= "\n\nSe preferir ver tudo com fotos, o cardápio está aqui:\n" . $bot->linkCardapio();
                 }
             } catch (IntegracaoErro) {
                 // IA fora do ar: o cliente nunca fica sem caminho.
-                $r = ['texto' => "Não consegui responder agora, mas você pode fazer o pedido pelo nosso cardápio:\n" . $bot->linkCardapio() . "\n\nJá avisei a equipe, que continua por aqui assim que puder.",
-                    'sacola' => $sacola, 'pausar' => 'A IA não respondeu', 'duvida' => null, 'modelo' => null, 'entrada' => 0, 'saida' => 0];
+                $r = ['texto' => ($sacola === [] ? "Não consegui responder agora, mas você pode fazer o pedido pelo nosso cardápio:\n" . $bot->linkCardapio()
+                        : "Não consegui responder agora, mas sua sacola já está pronta neste link, é só conferir e finalizar:\n" . $bot->linkSacola($sacola)) . "\n\nJá avisei a equipe, que continua por aqui assim que puder.",
+                    'sacola' => $sacola, 'fechamento' => null, 'pedido' => null, 'pausar' => 'A IA não respondeu', 'duvida' => null, 'modelo' => null, 'entrada' => 0, 'saida' => 0];
             }
         }
         // Enquanto a IA pensava, alguem da loja pode ter respondido ou desligado o bot.
         $agora = self::buscarConversa($db, $loja, $id);
-        if ($agora === null || self::pausada($agora['pausado_ate']) || !self::ativo($db, $loja)) {
+        // Pedido criado: a confirmacao sai de qualquer jeito.
+        if ($r['pedido'] === null && ($agora === null || self::pausada($agora['pausado_ate']) || !self::ativo($db, $loja))) {
             $api->digitando($sessao, $conversa['chat'], false);
             return;
         }
@@ -314,7 +317,8 @@ final class BotWhatsApp
         $db->prepare("INSERT INTO bot_mensagens (id_restaurante, id_conversa, id_externo, autor, texto, duvida, modelo, tokens_entrada, tokens_saida, criado_em)
             VALUES (?, ?, ?, 'bot', ?, ?, ?, ?, ?, ?)")
             ->execute([$loja, $id, 'bot_' . bin2hex(random_bytes(12)), $r['texto'], $r['duvida'], $r['modelo'], $r['entrada'], $r['saida'], date('Y-m-d H:i:s')]);
-        $db->prepare('UPDATE bot_conversas SET sacola = ? WHERE id = ?')->execute([$r['sacola'] === [] ? null : json_encode($r['sacola'], JSON_UNESCAPED_UNICODE), $id]);
+        $db->prepare('UPDATE bot_conversas SET sacola = ?, fechamento = ? WHERE id = ?')->execute([$r['sacola'] === [] ? null : json_encode($r['sacola'], JSON_UNESCAPED_UNICODE),
+            $r['fechamento'] === null ? null : json_encode($r['fechamento'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $id]);
         try {
             $api->enviarTexto($sessao, $token, $destino, $r['texto']);
         } catch (IntegracaoErro $e) {
@@ -347,10 +351,10 @@ final class BotWhatsApp
         return $ate !== null && $ate > date('Y-m-d H:i:s');
     }
 
-    /** @return array{chat:string,telefone:?string,sacola:?string,pausado_ate:?string}|null */
+    /** @return array{chat:string,telefone:?string,sacola:?string,fechamento:?string,pausado_ate:?string}|null */
     private static function buscarConversa(PDO $db, int $loja, int $id): ?array
     {
-        $q = $db->prepare('SELECT chat, telefone, sacola, pausado_ate FROM bot_conversas WHERE id = ? AND id_restaurante = ?');
+        $q = $db->prepare('SELECT chat, telefone, sacola, fechamento, pausado_ate FROM bot_conversas WHERE id = ? AND id_restaurante = ?');
         $q->execute([$id, $loja]);
         return $q->fetch(PDO::FETCH_ASSOC) ?: null;
     }

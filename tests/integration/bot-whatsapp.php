@@ -151,7 +151,7 @@ $ok(str_contains($texto, '#pedido=' . $produto['id'] . '-2-o' . bin2hex('sem ceb
 $ok(!str_contains($texto, 'golpe.example'), 'endereco escrito pela IA nunca sai');
 $sacola = json_decode((string) $db->query('SELECT sacola FROM bot_conversas')->fetchColumn(), true);
 $ok(($sacola[0]['id'] ?? null) === $produto['id'] && $sacola[0]['quantidade'] === 2, 'sacola guardada');
-$ok((int) $db->query("SELECT COUNT(*) FROM pedidos WHERE cliente_whatsapp = '85988887777'")->fetchColumn() === 0, 'o bot nao cria pedido');
+$ok((int) $db->query("SELECT COUNT(*) FROM pedidos WHERE cliente_whatsapp = '85988887777'")->fetchColumn() === 0, 'sem confirmacao nao ha pedido');
 
 $ok(preg_match('~\n\S+#pedido=\S+\n~', $texto) === 1, 'link sozinho na linha, sem pontuacao colada');
 
@@ -248,6 +248,114 @@ $ok(!BotWhatsApp::receber($db, $loja, $msg('oi', [], '120363000000000000@g.us'))
 $ok(!BotWhatsApp::receber($db, $loja, $msg('oi', ['timestamp' => time() - 3600])), 'mensagem antiga nao entra');
 BotWhatsApp::receber($db, $loja, $msg('', ['hasMedia' => true, 'media' => ['mimetype' => 'audio/ogg; codecs=opus']]));
 $ok($db->query('SELECT texto FROM bot_mensagens ORDER BY id DESC LIMIT 1')->fetchColumn() === '[áudio]', 'audio identificado');
+
+/* Fechar o pedido na conversa: resumo do sistema, "sim" claro, um pedido so e origem WhatsApp */
+$pag = $db->query("SELECT * FROM restaurante_entrega_pagamento WHERE id_restaurante = $loja")->fetch(PDO::FETCH_ASSOC);
+$areas = $db->query("SELECT id, ativo FROM restaurante_areas_entrega WHERE id_restaurante = $loja")->fetchAll(PDO::FETCH_KEY_PAIR);
+$db->exec("INSERT IGNORE INTO restaurante_entrega_pagamento (id_restaurante) VALUES ($loja)");
+$db->exec("UPDATE restaurante_entrega_pagamento SET aceita_entrega = 1, aceita_retirada = 1, pag_dinheiro = 1, pag_debito = 1, pag_pix_online = 0 WHERE id_restaurante = $loja");
+$db->exec("UPDATE restaurante_areas_entrega SET ativo = 0 WHERE id_restaurante = $loja");
+$db->exec("INSERT INTO restaurante_areas_entrega (id_restaurante, tipo, chave, bairro, cidade, taxa, ativo) VALUES ($loja, 'bairro', 'ci-bot', 'Bairro CI', '" . $perfil['cidade'] . "', 7.00, 1)");
+$area = (int) $db->lastInsertId();
+$zerar = static function () use ($db, $loja): void {
+    Cardapim\Core\RateLimiter::padrao(15, 3600)->limpar('pedido-ip|bot-loja-' . $loja);
+    foreach ($db->query("SELECT id FROM clientes WHERE whatsapp = '85973310042'")->fetchAll(PDO::FETCH_COLUMN) as $c) {
+        Cardapim\Core\RateLimiter::padrao(15, 3600)->limpar('pedido-cliente|' . $c);
+    }
+};
+$pedidos = static fn (): array => $db->query("SELECT * FROM pedidos WHERE id_restaurante = $loja AND cliente_whatsapp = '85973310042' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+$zerar();
+$limpar();
+$total = 'R$ ' . number_format($produto['centavos'] * 2 / 100 + 7, 2, ',', '.');
+$sacola2 = ['alterar_sacola', ['itens' => [['produto_id' => $produto['id'], 'quantidade' => 2]]]];
+$fechar = ['tipo' => 'entrega', 'forma_pagamento' => 'dinheiro', 'troco_para' => 'R$ 500', 'nome' => 'Maria CI', 'rua' => 'Rua das Flores', 'numero' => '120', 'bairro' => 'bairro ci', 'referencia' => 'Portao azul'];
+$falar = static function (string $texto, array $passos) use ($db, $loja, $msg, $rodar, $w): IaRoteiro {
+    BotWhatsApp::receber($db, $loja, $msg($texto, [], '5585973310042@c.us'));
+    $ia = new IaRoteiro($passos);
+    $rodar($ia, $w);
+    return $ia;
+};
+$ultimo = static fn (): string => end($w->enviadas)[2];
+$ia = $falar('quero 2, entrega na Rua das Flores 120', [[$sacola2], [['fechar_pedido', ['nome' => ''] + $fechar]], 'Como você se chama?']);
+$ok(str_contains((string) json_encode($ia->ultimaFerramenta(), JSON_UNESCAPED_UNICODE), 'Falta o nome'), 'cliente novo: o nome e cobrado');
+$ia = $falar('Maria', [[['fechar_pedido', $fechar], ['confirmar_pedido', []]], 'nao deveria sair']);
+$ok(str_contains($ultimo(), $total) && str_contains($ultimo(), 'Entrega: R$ 7,00') && str_contains($ultimo(), 'Rua das Flores, 120') && str_contains($ultimo(), 'troco para R$ 500,00') && str_ends_with($ultimo(), BotAtendente::PERGUNTA), 'resumo escrito pelo sistema com a taxa e o total');
+$ok(count($ia->recebido) === 1 && $pedidos() === [], 'fechar e confirmar na mesma resposta nao cria pedido');
+$ok($db->query("SELECT COUNT(*) FROM clientes WHERE whatsapp = '85973310042'")->fetchColumn() == 0, 'cadastro so nasce com o pedido');
+$ia = $falar('sim, mas tira a cebola', [[['confirmar_pedido', []]], 'Certo, sem cebola. Mais alguma mudança?']);
+$ok($pedidos() === [] && str_contains(json_encode($ia->ultimaFerramenta(), JSON_UNESCAPED_UNICODE), 'sim claro'), 'sim com mudanca nao confirma');
+$falar('nao, pode mandar', [[['confirmar_pedido', []]]]);
+$ok($pedidos() === [] && str_contains($ultimo(), 'conferir antes de confirmar') && str_contains($ultimo(), $total), 'resposta a outra pergunta mostra o resumo de novo');
+$antesConfirmar = $db->query("SELECT sacola, fechamento FROM bot_conversas WHERE id_restaurante = $loja")->fetch(PDO::FETCH_ASSOC);
+$falar('Pode sim', [[['confirmar_pedido', []]]]);
+$p = $pedidos();
+$ok(count($p) === 1 && $p[0]['origem'] === 'whatsapp' && $p[0]['status'] === 'recebido' && $p[0]['cliente_nome'] === 'Maria CI' && $p[0]['taxa_entrega'] === '7.00' && $p[0]['troco_para'] === '500.00' && $p[0]['entrega_referencia'] === 'Portao azul', 'pedido criado com os dados do resumo');
+$ok(str_contains($ultimo(), 'enviado para a loja, Maria') && str_contains($ultimo(), '/restaurante-modelo-cardapim/pedido/' . ($p[0]['id'] ?? 0)), 'confirmacao com numero e link');
+$ok((int) $db->query('SELECT COUNT(*) FROM pedido_avisos WHERE id_pedido = ' . (int) $p[0]['id'])->fetchColumn() === 0, 'sem aviso repetido de pedido recebido');
+$ok($db->query("SELECT sacola IS NULL AND fechamento IS NULL FROM bot_conversas WHERE id_restaurante = $loja")->fetchColumn() == 1, 'sacola e resumo zerados');
+
+/* Processo caiu depois de gravar: a nova tentativa acha o mesmo pedido */
+$db->prepare("UPDATE bot_conversas SET sacola = ?, fechamento = ?, processar_em = NOW() WHERE id_restaurante = $loja")->execute(array_values($antesConfirmar));
+$db->exec("DELETE FROM bot_mensagens WHERE id_restaurante = $loja AND autor = 'bot' ORDER BY id DESC LIMIT 1");
+$rodar(new IaRoteiro([[['confirmar_pedido', []]]]), $w);
+$ok(count($pedidos()) === 1 && str_contains($ultimo(), 'enviado para a loja'), 'repeticao nao duplica o pedido');
+
+/* Cliente conhecido: sem pedir nome, com o endereco anterior; preco que muda pede nova confirmacao */
+$ia = $falar('quero mais 2 iguais no mesmo endereco', [[$sacola2], [['fechar_pedido', ['tipo' => 'entrega', 'forma_pagamento' => 'debito', 'endereco_anterior' => true]]]]);
+$ok(str_contains($ia->recebido[0][1][0]['content'], 'Rua das Flores, 120') && str_contains($ultimo(), 'Rua das Flores, 120') && str_contains($ultimo(), 'Nome: Maria CI'), 'cadastro e ultimo endereco reaproveitados');
+$db->exec("UPDATE restaurante_areas_entrega SET taxa = 9.00 WHERE id = $area");
+$falar('pode', [[['confirmar_pedido', []]]]);
+$ok(count($pedidos()) === 1 && str_contains($ultimo(), 'O valor do pedido mudou') && str_contains($ultimo(), 'Entrega: R$ 9,00'), 'total diferente do aprovado nao cria pedido');
+$falar('ok', [[['confirmar_pedido', []]]]);
+$ok(count($pedidos()) === 2, 'confirmado o valor novo, cria');
+
+/* Falhas e limite: link com a sacola pronta */
+$ia = $falar('2 para entregar no Bairro Longe', [[$sacola2], [['fechar_pedido', ['bairro' => 'Bairro Longe CI'] + $fechar]], 'Ainda não entregamos aí.']);
+$ok(str_contains(json_encode($ia->ultimaFerramenta(), JSON_UNESCAPED_UNICODE), 'erro') && count($pedidos()) === 2, 'fora da area volta para a conversa');
+$falar('quero pagar com pix', [[$sacola2], [['fechar_pedido', ['forma_pagamento' => 'pix_online'] + $fechar]]]);
+$ok(str_contains($ultimo(), '#pedido=' . $produto['id'] . '-2'), 'Pix com QR Code do site vai pelo link');
+for ($i = 0; $i < 15; $i++) {
+    Cardapim\Core\RateLimiter::padrao(15, 3600)->permitir('pedido-ip|bot-loja-' . $loja);
+}
+$falar('entao dinheiro', [[['fechar_pedido', $fechar]]]);
+$ok(str_contains($ultimo(), 'muitos pedidos') && str_contains($ultimo(), '#pedido='), 'depois de 15 pedidos na hora, so o link');
+$zerar();
+$falar('e agora?', []);
+$ok(str_contains($ultimo(), '#pedido=' . $produto['id'] . '-2'), 'IA fora do ar com sacola: link da sacola');
+$sem = new BotAtendente($db, $perfil, $cfg, null, new IaRoteiro([[$sacola2], [['fechar_pedido', $fechar]]]));
+$ok(str_contains($sem->responder([['autor' => 'cliente', 'texto' => 'oi']], [])['texto'], '#pedido='), 'numero desconhecido finaliza pelo link');
+foreach (['Pode sim', 'sim!', 'ss', 'Isso mesmo, pode mandar', 'ok 👍', '👍', 'Confirmado', 'não precisa de troco, pode mandar', 'só isso, pode fechar', 'tá certo', 'Não quero mais nada pode finalizar'] as $t) {
+    $ok(BotAtendente::aceitou($t), 'aceite: ' . $t);
+}
+foreach (['não', 'sim, mas tira a cebola', 'pode trocar por coca zero?', 'espera', 'ok, adiciona uma coca', 'quanto fica?', 'talvez', 'pode ser outra forma', 'não pode', 'cancela', ''] as $t) {
+    $ok(!BotAtendente::aceitou($t), 'nao aceite: ' . $t);
+}
+
+/* Devolve entrega, pagamento, estoque e pedidos */
+foreach ($pedidos() as $x) {
+    (new Cardapim\Services\Pedidos\CancelarPedido($db))->cancelar($loja, (int) $x['id'], 'Teste.', null, null);
+}
+$db->exec('SET FOREIGN_KEY_CHECKS = 0');
+foreach ($pedidos() as $x) {
+    foreach (['pedido_itens', 'pedido_eventos', 'pedido_avisos'] as $tabela) {
+        $db->exec("DELETE FROM $tabela WHERE id_pedido = " . (int) $x['id']);
+    }
+    $db->exec('DELETE FROM pedidos WHERE id = ' . (int) $x['id']);
+}
+$db->exec('SET FOREIGN_KEY_CHECKS = 1');
+$db->exec("DELETE FROM clientes WHERE whatsapp = '85973310042'");
+$db->exec("DELETE FROM restaurante_areas_entrega WHERE id = $area");
+foreach ($areas as $id => $ativo) {
+    $db->exec('UPDATE restaurante_areas_entrega SET ativo = ' . (int) $ativo . ' WHERE id = ' . (int) $id);
+}
+if ($pag === false) {
+    $db->exec("DELETE FROM restaurante_entrega_pagamento WHERE id_restaurante = $loja");
+} else {
+    $db->prepare("UPDATE restaurante_entrega_pagamento SET aceita_entrega = ?, aceita_retirada = ?, pag_dinheiro = ?, pag_debito = ?, pag_pix_online = ? WHERE id_restaurante = $loja")
+        ->execute([$pag['aceita_entrega'], $pag['aceita_retirada'], $pag['pag_dinheiro'], $pag['pag_debito'], $pag['pag_pix_online']]);
+}
+$zerar();
+$limpar();
 
 /* Outra loja nao enxerga a conversa */
 $outra = $db->query("SELECT id FROM restaurantes WHERE id <> $loja LIMIT 1")->fetchColumn();

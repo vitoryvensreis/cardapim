@@ -44,9 +44,11 @@ final class CriarPedido
      * @param array{id:int,nome:string,slug:string} $restaurante
      * @param array<string,mixed> $cliente linha de clientes
      * @param array<string,mixed> $e corpo JSON
-     * @return array{status:int, ok:bool, mensagem:string, campo?:string, erros?:array<string,string>, pedido?:array{id:int,numero:int}, indisponiveis?:list<int>}
+     * @param string $origem 'cardapio' (site) ou 'whatsapp' (bot: a propria conversa confirma, sem o aviso "recebido")
+     * @param bool $simular so confere tudo e devolve a conta em 'conta' (centavos), sem gravar nada
+     * @return array{status:int, ok:bool, mensagem:string, campo?:string, erros?:array<string,string>, pedido?:array{id:int,numero:int}, indisponiveis?:list<int>, conta?:array<string,mixed>}
      */
-    public function criar(array $restaurante, array $cliente, array $e, string $ip): array
+    public function criar(array $restaurante, array $cliente, array $e, string $ip, string $origem = 'cardapio', bool $simular = false): array
     {
         $idRest = (int) $restaurante['id'];
         $idCliente = (int) $cliente['id'];
@@ -170,10 +172,13 @@ final class CriarPedido
         $esperada = $e['taxa_pagamento_centavos'] ?? null;
         // Clientes antigos sem taxa continuam funcionando. Uma taxa positiva exige
         // a confirmacao do valor exibido, inclusive se o campo veio ausente ou invalido.
-        if (($taxaPagamento > 0 || $esperada !== null) && (!is_int($esperada) || $esperada !== $taxaPagamento)) {
+        if (!$simular && ($taxaPagamento > 0 || $esperada !== null) && (!is_int($esperada) || $esperada !== $taxaPagamento)) {
             return self::erro(409, 'A taxa da forma de pagamento mudou. Confira o total e tente de novo.', 'forma_pagamento') + ['taxa_pagamento_centavos' => $taxaPagamento];
         }
         $total = $subtotal + $taxa - $desconto['centavos'] + $taxaPagamento;
+        if (isset($e['total_esperado_centavos']) && $e['total_esperado_centavos'] !== $total) {
+            return self::erro(409, 'O total do pedido mudou.', 'total');
+        }
 
         $troco = null;
         if ($forma === 'dinheiro' && is_string($e['troco_para'] ?? null) && trim($e['troco_para']) !== '') {
@@ -182,6 +187,11 @@ final class CriarPedido
                 return self::erro(422, 'O troco precisa ser para um valor igual ou maior que o total (' . Numero::reais(self::dec($total)) . ').', 'troco_para');
             }
             $troco = $trocoDec;
+        }
+        if ($simular) {
+            return ['status' => 200, 'ok' => true, 'mensagem' => '', 'conta' => ['linhas' => $linhas, 'subtotal' => $subtotal, 'entrega' => $taxa, 'desconto' => $desconto['centavos'],
+                'desconto_rotulo' => $desconto['rotulo'], 'taxa_pagamento' => $taxaPagamento, 'taxa_pagamento_rotulo' => $taxaPagamento > 0 && $regraTaxa !== null ? TaxaPagamento::rotulo($forma, $regraTaxa) : '',
+                'total' => $total, 'troco_para' => $troco, 'endereco' => $endereco]];
         }
         $cpf = null;
         if ($forma === 'pix_online') {
@@ -249,9 +259,9 @@ final class CriarPedido
                 ' . ($comTaxa ? 'taxa_pagamento, taxa_pagamento_rotulo, ' : '') . 'subtotal, taxa_entrega, desconto, desconto_origem, id_cupom, cupom_codigo, motivo_desconto, total, observacao, cliente_nome, cliente_whatsapp, entrega_cep, entrega_logradouro, entrega_numero,
                 entrega_complemento, entrega_bairro, entrega_cidade, entrega_estado, entrega_referencia, entrega_latitude, entrega_longitude,
                 entrega_distancia_km, id_area_entrega, area_descricao, previsao_minutos_min, previsao_minutos_max, chave_idempotencia, criado_em, atualizado_em)
-                VALUES (?, ?, ?, NULL, \'cardapio\', ?, ?, ?, \'pendente\', ?, ' . ($comTaxa ? '?, ?, ' : '') . '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                VALUES (?, ?, ?, NULL, ?, ?, ?, ?, \'pendente\', ?, ' . ($comTaxa ? '?, ?, ' : '') . '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([
-                    $idRest, $numero, $idCliente, $tipo, $status, $forma, $troco,
+                    $idRest, $numero, $idCliente, $origem, $tipo, $status, $forma, $troco,
                     ...($comTaxa ? [self::dec($taxaPagamento), $taxaPagamento > 0 && $regraTaxa !== null ? TaxaPagamento::rotulo($forma, $regraTaxa) : null] : []),
                     self::dec($subtotal), self::dec($taxa), self::dec($desconto['centavos']), $desconto['origem'], $desconto['id_cupom'], $desconto['codigo'], $desconto['motivo'],
                     self::dec($total), $obsPedido !== '' ? $obsPedido : null,
@@ -320,6 +330,7 @@ final class CriarPedido
             }
             $repo = new PedidoRepository($this->db);
             $repo->registrarEvento($idRest, $idPedido, $status, match (true) {
+                $origem === 'whatsapp' => 'Pedido feito pelo WhatsApp, com o assistente virtual.' . ($forma === 'pix_comprovante' ? ' Pix pela chave: solicitar o comprovante ao cliente.' : ''),
                 $quando !== null => 'Solicitação de agendamento pelo cardápio online.',
                 $forma === 'pix_comprovante' => 'Pedido feito pelo cardápio online. Pix pela chave: solicitar o comprovante ao cliente.',
                 $status === 'recebido' => 'Pedido feito pelo cardápio online.',
@@ -327,7 +338,9 @@ final class CriarPedido
             }, null, $idCliente);
             if ($status === 'recebido') {
                 TempoReal::registrar($this->db, $idRest, 'pedidos', 'pedido.novo', ['id' => $idPedido, 'numero' => $numero]);
-                AvisosWhatsApp::enfileirar($this->db, $idRest, $idPedido, 'recebido');
+                if ($origem !== 'whatsapp') {
+                    AvisosWhatsApp::enfileirar($this->db, $idRest, $idPedido, 'recebido');
+                }
             }
             $this->db->commit();
         } catch (\InvalidArgumentException $erro) {

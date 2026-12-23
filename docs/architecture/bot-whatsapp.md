@@ -1,6 +1,6 @@
 # Bot do WhatsApp
 
-Atende os clientes da loja no próprio WhatsApp dela: manda o link do cardápio, tira dúvidas, monta a sacola e responde o status do pedido. **Não cria pedido**: a sacola vai num link que abre pronta no cardápio, e quem confirma é o cliente, pelo caminho normal.
+Atende os clientes da loja no próprio WhatsApp dela: manda o link do cardápio, tira dúvidas, monta a sacola, **fecha o pedido na conversa** e responde o status. Se algo falhar no fechamento, manda o link com a sacola pronta.
 
 ## Quem liga
 
@@ -19,6 +19,19 @@ Desligado, ou com erro ao receber a mensagem, valem as boas-vindas de sempre ([s
 
 Com o bot ligado, a sessão também avisa as mensagens enviadas pela loja (`message.any`). Se alguém responde pelo celular, o bot sai daquela conversa por 30 minutos.
 
+## Fechamento do pedido
+
+1. A IA pergunta o que falta: entrega ou retirada, endereço, pagamento, troco e nome (só para quem não tem cadastro).
+2. `fechar_pedido` confere tudo com `CriarPedido` em **simulação** (sem gravar): preço, estoque, horário, área, taxa, pedido mínimo e desconto. O **sistema** escreve o resumo e termina com "Posso confirmar o pedido?". O resumo fica em `bot_conversas.fechamento`.
+3. `confirmar_pedido` só cria se: a última mensagem do bot tem essa pergunta, a resposta é um sim claro (`BotAtendente::aceitou`), o resumo tem até 30 minutos e o total continua igual. Se não, mostra o resumo de novo ou volta para a conversa.
+4. O pedido nasce pelo mesmo `CriarPedido` do cardápio, com origem `whatsapp`: toca, aparece no caixa, vai para a cozinha e baixa estoque. A chave do resumo impede pedido repetido.
+
+O cadastro usa o número da conversa e só é criado junto com o pedido. O endereço anterior sugerido é o usado **naquela loja**, nunca o do cadastro global.
+
+**Vai para o link:** mais de 15 pedidos do bot na hora (por loja), Pix com QR Code do Asaas (exige CPF), contato sem número identificado, erro ao gravar e IA fora do ar. Com Pix pela chave, a confirmação leva a chave e pede o comprovante na conversa.
+
+O aviso "Pedido recebido" não sai para esses pedidos, porque a confirmação do bot já traz número, total e link.
+
 ## O que protege a loja
 
 - Produto, preço, disponibilidade, taxa e status vêm do banco, por ferramentas. Resposta com valor que as ferramentas não deram, ou que diz que o pedido foi enviado, é recusada.
@@ -34,7 +47,7 @@ Gemini primeiro e Groq de reserva, pela chamada compatível com OpenAI. Chaves c
 
 ## Dados
 
-`restaurante_bot` (configuração), `bot_conversas` (sacola e pausa) e `bot_mensagens` (histórico, dúvidas e uso). As conversas são apagadas depois de 90 dias, como diz a Política de Privacidade, e junto com a loja quando ela é excluída.
+`restaurante_bot` (configuração), `bot_conversas` (sacola, resumo a confirmar e pausa) e `bot_mensagens` (histórico, dúvidas e uso). As conversas são apagadas depois de 90 dias, como diz a Política de Privacidade, e junto com a loja quando ela é excluída.
 
 ## Link da sacola
 
@@ -42,6 +55,6 @@ Gemini primeiro e Groq de reserva, pela chamada compatível com OpenAI. Chaves c
 
 ## Ainda não faz
 
-Fechar o pedido dentro da conversa (com cadastro do cliente e o limite de 15 pedidos por hora) e ler comprovante de Pix.
+Ler comprovante de Pix, ouvir áudio, alterar ou cancelar pedido já feito e fechar encomenda agendada.
 
 Testes: `tests/integration/bot-whatsapp.php` e a seção "Bot do WhatsApp" de `tests/http/avisos.sh`.

@@ -9,29 +9,43 @@ use Cardapim\Modules\Integracoes\IaConversa;
 use Cardapim\Modules\Integracoes\IntegracaoErro;
 use Cardapim\Modules\Inventory\DisponibilidadeProdutos;
 use Cardapim\Modules\Inventory\QuantidadeVenda;
+use Cardapim\Repositories\ClienteRepository;
+use Cardapim\Repositories\Gerencia\EntregaPagamentoRepository;
 use Cardapim\Repositories\Gerencia\PerfilRepository;
+use Cardapim\Repositories\PedidoRepository;
 use Cardapim\Services\Cardapio\CardapioPublico;
+use Cardapim\Services\Cliente\CadastroCliente;
 use Cardapim\Services\Gerencia\Integracoes\BaseIntegracao;
 use Cardapim\Services\Pedidos\CheckoutPublico;
+use Cardapim\Services\Pedidos\CriarPedido;
 use Cardapim\Services\Pedidos\Endereco;
 use Cardapim\Services\Pedidos\LinhasSacola;
 use Cardapim\Services\Pedidos\NumeroDoDia;
+use Cardapim\Services\Pedidos\PixPedido;
 use Cardapim\Services\Pedidos\StatusPedido;
 use Cardapim\Services\Pedidos\VerificadorEntrega;
 use Cardapim\Shared\Numero;
 use DateTimeImmutable;
 use PDO;
+use Throwable;
 
 /**
  * Conversa do bot com UM cliente de UMA loja. A IA entende e escreve; quem busca preco, soma e confere e o PHP,
  * com as mesmas regras do cardapio online. O restaurante vem do construtor e nunca e um dado que a IA informa.
  *
- * O bot nao cria, altera nem cancela pedido: monta a sacola e manda o link para o cliente finalizar no site.
+ * Fechamento: fechar_pedido confere tudo (CriarPedido em simulacao) e o SISTEMA escreve o resumo; confirmar_pedido so
+ * grava se o cliente respondeu "sim" a esse resumo e nada mudou. Se algo falhar, vai o link com a sacola pronta.
+ * O bot nao altera nem cancela pedido ja feito.
  */
 final class BotAtendente
 {
     public const LINK_CARDAPIO = '[LINK_CARDAPIO]';
     public const LINK_SACOLA = '[LINK_SACOLA]';
+    /** Fecha o resumo. A confirmacao so vale como resposta a uma mensagem do bot com esta pergunta. */
+    public const PERGUNTA = 'Posso confirmar o pedido?';
+    /** Resumo mais velho que isto e refeito antes de confirmar. */
+    private const RESUMO_MINUTOS = 30;
+    private const ESTADO = ['sacola' => [], 'pausar' => null, 'duvida' => null, 'status' => false, 'sugeriu' => false, 'fechamento' => null, 'resposta' => null, 'pedido' => null];
     private const MAX_RODADAS = 7;
     private const MAX_SEGUNDOS = 60;
     private const DINHEIRO = '/R\$[\s\x{A0}]*(\d[\d.]*)(?:,(\d{1,2}))?|\b(\d[\d.]*)(?:,(\d{1,2}))?[\s\x{A0}]+reais\b|(?<![\d,.])(\d[\d.]*),(\d{2})(?![\d,])/iu';
@@ -40,8 +54,10 @@ final class BotAtendente
     private readonly string $slug;
     /** @var list<array<string,mixed>>|null produtos do cardapio online (com a categoria) */
     private ?array $produtos = null;
-    /** @var array{sacola:list<array<string,mixed>>, pausar:?string, duvida:?string, status:bool, sugeriu:bool} */
-    private array $estado = ['sacola' => [], 'pausar' => null, 'duvida' => null, 'status' => false, 'sugeriu' => false];
+    /** @var array{sacola:list<array<string,mixed>>, pausar:?string, duvida:?string, status:bool, sugeriu:bool, fechamento:?array<string,mixed>, resposta:?string, pedido:?int} resposta: texto pronto do sistema, enviado sem passar pela IA */
+    private array $estado = self::ESTADO;
+    /** O que o cliente escreveu depois da ultima mensagem do bot, se ela era o resumo; null = nao era. */
+    private ?string $respostaAoResumo = null;
 
     /**
      * @param array<string,mixed> $loja linha de restaurantes (PerfilRepository::buscar)
@@ -79,17 +95,19 @@ final class BotAtendente
     /**
      * @param list<array{autor:string,texto:string}> $historico do mais antigo ao mais novo; termina com mensagem do cliente
      * @param list<array<string,mixed>> $sacola linhas no formato de LinhasSacola
-     * @return array{texto:string, sacola:list<array<string,mixed>>, pausar:?string, duvida:?string, modelo:string, entrada:int, saida:int}
+     * @param array<string,mixed>|null $fechamento resumo enviado e ainda nao confirmado
+     * @return array{texto:string, sacola:list<array<string,mixed>>, fechamento:?array<string,mixed>, pedido:?int, pausar:?string, duvida:?string, modelo:string, entrada:int, saida:int}
      * @throws IntegracaoErro nenhuma IA respondeu
      */
-    public function responder(array $historico, array $sacola): array
+    public function responder(array $historico, array $sacola, ?array $fechamento = null): array
     {
+        $this->respostaAoResumo = self::respostaAoResumo($historico);
         $ia = $this->ia ?? IaConversa::daPlataforma($this->db);
         $falha = new IntegracaoErro('Nenhuma IA configurada.');
         $inicio = microtime(true);
         foreach ($ia->provedores() as $provedor) {
             // Cada IA comeca do zero: o que a outra deixou pela metade nao vale.
-            $this->estado = ['sacola' => $sacola, 'pausar' => null, 'duvida' => null, 'status' => false, 'sugeriu' => false];
+            $this->estado = ['sacola' => $sacola, 'fechamento' => $fechamento] + self::ESTADO;
             try {
                 return $this->conversar($ia, $provedor, $historico, $inicio);
             } catch (IntegracaoErro $e) {
@@ -130,13 +148,15 @@ final class BotAtendente
                     $saida = json_encode($this->executar($p['nome'], $p['dados']), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
                     $valores += self::valores($saida);
                     $mensagens[] = ['role' => 'tool', 'tool_call_id' => $p['id'], 'content' => $saida];
+                    if ($this->estado['resposta'] !== null) {
+                        return $this->resultado($this->estado['resposta'], $r['modelo'], $uso);
+                    }
                 }
                 continue;
             }
             $problema = $this->problema($r['texto'], $valores);
             if ($problema === null) {
-                return ['texto' => $this->finalizar($r['texto']), 'sacola' => $this->estado['sacola'], 'pausar' => $this->estado['pausar'],
-                    'duvida' => $this->estado['duvida'], 'modelo' => $r['modelo'], 'entrada' => $uso[0], 'saida' => $uso[1]];
+                return $this->resultado($this->finalizar($r['texto']), $r['modelo'], $uso);
             }
             if (++$correcoes > 2) {
                 throw new IntegracaoErro('Resposta fora das regras: ' . $problema);
@@ -145,6 +165,13 @@ final class BotAtendente
             $mensagens[] = ['role' => 'user', 'content' => '(aviso do sistema, o cliente não vê) Sua resposta não foi enviada: ' . $problema . ' Escreva a resposta de novo.'];
         }
         throw new IntegracaoErro('A IA não concluiu a resposta.');
+    }
+
+    /** @param array{0:int,1:int} $uso @return array<string,mixed> */
+    private function resultado(string $texto, string $modelo, array $uso): array
+    {
+        return ['texto' => $texto, 'sacola' => $this->estado['sacola'], 'fechamento' => $this->estado['fechamento'], 'pedido' => $this->estado['pedido'],
+            'pausar' => $this->estado['pausar'], 'duvida' => $this->estado['duvida'], 'modelo' => $modelo, 'entrada' => $uso[0], 'saida' => $uso[1]];
     }
 
     /** Motivo para nao enviar a resposta; null = pode enviar. @param array<int,true> $valores centavos informados pelo sistema */
@@ -158,7 +185,7 @@ final class BotAtendente
             return 'ela cita um valor que não veio das ferramentas (' . Numero::reais(self::dec((int) array_key_first($inventados))) . '). Consulte a ferramenta certa ou não cite o valor.';
         }
         if (!$this->estado['status'] && preg_match('/pedido\s+(?:já\s+)?(?:foi\s+|está\s+)?(?:enviado|confirmado|realizado|feito|a caminho)|(?:enviei|mandei|confirmei)\s+(?:o\s+)?seu pedido|(?:enviado|mandei|foi)\s+para a cozinha/iu', $texto) === 1) {
-            return 'você disse que o pedido foi feito, mas ele só é feito quando o cliente finaliza pelo link.';
+            return 'você disse que o pedido foi feito, mas não conferiu. Para fechar, use fechar_pedido e, depois do sim do cliente, confirmar_pedido. Para um pedido já feito, consulte status_pedido.';
         }
         if (str_contains($texto, self::LINK_SACOLA) && $this->estado['sacola'] === []) {
             return 'a sacola está vazia. Use alterar_sacola antes de mandar o link dela.';
@@ -229,7 +256,9 @@ final class BotAtendente
         foreach ($checkout['modos'] as $modo => $tempo) {
             $modos[] = $modo . ($tempo !== '' ? ' (' . $tempo . ')' : '');
         }
-        $formas = array_map(static fn (string $f): string => StatusPedido::forma($f), $checkout['formas']);
+        $formas = array_map(static fn (string $f): string => StatusPedido::forma($f) . ' [' . $f . ']', $checkout['formas']);
+        $cliente = $this->cliente();
+        $anterior = $this->enderecoAnterior();
         $horarios = $info['sempre_aberto'] ? 'aberto 24 horas' : implode('; ', array_map(static fn (array $h): string => $h['dia'] . ': ' . $h['texto'], $info['horarios']));
         $dados = array_filter([
             'Loja' => (string) $this->loja['nome'],
@@ -239,6 +268,8 @@ final class BotAtendente
             'Endereço' => trim($info['endereco'] . ', ' . $info['bairro_cidade'], ', '),
             'Recebe pedidos por' => $checkout['recebe_pedidos'] ? implode(' e ', $modos) : 'pedido online desligado no momento',
             'Formas de pagamento' => implode(', ', $formas),
+            'Cliente' => $cliente !== null ? 'já tem cadastro, nome ' . $cliente['nome'] . ' (não pergunte o nome)' : 'sem cadastro (pergunte o nome antes de fechar)',
+            'Último endereço de entrega dele nesta loja' => $anterior !== null ? self::enderecoTexto($anterior) : '',
             'Sacola atual' => $this->estado['sacola'] === [] ? 'vazia' : json_encode($this->resumoSacola(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         ], static fn (string $v): bool => $v !== '');
         $linhas = '';
@@ -259,14 +290,24 @@ COMO VENDER
 3. Pergunte as escolhas obrigatórias que faltarem (tamanho, sabor, borda). Nunca escolha pelo cliente.
 4. Use alterar_sacola sempre que o pedido mudar, mandando a sacola inteira, inclusive o que já estava nela.
 5. Se a ferramenta trouxer uma sugestão, ofereça no máximo uma vez, em uma frase. Se recusarem, siga.
-6. Quando a pessoa disser que é só isso, mostre o resumo e mande ' . self::LINK_SACOLA . '. Explique que falta só abrir o link, conferir a sacola e tocar em Continuar para escolher entrega e pagamento.
+6. Quando a pessoa disser que é só isso, feche o pedido aqui mesmo, na conversa. Não mande para o site.
+
+COMO FECHAR O PEDIDO
+1. Pergunte só o que faltar, nesta ordem: entrega ou retirada (se a loja tiver as duas); na entrega, rua, número, bairro e um ponto de referência; forma de pagamento; se for dinheiro, se precisa de troco; o nome, se não houver cadastro.
+2. Se houver último endereço, pergunte se é o mesmo. Se for, use endereco_anterior.
+3. Com o endereço, use calcular_entrega e já diga a taxa e o total com entrega.
+4. Com tudo em mãos, use fechar_pedido. O sistema manda o resumo e pergunta "' . self::PERGUNTA . '". Não escreva o resumo você mesmo.
+5. Se a pessoa aceitar o resumo, use confirmar_pedido. Se pedir mudança, corrija com alterar_sacola ou fechar_pedido. Se a resposta não for clara, pergunte exatamente "' . self::PERGUNTA . '".
+6. Só mande ' . self::LINK_SACOLA . ' se a pessoa preferir o site ou se uma ferramenta der um erro que vocês não consigam resolver na conversa.
 
 REGRAS QUE NÃO MUDAM
-- O pedido só existe depois que o cliente finaliza pelo link. Nunca diga que o pedido foi enviado, confirmado ou está na cozinha, a não ser que status_pedido mostre isso.
+- O pedido só existe depois de confirmar_pedido. Nunca diga que o pedido foi enviado, confirmado ou está na cozinha, a não ser que status_pedido mostre isso.
 - Preço, total, taxa, disponibilidade e status: só os que vieram das ferramentas ou dos dados abaixo. Não some nem estime.
 - Não dê desconto, não prometa brinde ou prazo, não altere nem cancele pedido, não confirme pagamento. Nesses casos use chamar_atendente.
 - Alergia ou restrição alimentar: use chamar_atendente. Diga só o que está na descrição do produto e que não pode garantir. Não afirme nada sobre a cozinha, o preparo ou os ingredientes que não esteja escrito aqui.
 - Bebida alcoólica: confirme que a pessoa tem 18 anos ou mais.
+- Nunca invente nem complete endereço, nome, pagamento ou troco: use só o que a pessoa disse.
+- Pedido já feito não muda por aqui: para alterar ou cancelar, use chamar_atendente.
 - Não peça CPF, número de cartão, senha ou código.
 - Se não souber responder algo sobre a loja, use registrar_duvida. Não invente.
 - Reclamação, problema com pedido, pedido para falar com uma pessoa, ou comprovante de pagamento: use chamar_atendente.
@@ -319,6 +360,18 @@ DADOS DA LOJA
             ], ['itens']),
             $f('calcular_entrega', 'Diz se a loja entrega no endereço e a taxa. Bairro basta em muitas lojas; se pedir mais dados, pergunte rua e número.',
                 ['bairro' => $texto('bairro'), 'rua' => $texto('rua, se souber'), 'numero' => $texto('número, se souber'), 'cidade' => $texto('só se for diferente da cidade da loja')], ['bairro']),
+            $f('fechar_pedido', 'Confere a sacola atual com entrega, desconto e pagamento e manda ao cliente o resumo com o total, pedindo a confirmação. Não cria o pedido.', [
+                'tipo' => ['type' => 'string', 'enum' => ['entrega', 'retirada']],
+                'forma_pagamento' => $texto('código entre colchetes da lista de formas de pagamento, ex.: dinheiro'),
+                'troco_para' => $texto('só em dinheiro e se precisar de troco: valor da nota, ex.: 100'),
+                'nome' => $texto('nome do cliente, se ele não tiver cadastro'),
+                'endereco_anterior' => ['type' => 'boolean', 'description' => 'true = o cliente confirmou que é o último endereço dele'],
+                'rua' => $texto('rua ou avenida'), 'numero' => $texto('número da casa, ou S/N'), 'bairro' => $texto('bairro'),
+                'complemento' => $texto('apartamento, bloco'), 'referencia' => $texto('ponto de referência'),
+                'cidade' => $texto('só se for diferente da cidade da loja'), 'cep' => $texto('se o cliente informou'),
+                'cupom' => $texto('se o cliente informou um cupom'), 'observacao' => $texto('recado sobre o pedido inteiro'),
+            ], ['tipo', 'forma_pagamento']),
+            $f('confirmar_pedido', 'Cria o pedido do último resumo. Use somente quando o cliente responder que pode confirmar.'),
             $f('status_pedido', 'Situação dos últimos pedidos deste cliente nesta loja.'),
             $f('registrar_duvida', 'Anota uma pergunta sobre a loja que você não sabe responder, para a equipe cadastrar a resposta.', ['pergunta' => $texto('a pergunta, resumida e sem dados pessoais')], ['pergunta']),
             $f('chamar_atendente', 'Avisa a equipe para uma pessoa continuar a conversa. Depois disso você para de responder por um tempo.', ['motivo' => $texto('motivo em poucas palavras')], ['motivo']),
@@ -332,6 +385,8 @@ DADOS DA LOJA
             'buscar_produtos' => $this->buscarProdutos(is_scalar($d['termo'] ?? null) ? (string) $d['termo'] : ''),
             'alterar_sacola' => $this->alterarSacola($d['itens'] ?? null),
             'calcular_entrega' => $this->calcularEntrega($d),
+            'fechar_pedido' => $this->fecharPedido($d),
+            'confirmar_pedido' => $this->confirmarPedido(),
             'status_pedido' => $this->statusPedido(),
             'registrar_duvida' => $this->registrarDuvida(is_scalar($d['pergunta'] ?? null) ? (string) $d['pergunta'] : ''),
             'chamar_atendente' => $this->chamarAtendente(is_scalar($d['motivo'] ?? null) ? (string) $d['motivo'] : ''),
@@ -448,6 +503,7 @@ DADOS DA LOJA
             return ['erro' => 'Indisponível agora: ' . implode(', ', array_column($acabou, 'nome')) . '. Ofereça outra opção.', 'sacola' => 'não mudou'];
         }
         $this->estado['sacola'] = $linhas;
+        $this->estado['fechamento'] = null; // o resumo anterior nao vale mais
         $sugestao = $linhas === [] || $this->estado['sugeriu'] ? null : $this->sugestao($ids);
         $this->estado['sugeriu'] = true;
         return $this->resumoSacola() + ($sugestao !== null ? ['sugestao' => $sugestao] : []);
@@ -467,7 +523,7 @@ DADOS DA LOJA
                 'escolhas' => $l['escolhas_ids'], 'escolhas_texto' => (string) ($l['complementos_texto'] ?? ''), 'observacao' => $l['observacao'],
                 'valor' => Numero::reais(self::dec($l['total']))], static fn (mixed $v): bool => $v !== null && $v !== '' && $v !== []);
         }
-        return ['sacola' => $itens, 'total_dos_itens' => Numero::reais(self::dec($total)), 'entrega' => 'calculada ao finalizar'];
+        return ['sacola' => $itens, 'total_dos_itens' => Numero::reais(self::dec($total)), 'entrega' => 'não incluída; use calcular_entrega'];
     }
 
     /** O que os clientes DESTA loja mais compram junto com a sacola (60 dias), se estiver disponivel. @param list<int> $ids */
@@ -492,7 +548,7 @@ DADOS DA LOJA
     private function calcularEntrega(array $d): array
     {
         if (!RateLimiter::padrao(20, 3600)->permitir('bot-entrega|' . $this->id . '|' . ($this->telefone ?? 'lid'))) {
-            return ['erro' => 'Muitas consultas de entrega. O valor aparece ao finalizar pelo link.'];
+            return ['erro' => 'Muitas consultas de entrega. O valor aparece no resumo de fechar_pedido.'];
         }
         $t = static fn (string $c): string => is_scalar($d[$c] ?? null) ? trim((string) $d[$c]) : '';
         $e = Endereco::normalizar(['bairro' => $t('bairro'), 'logradouro' => $t('rua'), 'numero' => $t('numero'),
@@ -504,6 +560,247 @@ DADOS DA LOJA
         $itens = array_sum(array_column(LinhasSacola::completar($this->db, $this->id, $this->estado['sacola'])['linhas'], 'total'));
         return array_filter(['entrega' => true, 'taxa' => Numero::reais($r['taxa']), 'pedido_minimo' => $r['pedido_minimo'] !== null ? Numero::reais($r['pedido_minimo']) : null,
             'total_com_entrega' => $itens > 0 ? Numero::reais(self::dec($itens + Numero::centavos($r['taxa']))) : null], static fn (mixed $v): bool => $v !== null);
+    }
+
+    /**
+     * Confere o pedido com as regras do cardapio online, sem gravar, e deixa pronto o resumo que o cliente vai confirmar.
+     * @param array<string,mixed> $d @return array<string,mixed>
+     */
+    private function fecharPedido(array $d, string $aviso = ''): array
+    {
+        $t = static fn (string $c): string => is_scalar($d[$c] ?? null) ? trim((string) $d[$c]) : '';
+        if ($this->estado['sacola'] === []) {
+            return ['erro' => 'A sacola está vazia. Use alterar_sacola antes.'];
+        }
+        if ($this->numeroCadastro() === null) {
+            return $this->mandarLink('Não consegui identificar seu número para fechar o pedido por aqui.');
+        }
+        $forma = trim(mb_strtolower($t('forma_pagamento')), '[] ');
+        if ($forma === 'pix_online') {
+            return $this->mandarLink('O Pix deste pedido é gerado na tela de pagamento do cardápio.');
+        }
+        $cliente = $this->cliente();
+        if ($cliente !== null && (int) $cliente['ativo'] !== 1) {
+            return ['erro' => 'Este cadastro não pode fazer pedidos. Use chamar_atendente.'];
+        }
+        $nome = $cliente !== null ? (string) $cliente['nome'] : CadastroCliente::nomeValido($t('nome'));
+        if ($nome === null) {
+            return ['erro' => 'Falta o nome do cliente. Pergunte como ele se chama.'];
+        }
+        $corpo = ['itens' => $this->estado['sacola'], 'tipo' => $t('tipo'), 'forma_pagamento' => $forma, 'cupom' => $t('cupom'), 'observacao' => $t('observacao'),
+            'troco_para' => $forma === 'dinheiro' && preg_match('/[1-9]/', $t('troco_para')) === 1 ? trim((string) preg_replace('/[^\d.,]/', '', $t('troco_para'))) : ''];
+        if ($corpo['tipo'] === 'entrega') {
+            $corpo['endereco'] = ($d['endereco_anterior'] ?? false) === true ? $this->enderecoAnterior() : [
+                'cep' => $t('cep'), 'logradouro' => $t('rua'), 'numero' => $t('numero'), 'complemento' => $t('complemento'), 'bairro' => $t('bairro'),
+                'cidade' => $t('cidade') !== '' ? $t('cidade') : (string) $this->loja['cidade'], 'estado' => (string) $this->loja['estado'], 'referencia' => $t('referencia')];
+        }
+        if ($corpo['cupom'] !== '' && !RateLimiter::padrao(10, 3600)->permitir('bot-cupom|' . $this->id . '|' . $this->telefone)) {
+            return ['erro' => 'Muitas tentativas de cupom. Siga sem cupom.'];
+        }
+        // Chave unica do resumo: confirmar duas vezes (ou depois de uma queda) nunca gera dois pedidos.
+        $corpo['chave'] = bin2hex(random_bytes(16));
+        $r = $this->pedido($cliente ?? ['id' => 0, 'nome' => $nome], $corpo, true);
+        if (!$r['ok']) {
+            return $this->recusa($r);
+        }
+        $c = $r['conta'];
+        $corpo['total_esperado_centavos'] = $c['total'];
+        $corpo['taxa_pagamento_centavos'] = $c['taxa_pagamento'];
+        $this->estado['fechamento'] = ['em' => time(), 'nome' => $nome, 'dados' => $d, 'corpo' => $corpo];
+        $this->estado['resposta'] = ($aviso !== '' ? $aviso . "\n\n" : '') . $this->textoResumo($c, $corpo, $nome);
+        return ['ok' => true];
+    }
+
+    /** Cria o pedido do resumo que o cliente acabou de aprovar. @return array<string,mixed> */
+    private function confirmarPedido(): array
+    {
+        $f = $this->estado['fechamento'];
+        if ($f === null || $this->estado['sacola'] === []) {
+            return ['erro' => 'Ainda não há resumo para confirmar. Use fechar_pedido.'];
+        }
+        // A resposta precisa ser ao resumo, e recente. Senao o cliente ve a conta de novo antes de confirmar.
+        if ($this->respostaAoResumo === null || time() - (int) $f['em'] > self::RESUMO_MINUTOS * 60) {
+            return $this->fecharPedido($f['dados'], 'Só para conferir antes de confirmar:');
+        }
+        if (!self::aceitou($this->respostaAoResumo)) {
+            return ['erro' => 'A resposta do cliente não foi um sim claro. Se ele pediu mudança, corrija e use fechar_pedido. Se não, pergunte exatamente: ' . self::PERGUNTA];
+        }
+        $clientes = new ClienteRepository($this->db);
+        try {
+            $cliente = $this->cliente() ?? $clientes->buscar($clientes->criar((string) $f['nome'], (string) $this->numeroCadastro(), date('Y-m-d H:i:s')));
+        } catch (Throwable $e) {
+            error_log('[Deliveryzim] Bot: cadastro do cliente nao criado (' . get_class($e) . ').');
+            $cliente = null;
+        }
+        if ($cliente === null) {
+            return $this->mandarLink('Não consegui concluir o pedido por aqui agora.');
+        }
+        $r = $this->pedido($cliente, $f['corpo'], false);
+        if (!$r['ok']) {
+            $campo = $r['campo'] ?? '';
+            return $campo === 'total' || isset($r['taxa_pagamento_centavos'])
+                ? $this->fecharPedido($f['dados'], 'O valor do pedido mudou agora há pouco. Confira de novo:') : $this->recusa($r);
+        }
+        $this->estado['pedido'] = $r['pedido']['id'];
+        $this->estado['resposta'] = $this->textoConfirmado($r['pedido'], $f);
+        $this->estado['sacola'] = [];
+        $this->estado['fechamento'] = null;
+        return ['ok' => true];
+    }
+
+    /**
+     * Mesma criacao do cardapio online. O "ip" fixo por loja vira o limite de 15 pedidos por hora do bot em cada loja.
+     * @param array<string,mixed> $cliente @param array<string,mixed> $corpo @return array<string,mixed>
+     */
+    private function pedido(array $cliente, array $corpo, bool $simular): array
+    {
+        try {
+            return (new CriarPedido($this->db, new VerificadorEntrega($this->db), new PixPedido($this->db)))
+                ->criar($this->loja, $cliente, $corpo, 'bot-loja-' . $this->id, 'whatsapp', $simular);
+        } catch (Throwable $e) {
+            error_log('[Deliveryzim] Bot loja ' . $this->id . ': pedido nao criado, ' . get_class($e) . ' em ' . basename($e->getFile()) . ':' . $e->getLine());
+            return ['status' => 500, 'ok' => false, 'mensagem' => ''];
+        }
+    }
+
+    /** Pedido recusado: o que da para resolver conversando volta para a IA; o resto vai para o link. @param array<string,mixed> $r @return array<string,mixed> */
+    private function recusa(array $r): array
+    {
+        if ($r['status'] === 429) {
+            return $this->mandarLink('Estamos com muitos pedidos por aqui agora. Para garantir o seu, finalize pelo cardápio.');
+        }
+        if ($r['status'] >= 500 || $r['status'] === 400) {
+            return $this->mandarLink('Não consegui concluir o pedido por aqui agora.');
+        }
+        $fora = array_values(array_filter($this->produtos(), static fn (array $p): bool => in_array($p['id'], $r['indisponiveis'] ?? [], true)));
+        return array_filter(['erro' => $r['mensagem'], 'campo' => $r['campo'] ?? null, 'falta' => isset($r['erros']) ? array_values($r['erros']) : null,
+            'acabou' => $fora !== [] ? array_column($fora, 'nome') : null, 'oriente' => 'Explique em poucas palavras e pergunte o que falta ou ofereça outra opção. O pedido ainda não foi feito.'],
+            static fn (mixed $v): bool => $v !== null);
+    }
+
+    /** Saida para qualquer falha: a sacola pronta no site. @return array<string,mixed> */
+    private function mandarLink(string $motivo): array
+    {
+        $this->estado['fechamento'] = null;
+        $this->estado['resposta'] = $motivo . "\n\nSua sacola já está pronta neste link, é só conferir e finalizar:\n" . $this->linkSacola($this->estado['sacola']);
+        return ['ok' => true];
+    }
+
+    /** @param array<string,mixed> $c conta de CriarPedido @param array<string,mixed> $corpo */
+    private function textoResumo(array $c, array $corpo, string $nome): string
+    {
+        $r = static fn (int $centavos): string => Numero::reais(self::dec($centavos));
+        $linhas = ['*Resumo do pedido*', ''];
+        foreach ($c['linhas'] as $l) {
+            $linhas[] = $l['quantidade'] . 'x ' . $l['nome'] . ($l['porcao'] !== null ? ' (' . QuantidadeVenda::texto($l['porcao'], $l['unidade']) . ')' : '') . ': ' . $r($l['total']);
+            foreach ([(string) ($l['complementos_texto'] ?? ''), (string) $l['observacao'] !== '' ? 'Obs.: ' . $l['observacao'] : ''] as $detalhe) {
+                if ($detalhe !== '') {
+                    $linhas[] = '   ' . $detalhe;
+                }
+            }
+        }
+        $linhas[] = '';
+        $linhas[] = 'Itens: ' . $r($c['subtotal']);
+        if ($corpo['tipo'] === 'entrega') {
+            $linhas[] = 'Entrega: ' . ($c['entrega'] > 0 ? $r($c['entrega']) : 'grátis');
+        }
+        if ($c['desconto'] > 0) {
+            $linhas[] = $c['desconto_rotulo'] . ': -' . $r($c['desconto']);
+        }
+        if ($c['taxa_pagamento'] > 0) {
+            $linhas[] = $c['taxa_pagamento_rotulo'] . ': ' . $r($c['taxa_pagamento']);
+        }
+        $linhas[] = '*Total: ' . $r($c['total']) . '*';
+        $linhas[] = '';
+        $linhas[] = $corpo['tipo'] === 'entrega' ? 'Entregar em: ' . self::enderecoTexto($c['endereco'])
+            : 'Retirar em: ' . (new CheckoutPublico($this->db))->config($this->id)['endereco_restaurante'];
+        $linhas[] = 'Pagamento: ' . StatusPedido::forma($corpo['forma_pagamento'], $corpo['tipo']) . ($c['troco_para'] !== null ? ', troco para ' . Numero::reais($c['troco_para']) : '');
+        $linhas[] = 'Nome: ' . $nome;
+        if ($corpo['observacao'] !== '') {
+            $linhas[] = 'Observação: ' . $corpo['observacao'];
+        }
+        return implode("\n", $linhas) . "\n\n" . self::PERGUNTA;
+    }
+
+    /** @param array{id:int,numero:int} $pedido @param array<string,mixed> $f */
+    private function textoConfirmado(array $pedido, array $f): string
+    {
+        $corpo = $f['corpo'];
+        $total = Numero::reais(self::dec((int) $corpo['total_esperado_centavos']));
+        $tempo = (new CheckoutPublico($this->db))->config($this->id)['modos'][$corpo['tipo']] ?? '';
+        $texto = 'Pedido *#' . $pedido['numero'] . '* enviado para a loja, ' . explode(' ', trim((string) $f['nome']))[0] . "!\n\nTotal: " . $total
+            . ($tempo !== '' ? "\n" . ($corpo['tipo'] === 'entrega' ? 'Previsão de entrega: ' : '') . $tempo : '');
+        if ($corpo['forma_pagamento'] === 'pix_comprovante') {
+            $pix = (new EntregaPagamentoRepository($this->db))->pixChave($this->id);
+            $texto .= "\n\nFaça o Pix de " . $total . ' para a chave *' . $pix['chave'] . '* (' . $pix['recebedor'] . ') e mande o comprovante por aqui.';
+        }
+        return $texto . "\n\nAcompanhe seu pedido:\n" . BaseIntegracao::urlPublica('/' . $this->slug . '/pedido/' . $pedido['id']);
+    }
+
+    /** @param array<string,mixed> $e */
+    private static function enderecoTexto(array $e): string
+    {
+        return implode(', ', array_filter([$e['logradouro'], $e['numero'], $e['complemento'] ?? '', $e['bairro'], $e['cidade']], static fn (mixed $v): bool => (string) $v !== ''))
+            . (($e['referencia'] ?? '') !== '' ? ' (' . $e['referencia'] . ')' : '');
+    }
+
+    /** Cadastro do numero que esta na conversa. @return array<string,mixed>|null */
+    private function cliente(): ?array
+    {
+        $repo = new ClienteRepository($this->db);
+        foreach (self::variacoes($this->telefone) as $numero) {
+            if (($c = $repo->buscarPorWhatsapp($numero)) !== null) {
+                return $c;
+            }
+        }
+        return null;
+    }
+
+    /** So enderecos usados NESTA loja; o cadastro global nunca entra na conversa. @return array<string,string>|null */
+    private function enderecoAnterior(): ?array
+    {
+        $repo = new PedidoRepository($this->db);
+        foreach (self::variacoes($this->telefone) as $numero) {
+            if (($e = $repo->ultimoDoTelefone($this->id, $numero)['endereco'] ?? null) !== null) {
+                return $e;
+            }
+        }
+        return null;
+    }
+
+    /** DDD + numero para o cadastro: celular sempre com o 9 (o WhatsApp de varios DDDs vem sem ele); fixo sem. */
+    private function numeroCadastro(): ?string
+    {
+        $v = self::variacoes($this->telefone);
+        return $v === [] ? null : (strlen((string) $this->telefone) === 13 || $v[1][2] >= '6' ? $v[0] : $v[1]);
+    }
+
+    /** @param list<array{autor:string,texto:string}> $historico */
+    private static function respostaAoResumo(array $historico): ?string
+    {
+        $textos = [];
+        for ($i = count($historico) - 1; $i >= 0; $i--) {
+            if ($historico[$i]['autor'] !== 'cliente') {
+                return $historico[$i]['autor'] === 'bot' && str_contains($historico[$i]['texto'], self::PERGUNTA) && $textos !== [] ? implode(' ', array_reverse($textos)) : null;
+            }
+            $textos[] = $historico[$i]['texto'];
+        }
+        return null;
+    }
+
+    /** "Sim" claro ao resumo. Resposta com pedido de mudanca ("sim, mas tira a cebola") nao confirma. */
+    public static function aceitou(string $resposta): bool
+    {
+        if (preg_match('/[\x{1F44D}\x{1F44C}\x{2705}]/u', $resposta) === 1) {
+            $resposta .= ' ok';
+        }
+        $t = ' ' . trim((string) preg_replace('/[^a-z0-9]+/', ' ', self::normalizar($resposta))) . ' ';
+        // Negativas que nao mudam o pedido.
+        $t = (string) preg_replace('/ (nao (precisa|quero)( de)?( mais)?( troco| nada)?|sem (troco|problemas?)|(so|e so|era so) isso( mesmo)?|mais nada) /', ' ', $t);
+        if (preg_match('/ (nao|nem|mas|porem|so que|troc\w*|tir[ae]\w*|mud\w*|cancel\w*|esper\w*|perai|pera|calma|adicion\w*|acrescent\w*|coloc\w*|bot[ae]|inclu\w*|sem|errad\w*|outr[ao]s?|em vez|quanto|qual|depois) /', $t) === 1) {
+            return false;
+        }
+        return preg_match('/ (s+|sim+|si|pode|podem|ok|okay|isso|blz|beleza|confirm\w*|cert[oa]|corret[oa]|fecha\w*|manda\w*|envia\w*|bora|perfeito|claro|positivo|uhum|aham|certeza|finaliz\w*|show|joia|otimo|tudo bem|ta bom) /', $t) === 1;
     }
 
     /** So pedidos deste numero, nesta loja, das ultimas 24 horas. @return array<string,mixed> */
