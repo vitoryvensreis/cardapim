@@ -36,9 +36,15 @@ final class PrecoIfood
         return ['tipo' => $tipo, 'valor' => $valor, 'arredondar' => $arredondar];
     }
 
-    /** Preco do produto no iFood. @param array{tipo:string, valor:float, arredondar:string} $regra */
-    public static function item(float $preco, array $regra): float
+    /**
+     * Preco do produto no iFood. O preco proprio do produto ($proprio) vale mais que a regra e vai exato, sem arredondar.
+     * @param array{tipo:string, valor:float, arredondar:string} $regra
+     */
+    public static function item(float $preco, array $regra, ?float $proprio = null): float
     {
+        if ($proprio !== null && $proprio > 0) {
+            return round($proprio, 2);
+        }
         return self::aplicar($preco, $regra, true);
     }
 

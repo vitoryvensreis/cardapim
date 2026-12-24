@@ -23,16 +23,29 @@ $ok(T::avaliar(['unidade_venda' => 'kg'] + $comFoto, false, null, [])['situacao'
 $semFoto = T::avaliar(['imagem_path' => null] + $comFoto, false, null, []);
 $ok($semFoto['situacao'] === 'ajuste' && str_contains($semFoto['motivos'][0], 'foto'), 'sem foto: ajuste com o motivo');
 
-$combo = ['maximo' => 2, 'fixos' => [['nome' => 'Hambúrguer', 'quantidade' => 1], ['nome' => 'Batata', 'quantidade' => 2]],
+// Limite do combo = inclusos + escolhas (igual ao caixa): 3 inclusos + 2 escolhas.
+$combo = ['maximo' => 5, 'fixos' => [['nome' => 'Hambúrguer', 'quantidade' => 1], ['nome' => 'Batata', 'quantidade' => 2]],
     'grupos' => [['nome' => 'Bebida', 'opcoes' => [['nome' => 'Coca', 'maximo' => null]]]]];
 $r = T::avaliar($comFoto, false, $combo, [$grupo]);
 $ok($r['situacao'] === 'ajuste' && count($r['motivos']) === 2, 'combo com inclusos e limite: ajuste explicado');
 $ok(T::descricao('Combo da casa', $combo) === 'Combo da casa. Acompanha: 1x Hambúrguer, 2x Batata.', 'inclusos na descricao');
 $ok(T::descricao('', $combo) === 'Acompanha: 1x Hambúrguer, 2x Batata.' && T::descricao('Igual', null) === 'Igual', 'descricao sem combo nao muda');
-$ok(T::maximoGrupo($grupo, $combo, 1) === 2, 'um grupo de escolha: limite do combo vira o maximo do grupo');
-$ok(T::maximoGrupo($grupo, $combo, 2) === 3, 'varios grupos: maximo de cada grupo fica');
-$ok(T::maximoGrupo($grupo, null, 1) === 3, 'produto comum: maximo igual');
-$ok(T::maximoGrupo(['minimo' => 2, 'maximo' => 3], ['maximo' => 1], 1) === 2, 'limite do combo nunca fica abaixo do minimo');
+$max = static fn (array $grupos, ?array $combo): array => array_map(static fn (array $l): int => $l['maximo'], T::limites($grupos, $combo));
+$ok(T::escolhasDoCombo($combo) === 2 && T::escolhasDoCombo(null) === null, 'escolhas do combo = limite menos inclusos');
+$ok($max([$grupo], $combo) === [1 => 2], 'um grupo: as escolhas do combo viram o maximo');
+$ok($max([$grupo], null) === [1 => 3], 'produto comum: maximo igual');
+$ok(T::limites([['minimo' => 2] + $grupo], ['maximo' => 4] + $combo) === [1 => ['minimo' => 2, 'maximo' => 2]], 'maximo nunca fica abaixo do minimo');
+$bebida = $grupo;
+$molho = ['id' => 2, 'nome' => 'Molho', 'minimo' => 0, 'maximo' => 5, 'opcoes' => [['id' => 10, 'nome' => 'Alho']]];
+$doce = ['id' => 3, 'nome' => 'Doce', 'minimo' => 0, 'maximo' => 1, 'opcoes' => [['id' => 11, 'nome' => 'Pudim']]];
+$quatro = ['maximo' => 7] + $combo;
+$ok($max([$bebida, $molho, $doce], $quatro) === [1 => 2, 2 => 1, 3 => 1], 'varios grupos: a soma dos maximos e o limite');
+$ok($max([$bebida, $molho, $doce], ['maximo' => 20] + $combo) === [1 => 3, 2 => 5, 3 => 1], 'limite folgado nao muda os grupos');
+$ok($max([$bebida, $molho], ['maximo' => 4] + $combo) === [1 => 1, 2 => 0], 'sem escolha sobrando: o grupo opcional fica com 0');
+$noCombo = $quatro; $noCombo['maximo'] = null; $noCombo['grupos'] = [['id' => 2, 'nome' => 'Molho', 'minimo' => 1, 'maximo' => 2, 'opcoes' => []]];
+$ok(T::limites([$molho], $noCombo) === [2 => ['minimo' => 1, 'maximo' => 2]], 'vale o limite do grupo dentro do combo');
+$r = T::avaliar($comFoto, false, $quatro, [$bebida, $molho, $doce]);
+$ok(str_contains(implode(' ', $r['motivos']), 'Para não passar de 4, lá fica: Bebida até 2, Molho até 1, Doce até 1.'), 'a tela explica como ficou cada grupo');
 $porOpcao = $combo; $porOpcao['grupos'][0]['opcoes'][0]['maximo'] = 1;
 $ok(count(array_filter(T::avaliar($comFoto, false, $porOpcao, [$grupo])['motivos'], static fn (string $m): bool => str_contains($m, 'por opção'))) === 1, 'limite por opcao avisado');
 

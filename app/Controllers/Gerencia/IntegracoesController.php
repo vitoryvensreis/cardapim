@@ -586,7 +586,8 @@ final class IntegracoesController extends BaseGerencia
         $pronto = \Cardapim\Services\Ifood\IfoodPublicacao::disponivel($this->db);
         return $this->tela('gerencia/integracoes/ifood-publicar', 'integracoes', 'Publicar no iFood', [
             'pronto' => $pronto,
-            'categorias' => $pronto ? (new \Cardapim\Services\Ifood\IfoodPublicacao($this->db, (int) $this->restaurante['id']))->painel() : [],
+            'categorias' => $pronto ? (new \Cardapim\Services\Ifood\IfoodPublicacao($this->db, (int) $this->restaurante['id']))->painel($conta->regraPreco()) : [],
+            'precoPorProduto' => \Cardapim\Repositories\Gerencia\IfoodPrecoRepository::disponivel($this->db),
             'pageStyles' => ['css/ifood.css'],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
         ]);
@@ -595,7 +596,23 @@ final class IntegracoesController extends BaseGerencia
     public function ifoodPublicarEnviar(string $slug): Response
     {
         $ids = is_array($_POST['produtos'] ?? null) ? array_values($_POST['produtos']) : [];
-        return $this->acao($slug, fn (): Resultado => $this->ifoodServico()->publicarCardapio($ids), 'integracoes/ifood/publicar');
+        // Os precos digitados na mesma tela valem antes de publicar (preco invalido: nada e publicado).
+        $precos = is_array($_POST['precos'] ?? null) ? $_POST['precos'] : [];
+        return $this->acao($slug, function () use ($ids, $precos): Resultado {
+            if ($precos !== [] && \Cardapim\Repositories\Gerencia\IfoodPrecoRepository::disponivel($this->db)) {
+                $salvo = $this->ifoodServico()->salvarPrecosProdutos($precos);
+                if (!$salvo->ok) {
+                    return $salvo;
+                }
+            }
+            return $this->ifoodServico()->publicarCardapio($ids);
+        }, 'integracoes/ifood/publicar');
+    }
+
+    public function ifoodPrecosProdutos(string $slug): Response
+    {
+        $precos = is_array($_POST['precos'] ?? null) ? $_POST['precos'] : [];
+        return $this->acao($slug, fn (): Resultado => $this->ifoodServico()->salvarPrecosProdutos($precos), 'integracoes/ifood/publicar');
     }
 
     public function ifoodPublicarSincronizar(string $slug): Response

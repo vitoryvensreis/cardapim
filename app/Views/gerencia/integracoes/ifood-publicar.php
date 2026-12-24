@@ -1,6 +1,6 @@
 <?php
 /**
- * Publicar o cardapio no iFood a partir do Deliveryzim. Espera: $pronto, $categorias (IfoodPublicacao::painel), $base, $csrf.
+ * Publicar o cardapio no iFood a partir do Deliveryzim. Espera: $pronto, $categorias (IfoodPublicacao::painel), $precoPorProduto, $base, $csrf.
  */
 use Cardapim\Core\Icon;
 use Cardapim\Shared\MidiaUrl;
@@ -37,6 +37,9 @@ $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']),
             <ol class="passos-2fa">
                 <li><strong>Cadastre em Estoque</strong> a categoria, o produto (com foto) e os complementos.</li>
                 <li><strong>Marque aqui</strong> os produtos e toque em "Publicar no iFood".</li>
+                <?php if (!empty($precoPorProduto)): ?>
+                    <li><strong>Preço no iFood:</strong> deixe em branco para seguir a <a href="<?= $e($base . '/integracoes/ifood/cardapio') ?>#preco-ifood">regra da loja</a>. Preencha só onde quiser um preço diferente: ele fica fixo até você mudar ou apagar.</li>
+                <?php endif; ?>
                 <li><strong>Depois é automático:</strong> mudou preço, nome, foto ou pausou um complemento aqui, o iFood é atualizado em até 1 minuto. Para ver na hora, toque em "Enviar mudanças agora".</li>
             </ol>
         </section>
@@ -67,12 +70,18 @@ $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']),
                                     <?php endif; ?>
                                     <label for="pub-<?= (int) $p['id'] ?>">
                                         <strong><?= $e($p['nome']) ?></strong>
-                                        <small><?= $e($p['preco']) ?><?= $p['grupos'] !== [] ? ' · Complementos: ' . $e(implode(', ', $p['grupos'])) : '' ?></small>
+                                        <small><?= $e($p['preco']) ?><?= $p['por_unidade'] && empty($p['meio']) && $p['preco_ifood'] !== $p['preco'] ? ' · No iFood: ' . $e($p['preco_ifood']) : '' ?><?= $p['grupos'] !== [] ? ' · Complementos: ' . $e(implode(', ', $p['grupos'])) : '' ?></small>
                                         <?php $tr = $p['traducao'] ?? ['situacao' => 'pronto', 'motivos' => []]; ?>
                                         <small class="ifood-traducao is-<?= $e($tr['situacao']) ?>"><?= Icon::svg(['pronto' => 'circle-check', 'ajuste' => 'circle-exclamation-point', 'nao' => 'circle-x'][$tr['situacao']] ?? 'info', 'icon-sm') ?><?= ['pronto' => 'Pronto para o iFood', 'ajuste' => 'Vai com ajuste', 'nao' => 'Não dá para publicar por aqui'][$tr['situacao']] ?? '' ?></small>
                                         <?php foreach ($tr['motivos'] as $motivo): ?><small<?= $tr['situacao'] === 'nao' ? ' class="texto-alerta"' : '' ?>><?= $e($motivo) ?></small><?php endforeach; ?>
                                         <?php if ($p['situacao'] === 'erro' && $p['erro']): ?><small class="texto-alerta"><?= $e((string) $p['erro']) ?></small><?php endif; ?>
                                     </label>
+                                    <?php if (!empty($precoPorProduto) && $p['por_unidade'] && empty($p['meio'])): ?>
+                                        <div class="ifood-preco-proprio">
+                                            <label for="preco-<?= (int) $p['id'] ?>">Preço no iFood <span class="sr-only">de <?= $e($p['nome']) ?></span></label>
+                                            <span class="ifood-preco-proprio-campo"><span aria-hidden="true">R$</span><input id="preco-<?= (int) $p['id'] ?>" name="precos[<?= (int) $p['id'] ?>]" inputmode="decimal" maxlength="9" autocomplete="off" value="<?= $e($p['preco_proprio']) ?>" placeholder="<?= $e($p['preco_regra']) ?>"></span>
+                                        </div>
+                                    <?php endif; ?>
                                     <span class="etiqueta <?= $classe ?>"><?= Icon::svg($icone) ?><?= $rotulo ?></span>
                                 </li>
                             <?php endforeach; ?>
@@ -80,6 +89,9 @@ $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']),
                     </section>
                 <?php endforeach; ?>
                 <div class="form-acoes ifood-publicar-acoes">
+                    <?php if (!empty($precoPorProduto)): ?>
+                        <button class="btn btn-outline" type="submit" formaction="<?= $e($base . '/integracoes/ifood/publicar/precos') ?>" data-submit-label="Salvando..."><?= Icon::svg('check', 'icon-sm') ?>Salvar preços</button>
+                    <?php endif; ?>
                     <button class="btn btn-primary" type="submit" data-submit-label="Publicando..."><?= Icon::svg('send', 'icon-sm') ?>Publicar no iFood</button>
                 </div>
             </form>

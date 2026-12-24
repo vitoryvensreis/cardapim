@@ -25,7 +25,7 @@ final class ExclusaoRestauranteRepository
         'complemento_grupos', 'complemento_insumos', 'complementos', 'contas_financeiras', 'cupons', 'desktop_agent_devices',
         'desktop_agent_pesagens', 'entregador_posicoes', 'fiscal_categoria_perfil', 'fiscal_composicoes', 'fiscal_documentos',
         'fiscal_eventos', 'fiscal_liberacoes', 'fiscal_numeracao', 'fiscal_perfil_versoes', 'fiscal_perfis', 'fiscal_produtos',
-        'ifood_acoes', 'ifood_catalogo_vinculos', 'ifood_itens', 'impressao_pontos', 'impressoes', 'impressoras',
+        'ifood_acoes', 'ifood_catalogo_vinculos', 'ifood_itens', 'ifood_precos', 'impressao_pontos', 'impressoes', 'impressoras',
         'influenciador_faturas', 'influenciador_lancamentos', 'influenciador_parcerias', 'influenciador_programas', 'influenciador_valores', 'insumos',
         'integracao_eventos', 'integracoes', 'mesas', 'meta_janelas', 'meta_restaurante_envios', 'meta_restaurantes', 'outbox_eventos',
         'pedido_avisos', 'pedido_eventos', 'pedido_item_complementos', 'pedido_itens', 'pedido_pagamentos', 'pedidos',

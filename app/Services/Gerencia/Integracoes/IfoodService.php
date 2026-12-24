@@ -6,6 +6,7 @@ namespace Cardapim\Services\Gerencia\Integracoes;
 
 use Cardapim\Modules\Integracoes\IfoodApi;
 use Cardapim\Modules\Integracoes\IntegracaoErro;
+use Cardapim\Repositories\Gerencia\IfoodPrecoRepository;
 use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Services\Gerencia\Resultado;
 use Cardapim\Services\Ifood\IfoodCatalogo;
@@ -194,6 +195,49 @@ final class IfoodService extends BaseIntegracao
         $conta->salvarRegraPreco($regra);
         $this->log('iFood: preço', 'Preço no iFood: ' . PrecoIfood::texto($regra) . ' (antes: ' . PrecoIfood::texto($antes) . ').');
         return Resultado::sucesso('Preço no iFood salvo: ' . PrecoIfood::texto($regra) . '. Os produtos publicados por aqui são atualizados no iFood em até 1 minuto.');
+    }
+
+    /**
+     * Preco proprio de cada produto no iFood (vazio = segue a regra da loja). So grava o que mudou.
+     * @param array<mixed> $precos id do produto => texto digitado
+     */
+    public function salvarPrecosProdutos(array $precos): Resultado
+    {
+        if (!$this->conta()->conectada()) {
+            return Resultado::falha('Conecte o iFood primeiro.');
+        }
+        if (!IfoodPrecoRepository::disponivel($this->db)) {
+            return Resultado::falha('O preço por produto ainda não foi liberado neste servidor.');
+        }
+        $repo = new IfoodPrecoRepository($this->db, (int) $this->idRestaurante);
+        $atuais = $repo->todos();
+        $novos = [];
+        foreach ($precos as $id => $texto) {
+            if (!ctype_digit((string) $id) || !is_string($texto)) {
+                continue;
+            }
+            $decimal = trim($texto) === '' ? null : Numero::dinheiroParaDecimal($texto);
+            if (trim($texto) !== '' && ($decimal === null || (float) $decimal <= 0 || (float) $decimal > 99999.99)) {
+                $nome = $repo->produtosDaLoja([(int) $id])[(int) $id] ?? 'um produto';
+                return Resultado::falha('Confira o preço no iFood de ' . $nome . '. Exemplo: 25,90. Nada foi salvo.');
+            }
+            $antes = $atuais[(int) $id] ?? null;
+            if (($decimal === null) !== ($antes === null) || ($decimal !== null && round((float) $decimal, 2) !== round((float) $antes, 2))) {
+                $novos[(int) $id] = $decimal;
+            }
+        }
+        $nomes = $repo->produtosDaLoja(array_keys($novos)); // so produtos desta loja
+        $novos = array_intersect_key($novos, $nomes);
+        if ($novos === []) {
+            return Resultado::sucesso('Nenhum preço mudou.');
+        }
+        $repo->salvar($novos);
+        $partes = [];
+        foreach ($novos as $id => $preco) {
+            $partes[] = $nomes[$id] . ': ' . ($preco === null ? 'segue a regra' : Numero::reais($preco));
+        }
+        $this->log('iFood: preço por produto', mb_substr(implode('; ', $partes), 0, 480) . '.');
+        return Resultado::sucesso((count($novos) === 1 ? 'Preço no iFood salvo.' : count($novos) . ' preços no iFood salvos.') . ' Os produtos já publicados são atualizados no iFood em até 1 minuto.');
     }
 
     /** Busca os itens do cardapio no iFood e liga sozinho os que tiverem o mesmo codigo ou nome. */

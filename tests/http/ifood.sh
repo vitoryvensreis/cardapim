@@ -564,6 +564,12 @@ contem "tela de publicar" "$tmp/pagina.html" 'Publicar cardápio no iFood'
 contem "produto listado para publicar" "$tmp/pagina.html" "$prod_nome"
 pub="$(php -r 'if (preg_match("~id=\"pub-(\d+)\"[^>]*>(?:(?!</li>).)*?" . preg_quote($argv[2], "~") . "~s", file_get_contents($argv[1]), $m)) echo $m[1];' "$tmp/pagina.html" "$prod_nome")"
 [[ -n "$pub" ]] && ok "produto encontrado ($pub)" || falha "produto nao encontrado na tela de publicar"
+# Preco proprio do produto: vale antes da regra; vazio volta para a regra; produto de fora e valor invalido nao gravam.
+contem "campo de preco do produto" "$tmp/pagina.html" "name=\"precos\[$pub\]\""
+esperar "preco invalido recusado" "$(enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/precos" "precos[$pub]=abc" | cut -d' ' -f1)" "303"
+contem_texto "aviso do preco invalido" "$(aviso "$gj" "$g/integracoes/ifood/publicar")" 'Confira o preço no iFood de'
+enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/precos" 'precos[999999999]=10,00' >/dev/null
+esperar "produto de fora da loja ignorado" "$(aviso "$gj" "$g/integracoes/ifood/publicar")" 'Nenhum preço mudou.'
 esperar "publicar sem marcar recusado" "$(enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar" | cut -d' ' -f1)" "303"
 esperar "aviso de marcar" "$(aviso "$gj" "$g/integracoes/ifood/publicar")" 'Marque os produtos que vão para o iFood.'
 enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar" "produtos[]=$pub" >/dev/null
@@ -572,6 +578,16 @@ contem "situacao no iFood" "$tmp/aviso.html" 'No iFood'
 no_registro "categoria criada no iFood" "categoria Teste Homologacao $r5"
 no_registro "foto enviada ao iFood" "foto"
 no_registro "item com grupo, 2 complementos e foto" "item $prod_nome preco 29.9 grupos 1 opcoes 2 foto"
+enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/precos" "precos[$pub]=33,33" >/dev/null
+contem_texto "preco do produto salvo" "$(aviso "$gj" "$g/integracoes/ifood/publicar")" 'Preço no iFood salvo.'
+pagina "$gj" "$g/integracoes/ifood/publicar" >/dev/null
+contem "preco do produto na tela" "$tmp/pagina.html" "value=\"33,33\""
+contem "tela mostra o preco no iFood" "$tmp/pagina.html" 'No iFood: R$ 33,33'
+enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/sincronizar" >/dev/null
+no_registro "preco do produto enviado por PATCH" "item-price .* 33.33"
+enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/precos" "precos[$pub]=" >/dev/null
+enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/sincronizar" >/dev/null
+no_registro "preco apagado volta para a regra" "item-price .* 29.9"
 esperar "enviar mudancas (sem mudanca)" "$(enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/sincronizar" | cut -d' ' -f1)" "303"
 esperar "nada mudou" "$(aviso "$gj" "$g/integracoes/ifood/publicar")" 'Tudo igual: o cardápio do iFood já está atualizado.'
 pagina "$gj" "$g/estoque/produtos/$pub" >/dev/null
