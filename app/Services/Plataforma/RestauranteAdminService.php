@@ -283,6 +283,9 @@ final class RestauranteAdminService
         if ($m['faturas_pagas'] > 0) {
             $tem[] = 'mensalidades pagas à plataforma';
         }
+        if (($m['comissoes_influenciadores'] ?? 0) > 0) {
+            $tem[] = 'comissões de influenciadores';
+        }
         if ($tem !== []) {
             return 'Este restaurante tem ' . implode(' e ', $tem) . ', que precisam ficar guardadas por lei. Use "Desativar" em vez de excluir.';
         }

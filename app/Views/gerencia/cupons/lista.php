@@ -70,6 +70,9 @@ $situacoes = [
                         <?php if (Numero::centavos((string) $c['descontado']) > 0): ?><small class="texto-suave">· <?= $e(Numero::reais((string) $c['descontado'])) ?> em descontos</small><?php endif; ?>
                     </span>
                     <span class="lista-dado" data-rotulo="Situação"><span class="etiqueta <?= $classe ?>"><?= Icon::svg($icone) ?><?= $rotulo ?></span></span>
+                    <?php if ($c['influenciador']): ?>
+                    <div class="lista-acoes"><a class="btn-icone" href="<?= $e($base . '/influenciadores') ?>"><?= Icon::svg('trending-up', 'icon-sm') ?><span>Influenciador</span></a></div>
+                    <?php else: ?>
                     <div class="lista-acoes">
                         <a class="btn-icone" href="<?= $e($base . '/cupons/' . $id) ?>"><?= Icon::svg('pencil', 'icon-sm') ?><span>Editar</span></a>
                         <form method="post" action="<?= $e($base . '/cupons/' . $id . '/pausar') ?>">
@@ -83,6 +86,7 @@ $situacoes = [
                             <button class="btn-icone is-perigo" type="submit" aria-label="Excluir o cupom <?= $e((string) $c['codigo']) ?>"><?= Icon::svg('trash', 'icon-sm') ?></button>
                         </form>
                     </div>
+                    <?php endif; ?>
                 </li>
             <?php endforeach; ?>
         </ul>

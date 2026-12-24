@@ -70,6 +70,13 @@ final class MenuGerencia
             'descricao' => 'Códigos de desconto para os clientes usarem no cardápio online.',
             'planejado' => ['Criar, editar, pausar e excluir cupons', 'Desconto em % ou valor fixo', 'Limite de usos e validade'],
         ],
+        'influenciadores' => [
+            'titulo' => 'Influenciadores',
+            'rotulo' => 'Influenciadores',
+            'icone' => 'trending-up',
+            'descricao' => 'Quem divulga seu restaurante e ganha por venda.',
+            'planejado' => [],
+        ],
         'fidelidade' => [
             'titulo' => 'Fidelidade',
             'rotulo' => 'Fidelidade',

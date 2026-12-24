@@ -71,6 +71,8 @@ final class Esquema
         'whatsapp_qr' => ['restaurantes', 'whatsapp_qr'],
         'meta_otp_status' => ['meta_otp_envios', 'atualizado_em'],
         'calculo_distancia' => ['restaurante_entrega_pagamento', 'calculo_distancia'],
+        // Programa de influenciadores (ultima tabela criada).
+        'influenciadores' => ['influenciador_saques', 'mes_ativo'],
         'fiscal_restaurante' => ['restaurante_fiscal', 'dados'],
         'fiscal_produtos' => ['fiscal_produtos', 'dados'],
         'fiscal_visibilidade' => ['fiscal_visibilidade', 'visivel'],

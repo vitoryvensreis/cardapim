@@ -7,6 +7,7 @@ use Cardapim\Controllers\Gerencia\CozinhaController;
 use Cardapim\Controllers\Gerencia\CuponsController;
 use Cardapim\Controllers\Gerencia\EntregaPagamentoController;
 use Cardapim\Controllers\Gerencia\FidelidadeController;
+use Cardapim\Controllers\Gerencia\InfluenciadoresController;
 use Cardapim\Controllers\Gerencia\PopupController;
 use Cardapim\Controllers\Gerencia\EquipeController;
 use Cardapim\Controllers\Gerencia\EstoqueController;
@@ -119,6 +120,14 @@ return static function (Router $router): void {
     $router->post($g . '/cupons/{id}', [CuponsController::class, 'atualizar']);
     $router->post($g . '/cupons/{id}/pausar', [CuponsController::class, 'pausar']);
     $router->post($g . '/cupons/{id}/excluir', [CuponsController::class, 'excluir']);
+    // Programa de influenciadores
+    $router->get($g . '/influenciadores', [InfluenciadoresController::class, 'inicio']);
+    $router->post($g . '/influenciadores', [InfluenciadoresController::class, 'salvar']);
+    $router->post($g . '/influenciadores/desligar', [InfluenciadoresController::class, 'desligar']);
+    $router->post($g . '/influenciadores/vendas/{id}/contestar', [InfluenciadoresController::class, 'contestar']);
+    $router->get($g . '/influenciadores/{id}', [InfluenciadoresController::class, 'parceria']);
+    $router->post($g . '/influenciadores/{id}', [InfluenciadoresController::class, 'salvarParceria']);
+    $router->post($g . '/influenciadores/{id}/{acao}', [InfluenciadoresController::class, 'acao']);
     $router->get($g . '/fidelidade', [FidelidadeController::class, 'mostrar']);
     $router->post($g . '/fidelidade', [FidelidadeController::class, 'salvar']);
     $router->get($g . '/popup', [PopupController::class, 'mostrar']);

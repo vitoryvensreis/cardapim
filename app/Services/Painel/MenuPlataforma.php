@@ -55,6 +55,14 @@ final class MenuPlataforma
             'planejado' => [],
             'pronto' => true,
         ],
+        'influenciadores' => [
+            'titulo' => 'Influenciadores',
+            'rotulo' => 'Influenciadores',
+            'icone' => 'trending-up',
+            'descricao' => 'Programa de comissão por venda: cadastros, parcerias, faturas e repasses.',
+            'planejado' => [],
+            'pronto' => true,
+        ],
         'usuarios' => [
             'titulo' => 'Usuários',
             'rotulo' => 'Usuários',
@@ -132,7 +140,7 @@ final class MenuPlataforma
     /** Agrupamento do menu lateral. */
     public const GRUPOS = [
         '' => ['dashboard'],
-        'Gestão' => ['restaurantes', 'planos', 'promocoes', 'faturas', 'usuarios'],
+        'Gestão' => ['restaurantes', 'planos', 'promocoes', 'faturas', 'influenciadores', 'usuarios'],
         'Plataforma' => ['fiscal', 'integracoes', 'avisos', 'tags', 'logs', 'configuracoes', 'suporte'],
         'Conta' => ['minha-conta'],
     ];

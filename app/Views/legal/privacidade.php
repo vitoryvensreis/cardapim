@@ -37,6 +37,7 @@ $legalLead = 'Quais dados o ' . marca() . ' usa, para quê, com quem compartilha
                 <li><strong>Pedidos para não receber mensagens:</strong> o número de quem respondeu PARAR ao WhatsApp de uma loja, guardado só para respeitar essa escolha até a pessoa escrever VOLTAR.</li>
                 <li><strong>Atendimento:</strong> mensagens enviadas ao suporte e e-mails trocados com você.</li>
             </ul>
+            <p><strong>Parceiros (influenciadores):</strong> no programa de parceiros usamos nome, CPF ou CNPJ, data de nascimento, endereço, WhatsApp, e-mail, perfil de divulgação e chave Pix para analisar o cadastro, calcular e pagar as comissões e cumprir obrigações fiscais. CPF e chave Pix ficam cifrados. O restaurante parceiro vê o nome, o perfil e as vendas feitas com o cupom. O parceiro nunca vê os dados dos clientes.</p>
         </section>
         <section>
             <h2>4. Para que usamos e com qual base legal</h2>

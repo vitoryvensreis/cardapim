@@ -53,6 +53,8 @@ $router->get('/tratamento-de-dados', Guard::paginaPublica([LegalController::clas
 // Paginas publicas passam por Guard::paginaPublica: equipe logada volta para o proprio painel.
 // Areas autenticadas (cargo validado no servidor em AreaController/Autorizacao).
 (require __DIR__ . '/plataforma.php')($router);
+// Site dos parceiros (influenciadores), enquanto nao tem endereco proprio.
+(require __DIR__ . '/parceiros.php')($router, '/parceiros');
 $router->get('/minha-conta', [AreaController::class, 'minhaConta']);
 $router->get('/midia/logos/{arquivo}', [MidiaController::class, 'logo']);
 $router->get('/midia/marca/{arquivo}', [MidiaController::class, 'marca']);

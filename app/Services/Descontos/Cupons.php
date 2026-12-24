@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cardapim\Services\Descontos;
 
+use Cardapim\Services\Influenciadores\Programa;
 use Cardapim\Shared\Numero;
 use PDO;
 
@@ -81,6 +82,11 @@ final class Cupons
         }
         if ($c['valido_ate'] !== null && (string) $c['valido_ate'] < date('Y-m-d')) {
             return ['ok' => false, 'mensagem' => 'Este cupom venceu em ' . date('d/m/Y', (int) strtotime((string) $c['valido_ate'])) . '.'];
+        }
+        // Cupom de influenciador: programa, parceria, onde vale, teto do mes e uso proprio.
+        $recusa = Programa::recusaCupom($this->db, $idRestaurante, (int) $c['id'], $menosPedido !== null, $idCliente, $whatsapp);
+        if ($recusa !== null) {
+            return ['ok' => false, 'mensagem' => $recusa];
         }
         $minimo = Numero::centavos((string) $c['pedido_minimo']);
         if ($minimo > 0 && $subtotal < $minimo) {

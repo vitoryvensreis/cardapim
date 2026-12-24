@@ -191,6 +191,11 @@
   };
 
   /* ---------- Desconto: cartao fidelidade e cupom ---------- */
+  // Cupom que veio no link do cardapio (cardapio.js): entra sozinho e sai se o cliente tirar ou o servidor recusar.
+  const CHAVE_CUPOM = `cupom-link-${slug}`;
+  const esquecerCupomLink = () => { try { localStorage.removeItem(CHAVE_CUPOM); } catch (e) { /* ok */ } };
+  const cupomLink = lerJson(CHAVE_CUPOM);
+  if (cupomLink && typeof cupomLink.codigo === "string" && Date.now() - (cupomLink.salvo || 0) < 7 * 864e5) estado.cupom = cupomLink.codigo;
   const caixaFid = $("[data-ck-fidelidade]");
   const cupomDetalhes = $("[data-ck-cupom-detalhes]");
   const cupomCampo = $("[data-ck-cupom-campo]");
@@ -246,7 +251,7 @@
       // Cupom recusado: tira o cupom e confere de novo sem ele (pode valer a fidelidade).
       estado.cupom = "";
       avisoCupom(r.mensagem || "Não deu para usar este cupom.");
-      if (r.http !== 429) await atualizarDesconto("");
+      if (r.http !== 429) { esquecerCupomLink(); cupomDetalhes.open = true; await atualizarDesconto(""); }
       else { estado.desconto = { centavos: 0, origem: null, rotulo: "" }; }
       return false;
     }
@@ -265,6 +270,7 @@
     if (ev.key === "Enter") { ev.preventDefault(); $("[data-ck-cupom-aplicar]").click(); }
   });
   $("[data-ck-cupom-remover]").addEventListener("click", async () => {
+    esquecerCupomLink();
     estado.cupom = "";
     cupomCampo.value = "";
     avisoCupom("");
@@ -661,6 +667,7 @@
     if (r.ok && r.pedido) {
       try {
         localStorage.removeItem(CHAVE_SACOLA);
+        localStorage.removeItem(CHAVE_CUPOM);
         sessionStorage.removeItem(CHAVE_PEDIDO);
       } catch (e) { /* sem armazenamento */ }
       window.location.assign(`/${encodeURIComponent(slug)}/pedido/${r.pedido.id}`);
