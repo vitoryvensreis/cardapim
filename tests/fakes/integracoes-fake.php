@@ -562,6 +562,12 @@ if (str_starts_with($caminho, '/ifood/merchant/v1.0/merchants')) {
             if (($json['storeId'] ?? '') !== $m[1] || !is_array($json['shifts'] ?? null)) {
                 $responder(400, ['message' => 'storeId ou shifts invalidos']);
             }
+            foreach ($json['shifts'] as $t) { // como o iFood real: turno ate 24:00 ou alem e recusado
+                [$h, $min] = array_map('intval', explode(':', (string) $t['start']));
+                if ($h * 60 + $min + (int) $t['duration'] >= 1440) {
+                    $responder(400, ['code' => 'InvalidOpeningHours', 'message' => 'Client call returned a bad request status']);
+                }
+            }
             $guardar('ifood-horarios.json', ['shifts' => $json['shifts']]);
             http_response_code(201);
             exit;

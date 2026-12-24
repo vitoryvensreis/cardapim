@@ -269,7 +269,12 @@ nao_contem "horario diferente desligado" "$tmp/pagina.html" 'name="horario_propr
 contem "resumo do perfil na tela" "$tmp/pagina.html" 'Horário do Perfil'
 esperar "perfil muda de novo" "$(enviar "$gj" "$g/perfil" "$g/perfil/horarios" modo=semana 'dia[3][aberto]=1' 'dia[3][abre1]=18:00' 'dia[3][fecha1]=02:00' | cut -d' ' -f1)" "303"
 esperar "aviso do perfil fala do iFood" "$(aviso "$gj" "$g/perfil")" 'Horário de funcionamento salvo. O iFood também recebeu o horário novo.'
-esperar "iFood segue o perfil (madrugada no dia seguinte)" "$(turnos_ifood)" "WEDNESDAY@18:00+360 THURSDAY@00:00+120"
+esperar "iFood segue o perfil (madrugada no dia seguinte)" "$(turnos_ifood)" "WEDNESDAY@18:00+359 THURSDAY@00:00+120"
+esperar "perfil aberto 24 horas" "$(enviar "$gj" "$g/perfil" "$g/perfil/horarios" modo=sempre | cut -d' ' -f1)" "303"
+esperar "iFood aceita 24 horas (ate 23:59)" "$(turnos_ifood)" "MONDAY@00:00+1439 TUESDAY@00:00+1439 WEDNESDAY@00:00+1439 THURSDAY@00:00+1439 FRIDAY@00:00+1439 SATURDAY@00:00+1439 SUNDAY@00:00+1439"
+curl -s -b "$gj" -o "$tmp/pagina.html" "$g/integracoes/ifood/loja"
+nao_contem "23:59 nao aparece na tela" "$tmp/pagina.html" '23:59'
+esperar "perfil volta ao horario anterior" "$(enviar "$gj" "$g/perfil" "$g/perfil/horarios" modo=semana 'dia[3][aberto]=1' 'dia[3][abre1]=18:00' 'dia[3][fecha1]=02:00' | cut -d' ' -f1)" "303"
 
 echo "Botao Abrir loja no iFood (gerencia e caixa)"
 curl -s -o "$tmp/estado-publico-referencia.json" "$base/api/v1/restaurantes/$slug/situacao"

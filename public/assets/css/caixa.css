@@ -25,6 +25,8 @@
 .fila-linha > span, .delivery-linha > span { display: inline-flex; align-items: center; gap: .2rem; min-width: 0; }
 .fila-linha > span:first-child { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fila-linha > :last-child:not(:first-child) { flex: 0 0 auto; white-space: nowrap; }
+.fila-linha:first-child { flex-wrap: wrap; row-gap: .3rem; } /* numero + selos + etapa: sem espaco, a etapa desce em vez de sair do cartao */
+.fila-linha > strong { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; min-width: 0; }
 .fila-sub { color: var(--c-muted); font-size: .74rem; }
 .fila-sub .icon, .fila-etapa .icon { width: .85rem; height: .85rem; vertical-align: -2px; margin-right: .15rem; }
 .fila-etapa { display: inline-flex; align-items: center; padding: .1rem .45rem; border-radius: var(--r-pill); font: 700 .68rem/1.4 var(--f-head); white-space: nowrap; }
