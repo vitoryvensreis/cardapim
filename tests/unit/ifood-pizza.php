@@ -39,6 +39,12 @@ $ok(count($codigos) === count(array_unique($codigos)), 'codigos nunca repetem');
 $ok(array_column($r['products'], 'name') === ['Pizza Grande', 'Grande', 'Tradicional', 'Tradicional', 'Cheddar', 'Calabresa', 'Frango'], 'nomes: tamanho tirado do produto e borda sem a palavra repetida');
 $ids = array_column($r['options'], 'id');
 $ok($ids === array_column($montar([$meio('maior'), $borda], $igual)['options'], 'id') && count(array_unique($ids)) === 6, 'reenviar usa os mesmos ids');
+$lig = P::ligarAosTamanhos($r, ['DEFAULT', 'WHITELABEL']);
+$ligO = array_column($lig['options'], null, 'externalCode');
+$sab = array_values(array_filter($ligO, static fn (array $x): bool => str_starts_with($x['externalCode'], 'DZ-S')));
+$ok($sab !== [] && array_filter($sab, static fn (array $x): bool => array_column($x['contextModifiers'], 'catalogContext') !== ['DEFAULT', 'WHITELABEL']
+    || array_unique(array_column($x['contextModifiers'], 'parentOptionId')) !== [$ligO['DZ-M372']['id']] || $x['contextModifiers'][0]['price'] !== $x['price']) === [], 'sabor ligado ao tamanho em todos os canais, com o preco dele');
+$ok(!isset($ligO['DZ-M372']['contextModifiers']), 'so o sabor leva a ligacao');
 $outra = P::montar(['id' => 400] + $p, [$meio('maior')], $igual, 'item-2', 'prod-2', 'DZ-P400', null);
 $ok(array_intersect($ids, array_column($outra['options'], 'id')) === [], 'o mesmo sabor em duas pizzas tem ids diferentes');
 $ok(preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $ids[0]) === 1, 'id em formato UUID v4 (o iFood recusa outro)');

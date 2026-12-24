@@ -122,6 +122,31 @@ final class PizzaIfood
         return ['products' => $produtos, 'optionGroups' => $gruposIfood, 'options' => $opcoes];
     }
 
+    /**
+     * O iFood exige cada sabor ligado a todos os tamanhos, em todos os canais de venda (contextos) da loja.
+     * Fica fora de montar(): os contextos vem da loja no iFood e nao sao mudanca de cadastro.
+     * @param array{products:list<array<string,mixed>>, optionGroups:list<array<string,mixed>>, options:list<array<string,mixed>>} $cadastro
+     * @param list<string> $contextos ex.: ['DEFAULT', 'WHITELABEL']
+     * @return array{products:list<array<string,mixed>>, optionGroups:list<array<string,mixed>>, options:list<array<string,mixed>>}
+     */
+    public static function ligarAosTamanhos(array $cadastro, array $contextos): array
+    {
+        $ids = array_column($cadastro['optionGroups'], 'optionIds', 'optionGroupType');
+        foreach ($cadastro['options'] as &$o) {
+            if (!in_array($o['id'], $ids['TOPPING'] ?? [], true)) {
+                continue;
+            }
+            foreach ($ids['SIZE'] ?? [] as $tamanho) {
+                foreach ($contextos as $contexto) {
+                    $o['contextModifiers'][] = ['parentOptionId' => $tamanho, 'catalogContext' => $contexto, 'status' => $o['status'],
+                        'price' => $o['price'], 'externalCode' => $o['externalCode']];
+                }
+            }
+        }
+        unset($o);
+        return $cadastro;
+    }
+
     /** "Sabores de R$ 40,00 a R$ 50,00" no iFood, para a tela. @param list<array<string,mixed>> $grupos @param array{tipo:string, valor:float, arredondar:string} $regra */
     public static function faixa(array $grupos, array $regra, float $precoProduto): string
     {
