@@ -599,3 +599,17 @@
 .conta-cupom.is-aplicado { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem .6rem 1rem; border-style: solid; border-color: var(--c-wine); color: var(--c-wine); }
 .conta-cupom.is-aplicado p { display: grid; flex: 1; margin: 0; }
 .conta-cupom.is-aplicado small { color: var(--c-ink); }
+
+/* Delivery: pedido do cliente no iFood (cancelar ou reembolso). So em pedido do iFood. */
+.ifood-negociacao { display: grid; gap: .5rem; margin-bottom: 1rem; padding: 1rem; border: 1.5px solid var(--c-line); border-radius: var(--r-md); background: var(--c-white); }
+.ifood-negociacao.is-aberta { border-color: var(--c-orange); }
+.ifood-negociacao h3 { display: flex; align-items: center; gap: .5rem; margin: 0; color: var(--c-ink); font: 700 1rem/1.3 var(--f-head); }
+.ifood-negociacao p { margin: 0; }
+.ifood-negociacao-mensagem { color: var(--c-ink); font-style: italic; overflow-wrap: anywhere; }
+.ifood-negociacao-acoes { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .6rem; }
+.ifood-negociacao-recusar > summary { list-style: none; cursor: pointer; }
+.ifood-negociacao-recusar > summary::-webkit-details-marker { display: none; }
+.ifood-negociacao-recusar[open] { flex-basis: 100%; }
+.ifood-negociacao-recusar form { display: grid; gap: .4rem; margin-top: .6rem; }
+.ifood-negociacao-recusar label { font-size: .85rem; font-weight: 700; }
+.ifood-negociacao-recusar textarea { width: 100%; }

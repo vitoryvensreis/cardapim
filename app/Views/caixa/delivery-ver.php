@@ -106,6 +106,7 @@ if (!empty($notaFiscal)) {
                 <?php foreach ($ifoodDados['avisos'] as $aviso): ?>
                     <div class="notice notice-warning"><?= Icon::svg('triangle-exclamation-point') ?><div><p><?= $e((string) $aviso) ?></p></div></div>
                 <?php endforeach; ?>
+                <?php require __DIR__ . '/_ifood-negociacao.php'; ?>
                 <?php if ($emAndamento && !$ifood['conectado']): ?>
                     <div class="notice notice-info"><?= Icon::svg('unplug') ?><div><p>A integração com o iFood está desligada: o que você fizer aqui não chega ao iFood. Use também o Gestor de Pedidos do iFood.</p></div></div>
                 <?php endif; ?>

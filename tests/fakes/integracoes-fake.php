@@ -658,6 +658,15 @@ if (preg_match('~\A/ifood/(events|order|catalog)/~', $caminho)) {
         http_response_code(202);
         exit;
     }
+    // Plataforma de negociacao (pedido do cliente: cancelar/reembolso).
+    if (preg_match('~\A/ifood/order/v1\.0/disputes/([A-Za-z0-9-]+)/(accept|reject)\z~', $caminho, $m) && $metodo === 'POST') {
+        if ($m[2] === 'reject' && trim((string) ($json['reason'] ?? '')) === '') {
+            $responder(400, ['error' => 'reason obrigatorio']);
+        }
+        $ifoodLog('disputa ' . $m[1] . ' ' . $m[2] . ($m[2] === 'reject' ? ' ' . $json['reason'] : ''));
+        http_response_code(202);
+        exit;
+    }
     if (preg_match('~\A/ifood/catalog/v2\.0/merchants/([0-9a-f-]+)/catalogs\z~', $caminho) && $metodo === 'GET') {
         $responder(200, [['catalogId' => 'cat-ci', 'status' => 'AVAILABLE', 'context' => ['DEFAULT'], 'modifiedAt' => gmdate('c')]]);
     }

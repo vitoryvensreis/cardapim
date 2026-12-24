@@ -286,6 +286,11 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
 
 ## Testes
 
+- Pedido do cliente depois da compra (plataforma de negociação do iFood, `NegociacaoIfood`): `HANDSHAKE_DISPUTE` guarda em
+  `ifood_dados.negociacao` (o que o cliente pediu, mensagem, prazo, o que vale sem resposta) e mostra no Delivery, só em pedido
+  do iFood, com Aceitar e Recusar (motivo obrigatório, vai para o cliente). Resposta: `POST /order/v1.0/disputes/{id}/accept|reject`
+  pela rota `POST /{slug}/caixa/delivery/{id}/ifood-negociacao`. `HANDSHAKE_SETTLEMENT` encerra. Aceitar um cancelamento faz o
+  iFood mandar o `CANCELLED`, que devolve o estoque como sempre. Reembolso parcial com alternativas fica no Gestor de Pedidos.
 - Preço no iFood (`PrecoIfood`, aba Cardápio, `POST /integracoes/ifood/cardapio/precos`): igual ao daqui, mais X% (produtos,
   complementos, sabores e bordas) ou mais R$ (só no produto), com final ,90 ou ,99 opcional (sempre sobe). Fica em
   `integracoes.dados.preco_regra` (sem tabela nova). A rotina compara com `enviado_preco` e manda o PATCH sozinha.
