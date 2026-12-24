@@ -28,7 +28,7 @@ final class EventosIfood
         'CAR' => 'CANCELLATION_REQUESTED', 'CAF' => 'CANCELLATION_REQUEST_FAILED', 'CCR' => 'CONSUMER_CANCELLATION_REQUESTED',
         'ADR' => 'ASSIGN_DRIVER', 'GTO' => 'GOING_TO_ORIGIN', 'AAO' => 'ARRIVED_AT_ORIGIN', 'CLT' => 'COLLECTED',
         'AAD' => 'ARRIVED_AT_DESTINATION', 'DDA' => 'DELIVERY_DROP_CODE_REQUESTED', 'KPA' => 'KEEPALIVE',
-        'COL' => 'PLACED', 'INT' => 'INTEGRATED',
+        'COL' => 'PLACED', 'INT' => 'INTEGRATED', 'HSD' => 'HANDSHAKE_DISPUTE', 'HSS' => 'HANDSHAKE_SETTLEMENT',
     ];
 
     /** Etapas do entregador do iFood => texto para o caixa. */
@@ -240,6 +240,16 @@ final class EventosIfood
                 $this->etapa($id, $codigo, is_array($ev['metadata'] ?? null) ? $ev['metadata'] : []);
                 $this->mudar($this->porIfood($ifoodId) ?? $p, ['recebido', 'em_preparo', 'pronto'], 'saiu_entrega', 'O entregador do iFood pegou o pedido.', ['despachado_em' => date('Y-m-d H:i:s')]);
                 return;
+        }
+        if ($codigo === 'HANDSHAKE_DISPUTE' || $codigo === 'HANDSHAKE_SETTLEMENT') {
+            $neg = NegociacaoIfood::doEvento($codigo, is_array($ev['metadata'] ?? null) ? $ev['metadata'] : []);
+            if ($neg !== null) {
+                DadosPedidoIfood::alterar($this->db, $this->conta->idRestaurante, $id, static fn (array $d): array => NegociacaoIfood::aplicar($d, $neg));
+                if ($codigo === 'HANDSHAKE_DISPUTE') {
+                    $this->pedidos->registrarEvento($this->conta->idRestaurante, $id, (string) $p['status'], 'O cliente pediu no iFood: ' . NegociacaoIfood::titulo($neg) . '.');
+                }
+                return;
+            }
         }
         if (str_contains($codigo, 'CANCELLATION_REQUEST') || str_contains($codigo, 'HANDSHAKE_DISPUTE') || str_contains($codigo, 'DISPUTE')) {
             DadosPedidoIfood::adicionarAviso($this->db, $this->conta->idRestaurante, $id, 'O cliente pediu para cancelar ou reclamou do pedido no iFood. Responda pelo Gestor de Pedidos do iFood.');

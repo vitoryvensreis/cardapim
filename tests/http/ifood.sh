@@ -440,6 +440,27 @@ contem "veiculo do entregador" "$tmp/pagina.html" 'Moto'
 contem "telefone do entregador" "$tmp/pagina.html" 'tel:11999990000'
 contem "entregador chegou na loja" "$tmp/pagina.html" 'Entregador chegou na loja'
 contem "destaque de chegada" "$tmp/pagina.html" 'ifood-entrega is-chegou'
+echo "Pedido do cliente no iFood (negociacao)"
+expira="$(date -u -d '+10 minutes' '+%Y-%m-%dT%H:%M:%SZ')"
+evento '{"code":"HSD","fullCode":"HANDSHAKE_DISPUTE","orderId":"ped-ci-1","merchantId":"'"$loja"'","metadata":{"disputeId":"disp-ci-1","action":"CANCELLATION","message":"Demorou demais","expiresAt":"'"$expira"'","timeoutAction":"REJECT_CANCELLATION","alternatives":[]}}'
+rodar
+pagina "$cx" "$c/delivery/$id1" >/dev/null
+contem "pedido do cliente aparece no Delivery" "$tmp/pagina.html" 'O cliente pediu para cancelar o pedido'
+contem "mensagem do cliente" "$tmp/pagina.html" 'Demorou demais'
+contem "botao de recusar com motivo" "$tmp/pagina.html" 'name="resposta" value="recusar"'
+esperar "recusa sem motivo nao vai ao iFood" "$(enviar "$cx" "$c/delivery/$id1" "$c/delivery/$id1/ifood-negociacao" resposta=recusar motivo= | cut -d' ' -f1)" "303"
+case "$(aviso "$cx" "$c/delivery/$id1")" in *"motivo da recusa"*) ok "aviso pede o motivo";; *) falha "aviso pede o motivo";; esac
+esperar "recusar com motivo" "$(enviar "$cx" "$c/delivery/$id1" "$c/delivery/$id1/ifood-negociacao" resposta=recusar motivo='Pedido ja saiu para entrega' | cut -d' ' -f1)" "303"
+no_registro "iFood recebeu a recusa com motivo" "disputa disp-ci-1 reject Pedido ja saiu para entrega"
+pagina "$cx" "$c/delivery/$id1" >/dev/null
+contem "recusa registrada no pedido" "$tmp/pagina.html" 'A loja recusou: Pedido ja saiu para entrega'
+nao_contem "sem botoes depois de responder" "$tmp/pagina.html" 'name="resposta" value="aceitar"'
+esperar "responder de novo recusado" "$(enviar "$cx" "$c/delivery/$id1" "$c/delivery/$id1/ifood-negociacao" resposta=aceitar | cut -d' ' -f1)" "303"
+case "$(aviso "$cx" "$c/delivery/$id1")" in *"já foi respondido"*) ok "nao responde duas vezes";; *) falha "nao responde duas vezes";; esac
+evento '{"code":"HSS","fullCode":"HANDSHAKE_SETTLEMENT","orderId":"ped-ci-1","merchantId":"'"$loja"'","metadata":{"disputeId":"disp-ci-1","status":"REJECTED"}}'
+rodar
+pagina "$cx" "$c/delivery/$id1" >/dev/null
+contem "iFood confirmou a recusa" "$tmp/pagina.html" 'A loja recusou'
 evento '{"code":"DSP","fullCode":"DISPATCHED","orderId":"ped-ci-1","merchantId":"'"$loja"'"}'
 rodar
 pagina "$cx" "$c/delivery/$id1" >/dev/null

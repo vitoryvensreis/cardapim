@@ -194,6 +194,20 @@ class IfoodApi
         return $saida;
     }
 
+    /** Aceita o pedido de cancelamento ou reembolso do cliente (plataforma de negociacao, POST /disputes/{id}/accept). */
+    public function aceitarNegociacao(string $token, string $idNegociacao): void
+    {
+        $r = $this->requisicao('POST', '/order/v1.0/disputes/' . self::id($idNegociacao) . '/accept', $token);
+        $this->exigirOk($r, 'aceitar o pedido do cliente');
+    }
+
+    /** Recusa o pedido do cliente com o motivo (obrigatorio no iFood). */
+    public function recusarNegociacao(string $token, string $idNegociacao, string $motivo): void
+    {
+        $r = $this->requisicao('POST', '/order/v1.0/disputes/' . self::id($idNegociacao) . '/reject', $token, ['reason' => mb_substr($motivo, 0, 250)]);
+        $this->exigirOk($r, 'recusar o pedido do cliente');
+    }
+
     /** Posicao e previsao do entregador do iFood (null enquanto o iFood nao tem). @return array<string,mixed>|null */
     public function rastreio(string $token, string $idPedido): ?array
     {
