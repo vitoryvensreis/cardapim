@@ -144,10 +144,10 @@ contem "escolher entre as lojas" "$tmp/pagina.html" 'Loja CI Praia'
 esperar "loja de fora da lista recusada" "$(enviar "$gj" /integracoes/ifood/loja loja='99999999-0000-0000-0000-000000000000' | cut -d' ' -f1)" "303"
 esperar "aviso da loja invalida" "$(flash "$gj" "$g/integracoes/ifood/status")" "painel-flash-erro"
 esperar "escolher loja" "$(enviar "$gj" /integracoes/ifood/loja loja='66666666-7777-8888-9999-000000000000')" "303 $g/integracoes/ifood/status"
-pagina "$gj" "$g/integracoes/ifood/loja" >/dev/null
+pagina "$gj" "$g/integracoes/ifood/configuracoes" >/dev/null
 contem "loja conectada" "$tmp/pagina.html" 'Loja CI Praia'
 esperar "testar iFood" "$(enviar "$gj" /integracoes/ifood/testar | cut -d' ' -f1)" "303"
-esperar "teste do iFood ok" "$(flash "$gj" "$g/integracoes/ifood/loja")" "painel-flash-sucesso"
+esperar "teste do iFood ok" "$(flash "$gj" "$g/integracoes/ifood/configuracoes")" "painel-flash-sucesso"
 pagina "$gj" "$g/integracoes" >/dev/null
 contem "visao geral mostra a loja" "$tmp/pagina.html" 'Loja: Loja CI Praia'
 esperar "desconectar iFood" "$(enviar "$gj" /integracoes/ifood/desconectar)" "303 $g/integracoes/ifood/status"
