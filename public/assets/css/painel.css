@@ -786,3 +786,4 @@
 .teste-automatico-intervalo { max-width: 22rem; margin-top: .75rem; }
 .teste-automatico-intervalo[hidden] { display: none; }
 .teste-automatico-resumo { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; margin-top: .75rem; color: var(--c-muted); font-size: .9rem; }
+.alternador + .field { margin-top: 1rem; } /* campo logo depois de uma chave liga/desliga */

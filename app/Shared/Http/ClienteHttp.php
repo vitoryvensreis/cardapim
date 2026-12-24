@@ -43,6 +43,21 @@ class ClienteHttp
         return $this->enviar('POST', $url, $cabecalhos + ['Content-Type' => 'application/x-www-form-urlencoded'], http_build_query($campos));
     }
 
+    /**
+     * Formulario multipart com um arquivo em memoria (nada e gravado em disco).
+     * @param array<string,string> $campos @param array{campo:string,nome:string,tipo:string,dados:string} $arquivo @param array<string,string> $cabecalhos
+     */
+    public function arquivo(string $url, array $campos, array $arquivo, array $cabecalhos = []): RespostaHttp
+    {
+        $limite = 'dz' . bin2hex(random_bytes(12));
+        $corpo = '';
+        foreach ($campos as $nome => $valor) {
+            $corpo .= "--$limite\r\nContent-Disposition: form-data; name=\"$nome\"\r\n\r\n$valor\r\n";
+        }
+        $corpo .= "--$limite\r\nContent-Disposition: form-data; name=\"{$arquivo['campo']}\"; filename=\"{$arquivo['nome']}\"\r\nContent-Type: {$arquivo['tipo']}\r\n\r\n" . $arquivo['dados'] . "\r\n--$limite--\r\n";
+        return $this->enviar('POST', $url, $cabecalhos + ['Content-Type' => 'multipart/form-data; boundary=' . $limite], $corpo);
+    }
+
     /** @param list<string> $linhas */
     private function viaCurl(string $metodo, string $url, array $linhas, ?string $corpo): RespostaHttp
     {

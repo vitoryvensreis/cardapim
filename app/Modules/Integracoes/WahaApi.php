@@ -172,6 +172,34 @@ class WahaApi implements ConversaWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
             'file' => ['mimetype' => $png ? 'image/png' : 'image/jpeg', 'filename' => $png ? 'pix.png' : 'pix.jpg', 'data' => base64_encode($imagem)]]);
     }
 
+    public function baixarAudio(string $sessao, string $chat, array $audio): string
+    {
+        $caminho = self::caminhoArquivo($audio['url'] ?? null);
+        $r = $caminho !== null ? $this->chamar('GET', $caminho) : null;
+        if ($r === null || !$r->ok() || $r->corpo === '') {
+            // O arquivo e temporario: se ja saiu, pede para o WAHA baixar esta mensagem de novo.
+            $m = $this->chamar('GET', '/api/' . rawurlencode(WhatsAppProvedores::sessao($sessao)) . '/chats/' . rawurlencode($chat) . '/messages/' . rawurlencode((string) ($audio['id'] ?? '')) . '?downloadMedia=true');
+            $caminho = self::caminhoArquivo($m->json()['media']['url'] ?? null);
+            $r = $caminho !== null ? $this->chamar('GET', $caminho) : null;
+        }
+        if ($r === null || !$r->ok() || $r->corpo === '') {
+            throw new IntegracaoErro('O servidor do WhatsApp não entregou o áudio.');
+        }
+        return $r->corpo;
+    }
+
+    /** O WAHA nao tem comando para apagar um arquivo: ele e temporario e o proprio servidor apaga (WHATSAPP_FILES_LIFETIME, 180 segundos). */
+    public function apagarAudio(string $sessao, array $audio): void
+    {
+    }
+
+    /** So o caminho do arquivo: a chave da API nunca vai para um endereco que veio de fora. */
+    private static function caminhoArquivo(mixed $url): ?string
+    {
+        $caminho = is_string($url) ? (string) parse_url($url, PHP_URL_PATH) : '';
+        return preg_match('~\A/api/files/[A-Za-z0-9_./@%=-]{1,500}\z~', $caminho) === 1 && !str_contains(rawurldecode($caminho), '..') ? $caminho : null;
+    }
+
     /** @param array<string,mixed> $corpo */
     private function mandar(string $rota, string $sessao, string $telefone, array $corpo): void
     {

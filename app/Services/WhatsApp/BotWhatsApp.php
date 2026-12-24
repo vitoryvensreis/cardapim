@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cardapim\Services\WhatsApp;
 
+use Cardapim\Core\RateLimiter;
 use Cardapim\Modules\Integracoes\ConversaWhatsApp;
 use Cardapim\Modules\Integracoes\IaConversa;
 use Cardapim\Modules\Integracoes\IntegracaoErro;
@@ -46,21 +47,26 @@ final class BotWhatsApp
     public const DIAS_GUARDA = 90;
     /** Marca (coluna modelo) do aviso de loja fechada: sai um por periodo fechado. */
     private const FECHADO = 'fechado';
+    /** Audio que nao foi (ou ainda nao foi) transcrito. */
+    private const AUDIO = '[áudio]';
+    private const AUDIO_SEGUNDOS = 120;
+    private const AUDIO_BYTES = 3_000_000;
+    private const AUDIOS_POR_HORA = 30;
 
     /** Onde o bot atende, quando a loja tem os dois numeros. */
     public const CANAIS = ['todos' => 'Nos dois números', 'whatsapp' => 'Só no WhatsApp por QR Code', 'whatsapp_oficial' => 'Só no WhatsApp oficial'];
 
-    /** @return array{liberado:bool,ativo:bool,canais:string,pausado_ate:?string,espera_max:int,nome:?string,informacoes:?string,ignorar:?string} */
+    /** @return array{liberado:bool,ativo:bool,ouvir_audio:bool,canais:string,pausado_ate:?string,espera_max:int,nome:?string,informacoes:?string,ignorar:?string} */
     public static function config(PDO $db, int $loja): array
     {
         $r = false;
         if (Esquema::tem($db, 'bot_whatsapp')) {
-            $q = $db->prepare('SELECT liberado, ativo, canais, pausado_ate, espera_max, nome, informacoes, ignorar FROM restaurante_bot WHERE id_restaurante = ?');
+            $q = $db->prepare('SELECT liberado, ativo, canais, pausado_ate, espera_max, nome, informacoes, ignorar' . (Esquema::tem($db, 'bot_audio') ? ', ouvir_audio' : ', 0 AS ouvir_audio') . ' FROM restaurante_bot WHERE id_restaurante = ?');
             $q->execute([$loja]);
             $r = $q->fetch(PDO::FETCH_ASSOC);
         }
         $r = $r === false ? [] : $r;
-        return ['liberado' => (int) ($r['liberado'] ?? 0) === 1, 'ativo' => (int) ($r['ativo'] ?? 0) === 1, 'canais' => $r['canais'] ?? 'todos', 'pausado_ate' => $r['pausado_ate'] ?? null,
+        return ['liberado' => (int) ($r['liberado'] ?? 0) === 1, 'ativo' => (int) ($r['ativo'] ?? 0) === 1, 'ouvir_audio' => (int) ($r['ouvir_audio'] ?? 1) === 1, 'canais' => $r['canais'] ?? 'todos', 'pausado_ate' => $r['pausado_ate'] ?? null,
             'espera_max' => (int) ($r['espera_max'] ?? 180),
             'nome' => $r['nome'] ?? null, 'informacoes' => $r['informacoes'] ?? null, 'ignorar' => $r['ignorar'] ?? null];
     }
@@ -71,10 +77,10 @@ final class BotWhatsApp
         return $c['liberado'] && $c['ativo'];
     }
 
-    /** @param array<string,mixed> $campos liberado, ativo, canais, pausado_ate, espera_max, nome, informacoes, ignorar */
+    /** @param array<string,mixed> $campos liberado, ativo, ouvir_audio, canais, pausado_ate, espera_max, nome, informacoes, ignorar */
     public static function salvar(PDO $db, int $loja, array $campos): void
     {
-        $campos = array_intersect_key($campos, array_flip(['liberado', 'ativo', 'canais', 'pausado_ate', 'espera_max', 'nome', 'informacoes', 'ignorar']));
+        $campos = array_intersect_key($campos, array_flip(['liberado', 'ativo', 'ouvir_audio', 'canais', 'pausado_ate', 'espera_max', 'nome', 'informacoes', 'ignorar']));
         $db->prepare('INSERT IGNORE INTO restaurante_bot (id_restaurante) VALUES (?)')->execute([$loja]);
         if ($campos !== []) {
             $db->prepare('UPDATE restaurante_bot SET ' . implode(' = ?, ', array_keys($campos)) . ' = ? WHERE id_restaurante = ?')
@@ -124,6 +130,9 @@ final class BotWhatsApp
         $q = $db->prepare("INSERT IGNORE INTO bot_mensagens (id_restaurante, id_conversa, id_externo, autor, texto, criado_em) VALUES (?, ?, ?, 'cliente', ?, ?)");
         $q->execute([$loja, $conversa, $id, $texto, $hora]);
         if ($q->rowCount() === 1) {
+            if ($texto === self::AUDIO && Esquema::tem($db, 'bot_audio')) {
+                self::guardarAudio($db, (int) $db->lastInsertId(), $id, $p);
+            }
             $db->prepare('UPDATE bot_conversas SET ultima_em = ?, processar_em = IF(pausado_ate > ?, NULL, ?) WHERE id = ? AND id_restaurante = ?')
                 ->execute([$hora, $hora, self::quando($db, $conversa, $esperaMax, $agora), $conversa, $loja]);
         }
@@ -245,13 +254,89 @@ final class BotWhatsApp
         }
         $tipo = strtolower((string) ($p['media']['mimetype'] ?? '') . ' ' . implode(' ', array_keys((array) ($p['_data']['Message'] ?? []))));
         $marca = match (true) {
-            str_contains($tipo, 'audio') => '[áudio]',
+            str_contains($tipo, 'audio') => self::AUDIO,
             str_contains($tipo, 'sticker') => '[figurinha]',
             str_contains($tipo, 'image') => '[imagem]',
             str_contains($tipo, 'video') => '[vídeo]',
             default => '[documento]',
         };
         return trim($marca . ' ' . $texto);
+    }
+
+    /** So onde buscar o arquivo; o audio nunca e gravado aqui. Longo demais: nem transcreve. @param array<string,mixed> $p */
+    private static function guardarAudio(PDO $db, int $mensagem, string $id, array $p): void
+    {
+        $m = (array) ($p['_data']['Message'] ?? $p['_data']['message'] ?? []);
+        $segundos = (int) (((array) ($m['audioMessage'] ?? []))['seconds'] ?? 0);
+        if ($segundos > self::AUDIO_SEGUNDOS) {
+            return;
+        }
+        $ref = json_encode(array_filter(['id' => $id, 'url' => $p['media']['url'] ?? null, 'midia' => $p['media']['midia'] ?? null], 'is_string'), JSON_UNESCAPED_SLASHES);
+        if (is_string($ref) && strlen($ref) <= 700) {
+            $db->prepare('UPDATE bot_mensagens SET audio = ? WHERE id = ?')->execute([$ref, $mensagem]);
+        }
+    }
+
+    /**
+     * Transcreve assim que chega (o arquivo do WhatsApp por QR Code dura 3 minutos), sem esperar a hora de responder.
+     * Uma tentativa por audio: se falhar, a mensagem continua "[áudio]" e o bot pede para escrever.
+     */
+    private static function transcrever(PDO $db, int $slot, ?IaConversa $ia, ?ConversaWhatsApp $api): void
+    {
+        if (!Esquema::tem($db, 'bot_audio')) {
+            return;
+        }
+        $q = $db->prepare('SELECT m.id, m.audio, c.id AS conversa, c.id_restaurante, c.canal, c.chat, c.pausado_ate FROM bot_conversas c JOIN bot_mensagens m ON m.id_conversa = c.id AND m.audio IS NOT NULL AND m.criado_em >= ?
+            WHERE c.processar_em IS NOT NULL AND MOD(c.id, ' . self::SLOTS . ') = ? ORDER BY m.id LIMIT 5');
+        $q->execute([date('Y-m-d H:i:s', time() - self::VALIDADE_MINUTOS * 60), $slot]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $m) {
+            $db->prepare('UPDATE bot_mensagens SET audio = NULL WHERE id = ?')->execute([(int) $m['id']]);
+            $loja = (int) $m['id_restaurante'];
+            $config = self::config($db, $loja);
+            $audio = json_decode((string) $m['audio'], true);
+            if (!$config['liberado'] || !$config['ativo'] || !$config['ouvir_audio'] || !is_array($audio) || self::pausada($m['pausado_ate'])
+                || !RateLimiter::padrao(self::AUDIOS_POR_HORA, 3600)->permitir('bot-audio|' . $m['conversa'])) {
+                continue;
+            }
+            $repo = new IntegracaoRepository($db);
+            $dados = $repo->buscar($loja, $m['canal'])['dados'];
+            $sessao = (string) ($dados['sessao'] ?? '');
+            $conexao = null;
+            try {
+                $conexao = $api ?? WhatsAppProvedores::daIntegracao($dados, (string) ($repo->credenciais($loja, $m['canal'])['token'] ?? ''));
+                if (!$conexao instanceof ConversaWhatsApp) {
+                    continue;
+                }
+                $bytes = $conexao->baixarAudio($sessao, $m['chat'], $audio);
+                $r = strlen($bytes) > self::AUDIO_BYTES ? ['texto' => '', 'segundos' => 0.0]
+                    : ($ia ?? IaConversa::daPlataforma($db))->transcrever($bytes, self::vocabulario($db, $loja));
+                unset($bytes);
+                if ($r['texto'] !== '' && $r['segundos'] <= self::AUDIO_SEGUNDOS + 5) {
+                    $db->prepare("UPDATE bot_mensagens SET texto = ?, modelo = 'audio' WHERE id = ?")->execute([BotAtendente::semCpf(mb_substr($r['texto'], 0, 2000)), (int) $m['id']]);
+                }
+            } catch (Throwable $e) {
+                // Nunca registra o conteudo, so o motivo.
+                error_log('[Deliveryzim] Bot loja ' . $loja . ': audio nao transcrito. ' . ($e instanceof IntegracaoErro ? $e->getMessage() : get_class($e)));
+            }
+            if ($conexao instanceof ConversaWhatsApp) {
+                $conexao->apagarAudio($sessao, $audio);
+            }
+        }
+    }
+
+    /** Nomes do cardapio, para a transcricao acertar "calabresa", "catupiry" e os nomes da casa. */
+    private static function vocabulario(PDO $db, int $loja): string
+    {
+        $q = $db->prepare('SELECT nome FROM produtos WHERE id_restaurante = ? AND ativo = 1 ORDER BY id LIMIT 60');
+        $q->execute([$loja]);
+        $nomes = '';
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $n) {
+            if (mb_strlen($nomes . $n) > 450) {
+                break;
+            }
+            $nomes .= ($nomes === '' ? '' : ', ') . $n;
+        }
+        return 'Pedido de delivery: entrega, retirada, troco, Pix, cartão, meia, borda. Cardápio: ' . $nomes . '.';
     }
 
     /** Contatos que o bot nao atende: compara os 8 ultimos digitos (com ou sem DDI e 9 extra). */
@@ -277,6 +362,7 @@ final class BotWhatsApp
         if (!Esquema::tem($db, 'bot_whatsapp')) {
             return 0;
         }
+        self::transcrever($db, $slot, $ia, $api);
         $q = $db->prepare('SELECT id, id_restaurante, processar_em FROM bot_conversas WHERE processar_em <= ? AND MOD(id, ' . self::SLOTS . ') = ? ORDER BY processar_em LIMIT 5');
         $q->execute([date('Y-m-d H:i:s'), $slot]);
         $total = 0;
@@ -362,12 +448,16 @@ final class BotWhatsApp
             }
             $novas[] = $m['id_externo'];
         }
+        $semOuvir = array_filter(array_slice($atual, -count($novas)), static fn (array $m): bool => $m['texto'] !== self::AUDIO) === [];
         $api->visto($sessao, $conversa['chat'], $novas);
         $destino = $conversa['chat'];
         $destino = str_ends_with($destino, '@lid') ? $destino : substr($destino, 0, -5);
 
         if ($fechada !== null) {
             $r = ['texto' => $fechada, 'sacola' => [], 'fechamento' => null, 'pedido' => null, 'pausar' => null, 'duvida' => null, 'modelo' => self::FECHADO, 'entrada' => 0, 'saida' => 0];
+        } elseif ($semOuvir) {
+            $r = ['texto' => 'Não consegui entender o seu áudio. Pode escrever para mim, por favor?' . ($primeira ? "\n\nSe preferir, peça pelo cardápio:\n" . $bot->linkCardapio() : ''),
+                'sacola' => $sacola, 'fechamento' => $fechamento, 'pedido' => null, 'pausar' => null, 'duvida' => null, 'modelo' => null, 'entrada' => 0, 'saida' => 0];
         } elseif ($primeira && array_filter($atual, static fn (array $m): bool => !BotAtendente::cumprimento($m['texto'])) === []) {
             $r = ['texto' => $bot->saudacao(), 'sacola' => [], 'fechamento' => null, 'pedido' => null, 'pausar' => null, 'duvida' => null, 'modelo' => null, 'entrada' => 0, 'saida' => 0];
         } else {
