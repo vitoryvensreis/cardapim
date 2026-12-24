@@ -84,7 +84,7 @@ $sprite = AssetUrl::asset('icons/lucide.svg');
             <li class="canal-card">
                 <span class="canal-icone" aria-hidden="true"><?= Icon::svg('message-circle') ?></span>
                 <strong>WhatsApp</strong>
-                <span class="canal-selo">API oficial</span>
+                <span class="canal-selo">API oficial da Meta</span>
             </li>
             <li class="canal-card">
                 <span class="canal-icone" aria-hidden="true"><?= Icon::svg('shopping-bag') ?></span>

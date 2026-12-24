@@ -862,11 +862,11 @@
 .canal-icone .icon { width: 1.2rem; height: 1.2rem; }
 .canal-selo {
   margin-top: -.25rem;
-  padding: .15rem .5rem;
-  border-radius: 999px;
+  padding: .15rem .42rem;
+  border-radius: .7rem;
   background: var(--carvao, #1b1210);
   color: var(--brand-limao);
-  font-size: .7rem;
+  font-size: .68rem;
   font-weight: 700;
 }
 /* 99Food: ainda não disponível, visual mais discreto. */
