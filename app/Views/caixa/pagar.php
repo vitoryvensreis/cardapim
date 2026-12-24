@@ -40,8 +40,10 @@ $taxas = is_array($c['taxas'] ?? null) ? $c['taxas'] : [];
     <div class="pagar-falta" role="status">
         <span>Falta pagar</span>
         <strong data-pagar-restante="<?= (int) $c['restante'] ?>"><?= $e($r($c['restante'])) ?></strong>
-        <small>Total da conta <?= $e($r($c['total'])) ?><?= $c['pago'] > 0 ? ' · já pago ' . $e($r($c['pago'])) : '' ?><?= $porPessoa > 0 ? ' · ' . $pessoas . ' pessoas, ' . $e($r($porPessoa)) . ' cada' : '' ?><?= ($c['taxa_pagamento'] ?? 0) > 0 ? ' · inclui ' . $e($r((int) $c['taxa_pagamento'])) . ' de taxas de pagamento' : '' ?></small>
+        <small>Total da conta <?= $e($r($c['total'])) ?><?= $c['pago'] > 0 ? ' · já pago ' . $e($r($c['pago'])) : '' ?><?= $porPessoa > 0 ? ' · ' . $pessoas . ' pessoas, ' . $e($r($porPessoa)) . ' cada' : '' ?><?= ($c['taxa_pagamento'] ?? 0) > 0 ? ' · inclui ' . $e($r((int) $c['taxa_pagamento'])) . ' de taxas de pagamento' : '' ?><?= $c['desconto'] > 0 ? ' · já com ' . $e($r($c['desconto'])) . ' de desconto' : '' ?></small>
     </div>
+
+    <?php require __DIR__ . '/_cupom.php'; ?>
 
     <?php if (!$caixaAberto): ?>
         <div class="notice notice-warning bloco-aviso" role="alert">

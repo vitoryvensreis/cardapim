@@ -330,6 +330,30 @@ final class GarcomController
         return $this->voltar($volta, $res->ok ? 'sucesso' : 'erro', $res->ok ? ($ligar ? '10% de serviço incluído.' : '10% de serviço retirado.') : $res->mensagem);
     }
 
+    /** Cupom do cliente na conta: so quem pode fechar a conta. $_POST['remover'] tira o cupom. */
+    public function cupom(string $slug, string $id): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        $idComanda = (int) self::id($id);
+        if (!$this->permissoes()->podeFecharConta($this->usuario)) {
+            return $this->voltar($this->url('comandas/' . $idComanda), 'erro', 'Você não tem permissão para fechar a conta. Chame o caixa.');
+        }
+        if ($this->post('remover') === '1') {
+            $res = $this->comandas()->removerCupom($idComanda);
+        } elseif (!\Cardapim\Core\RateLimiter::padrao(30, 600)->permitir('cupom-equipe|' . $this->usuario->id)) {
+            $res = \Cardapim\Services\Gerencia\Resultado::falha('Muitas tentativas de cupom. Aguarde alguns minutos.');
+        } else {
+            $res = $this->comandas()->aplicarCupom($idComanda, mb_substr($this->post('cupom'), 0, 40), $this->post('cupom_whatsapp'));
+        }
+        if (!$res->ok && $res->erros !== []) {
+            Session::set('garcom_erros', $res->erros);
+            Session::set('garcom_enviado', ['cupom' => mb_substr($this->post('cupom'), 0, 40), 'cupom_whatsapp' => mb_substr($this->post('cupom_whatsapp'), 0, 20)]);
+        }
+        return $this->voltar($this->url('comandas/' . $idComanda . '/conta'), $res->ok ? 'sucesso' : 'erro', $res->mensagem);
+    }
+
     public function pagar(string $slug, string $id): Response
     {
         if ($r = $this->entrar($slug, true)) {

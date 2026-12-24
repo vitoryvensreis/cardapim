@@ -79,7 +79,7 @@ $formas = [
                 </dt>
                 <dd><?= $servicoLigado ? $e($r($c['servico'])) : '<s>' . $e($r(\Cardapim\Services\Caixa\ComandaService::servico($c['subtotal'], '10.00'))) . '</s>' ?></dd>
             </div>
-            <?php if ($c['desconto'] > 0): ?><div><dt>Desconto</dt><dd>- <?= $e($r($c['desconto'])) ?></dd></div><?php endif; ?>
+            <?php if ($c['desconto'] > 0): ?><div><dt><?= $c['cupom'] !== '' ? 'Cupom ' . $e($c['cupom']) : 'Desconto' ?></dt><dd>- <?= $e($r($c['desconto'])) ?></dd></div><?php endif; ?>
             <?php if ($c['pago'] > 0): ?><div><dt>Já pago</dt><dd>- <?= $e($r($c['pago'])) ?></dd></div><?php endif; ?>
         </dl>
         <div class="gc-falta">
@@ -102,7 +102,7 @@ $formas = [
             <?= Icon::svg('info') ?>
             <div><strong>Quem fecha a conta é o caixa</strong><p>Mostre o total ao cliente e chame o caixa para receber.<?= $taxas !== [] ? ' Cartão e Pix podem ter taxa na hora de pagar.' : '' ?></p></div>
         </div>
-    <?php elseif (!$caixaAberto): ?>
+    <?php else: require __DIR__ . '/../caixa/_cupom.php'; if (!$caixaAberto): ?>
         <div class="notice notice-warning" role="alert">
             <?= Icon::svg('lock') ?>
             <div><strong>Caixa fechado</strong><p>Peça para abrir o caixa. Depois é só receber aqui.</p></div>
@@ -181,7 +181,7 @@ $formas = [
             <?php foreach (['valor', 'recebido', 'forma'] as $campo): if (isset($erros[$campo])): ?><p class="campo-erro"><?= $e((string) $erros[$campo]) ?></p><?php endif; endforeach; ?>
             <button class="btn btn-wine btn-lg btn-block" type="submit" data-pagar-enviar><?= Icon::svg('check') ?><span data-pagar-texto>Recebi <?= $e($r($c['restante'])) ?></span></button>
         </form>
-    <?php endif; ?>
+    <?php endif; endif; ?>
 
     <?php if ($c['pagamentos'] !== []): ?>
         <section class="gc-pagos" aria-labelledby="titulo-pagos">

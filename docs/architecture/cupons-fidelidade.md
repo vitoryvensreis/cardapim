@@ -75,3 +75,12 @@ Banner quadrado (1:1) ou texto que abre quando o cliente entra no link de pedido
   `slug:versao` fica no `sessionStorage`), não abre por cima de outra janela do cardápio e fecha pelo X, por
   "Ver cardápio", Esc ou toque fora.
 - Testes: `tests/unit/popup-cardapio.php` e `tests/http/popup-cardapio.sh`.
+
+## Cupom no caixa e no garcom
+
+- `ComandaService::aplicarCupom` / `removerCupom`; tela `app/Views/caixa/_cupom.php` (caixa/pagar e garcom/conta). O campo so aparece se a loja tem cupom valendo.
+- Rotas: `POST /{slug}/caixa/comandas/{id}/cupom`, `POST /{slug}/caixa/comandas/{id}/cupom/remover`, `POST /{slug}/garcom/comandas/{id}/cupom` (`remover=1` tira; exige a permissao de fechar a conta).
+- Entra antes do primeiro pagamento e sem QR Code Pix esperando. Nao soma com desconto manual.
+- O desconto acompanha os itens da conta. Abaixo do pedido minimo do cupom, ele sai sozinho.
+- "1 por cliente" pede o WhatsApp do cliente e conta junto com os pedidos online do mesmo numero.
+- `pedidos.cupom_em`, `cupom_por` e `cupom_whatsapp`: quando, quem aplicou e o WhatsApp informado (vazios no pedido online).
