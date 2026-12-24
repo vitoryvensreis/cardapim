@@ -151,6 +151,21 @@ return static function (Router $router): void {
     $router->post('/painel/suporte/{id}/status', [SuporteController::class, 'status']);
 
     // Faturas das assinaturas (Asaas da plataforma).
+    // Programa de influenciadores
+    $i = \Cardapim\Controllers\Plataforma\InfluenciadoresController::class;
+    $router->get('/painel/influenciadores', [$i, 'inicio']);
+    $router->post('/painel/influenciadores/regras', [$i, 'regras']);
+    $router->get('/painel/influenciadores/exportar/{tipo}', [$i, 'exportar']);
+    $router->get('/painel/influenciadores/pessoas/{id}', [$i, 'influenciador']);
+    $router->post('/painel/influenciadores/pessoas/{id}/{acao}', [$i, 'acaoInfluenciador']);
+    $router->get('/painel/influenciadores/restaurantes/{id}', [$i, 'restaurante']);
+    $router->post('/painel/influenciadores/restaurantes/{id}/liberacao', [$i, 'liberar']);
+    $router->get('/painel/influenciadores/parcerias/{id}', [$i, 'parceria']);
+    $router->post('/painel/influenciadores/parcerias/{id}', [$i, 'salvarParceria']);
+    $router->post('/painel/influenciadores/parcerias/{id}/{acao}', [$i, 'acaoParceria']);
+    $router->post('/painel/influenciadores/contestacoes/{id}', [$i, 'decidirContestacao']);
+    $router->post('/painel/influenciadores/faturas/{id}/{acao}', [$i, 'acaoFatura']);
+    $router->post('/painel/influenciadores/saques/{id}/{acao}', [$i, 'acaoSaque']);
     $router->get('/painel/faturas', [FaturasController::class, 'lista']);
     $router->post('/painel/faturas/atualizar', [FaturasController::class, 'atualizar']);
 

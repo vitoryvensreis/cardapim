@@ -168,6 +168,53 @@ class AsaasApi
         return $id;
     }
 
+    /**
+     * Tarifas que o Asaas cobra desta conta por cobranca recebida, em centavos (fixo + percentual, com minimo e maximo).
+     * Vale o preco promocional enquanto a promocao nao vencer.
+     * @return array<string,array{fixo:int,percentual:float,minimo:int,maximo:?int}>
+     */
+    public function tarifas(string $chave, string $ambiente): array
+    {
+        $p = $this->exigirOk($this->chamar('GET', '/myAccount/fees', $chave, $ambiente))['payment'] ?? [];
+        $cent = static fn (mixed $v): int => is_numeric($v) ? max(0, (int) round((float) $v * 100)) : 0;
+        $promo = static fn (mixed $valor, mixed $ate): bool => is_numeric($valor) && (!is_string($ate) || $ate === '' || strtotime($ate) >= time());
+        $boleto = $p['bankSlip'] ?? null;
+        $pix = $p['pix'] ?? null;
+        if (!is_array($boleto) || !is_array($pix)) {
+            throw new IntegracaoErro('O Asaas não devolveu as tarifas da conta.');
+        }
+        return [
+            'boleto' => ['fixo' => $cent($promo($boleto['discountValue'] ?? null, $boleto['expirationDate'] ?? null) ? $boleto['discountValue'] : ($boleto['defaultValue'] ?? 0)), 'percentual' => 0.0, 'minimo' => 0, 'maximo' => null],
+            'pix' => ['fixo' => $cent($promo($pix['fixedFeeValueWithDiscount'] ?? null, $pix['discountExpiration'] ?? null) ? $pix['fixedFeeValueWithDiscount'] : ($pix['fixedFeeValue'] ?? 0)),
+                'percentual' => is_numeric($pix['percentageFee'] ?? null) ? (float) $pix['percentageFee'] : 0.0, 'minimo' => $cent($pix['minimumFeeValue'] ?? 0),
+                'maximo' => is_numeric($pix['maximumFeeValue'] ?? null) ? $cent($pix['maximumFeeValue']) : null],
+        ];
+    }
+
+    /** Cobranca avulsa da plataforma (Pix ou boleto), com a pagina de pagamento do Asaas. @return array<string,mixed> cobranca normalizada (ver fatura()) */
+    public function criarCobranca(string $chave, string $ambiente, string $cliente, string $forma, string $valor, string $vencimento, string $descricao, string $referencia): array
+    {
+        $f = self::fatura($this->exigirOk($this->chamar('POST', '/payments', $chave, $ambiente, ['customer' => $cliente, 'billingType' => $forma, 'value' => (float) $valor,
+            'dueDate' => $vencimento, 'description' => mb_substr($descricao, 0, 500), 'externalReference' => $referencia])));
+        return $f ?? throw new IntegracaoErro('O Asaas não devolveu a cobrança.');
+    }
+
+    /** Cobranca ja criada com esta referencia (evita criar outra depois de uma resposta perdida). @return array<string,mixed>|null */
+    public function cobrancaPorReferencia(string $chave, string $ambiente, string $referencia): ?array
+    {
+        foreach ($this->exigirOk($this->chamar('GET', '/payments?' . http_build_query(['externalReference' => $referencia, 'limit' => 100]), $chave, $ambiente))['data'] ?? [] as $p) {
+            if (is_array($p) && ($p['externalReference'] ?? null) === $referencia && empty($p['deleted']) && ($f = self::fatura($p)) !== null) {
+                return $f;
+            }
+        }
+        return null;
+    }
+
+    public function mudarVencimento(string $chave, string $ambiente, string $idCobranca, string $vencimento): void
+    {
+        $this->exigirOk($this->chamar('PUT', '/payments/' . self::idSeguro($idCobranca), $chave, $ambiente, ['dueDate' => $vencimento]));
+    }
+
     /** Codigo Pix copia e cola da cobranca. @return array{payload:string, expira_em:?string} */
     public function qrCodePix(string $chave, string $ambiente, string $idCobranca): array
     {

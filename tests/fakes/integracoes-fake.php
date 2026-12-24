@@ -91,14 +91,22 @@ if (preg_match('~\A/asaas/v3(/.*)\z~', $caminho, $m)) {
         $guardar('asaas-clientes.json', $clientes);
         $responder(200, $clientes[$id]);
     }
+    if ($metodo === 'GET' && $m[1] === '/myAccount/fees') {
+        $responder(200, ['payment' => ['bankSlip' => ['defaultValue' => 3.49, 'discountValue' => 1.99, 'expirationDate' => '2020-01-01 00:00:00'],
+            'pix' => ['fixedFeeValue' => null, 'fixedFeeValueWithDiscount' => null, 'percentageFee' => 0.99, 'minimumFeeValue' => 0.29, 'maximumFeeValue' => 1.99, 'discountExpiration' => null]]]);
+    }
     $cobrancas = $ler('asaas-cobrancas.json') ?? [];
+    if ($metodo === 'GET' && $m[1] === '/payments') {
+        $responder(200, ['data' => array_values(array_filter($cobrancas, static fn (array $c): bool => ($c['externalReference'] ?? '') === ($_GET['externalReference'] ?? '') && $c['status'] !== 'DELETED'))]);
+    }
     if ($metodo === 'POST' && $m[1] === '/payments') {
-        if (!str_starts_with((string) ($json['customer'] ?? ''), 'cus_') || ($json['billingType'] ?? '') !== 'PIX' || (float) ($json['value'] ?? 0) <= 0
+        if (!str_starts_with((string) ($json['customer'] ?? ''), 'cus_') || !in_array($json['billingType'] ?? '', ['PIX', 'BOLETO'], true) || (float) ($json['value'] ?? 0) <= 0
             || preg_match('/\A\d{4}-\d{2}-\d{2}\z/', (string) ($json['dueDate'] ?? '')) !== 1) {
             $responder(400, ['errors' => [['description' => 'Cobranca invalida']]]);
         }
         $id = 'pay_ci_' . (count($cobrancas) + 1) . substr(md5((string) microtime(true)), 0, 6);
-        $cobrancas[$id] = ['id' => $id, 'status' => 'PENDING', 'value' => (float) $json['value'], 'externalReference' => (string) ($json['externalReference'] ?? ''), 'customer' => $json['customer']];
+        $cobrancas[$id] = ['id' => $id, 'status' => 'PENDING', 'value' => (float) $json['value'], 'externalReference' => (string) ($json['externalReference'] ?? ''), 'customer' => $json['customer'],
+            'dueDate' => $json['dueDate'], 'billingType' => $json['billingType'], 'invoiceUrl' => 'https://sandbox.asaas.com/i/' . $id];
         $guardar('asaas-cobrancas.json', $cobrancas);
         $responder(200, $cobrancas[$id]);
     }
@@ -180,6 +188,11 @@ if (preg_match('~\A/asaas/v3(/.*)\z~', $caminho, $m)) {
         }
         if ($metodo === 'GET') {
             $responder(200, $c);
+        }
+        if ($metodo === 'PUT' && array_keys($json) === ['dueDate']) {
+            $cobrancas[$pm[1]]['dueDate'] = $json['dueDate'];
+            $guardar('asaas-cobrancas.json', $cobrancas);
+            $responder(200, $cobrancas[$pm[1]]);
         }
         if ($metodo === 'PUT' && array_keys($json) === ['value']) {
             // Desconto de promocao nas primeiras faturas: so cobranca em aberto muda de valor.

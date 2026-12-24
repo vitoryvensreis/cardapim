@@ -35,6 +35,9 @@ $botaoIfood = $painel['botao_ifood'] ?? null;
 if ($botaoIfood !== null) {
     $scripts[] = 'js/ifood-botao.js';
 }
+if (($painel['destaque'] ?? null) !== null) {
+    $styles[] = 'css/influenciadores.css';
+}
 $avisoLoja = $painel['aviso_loja'] ?? null;
 if ($avisoLoja !== null) {
     $styles[] = 'css/aviso-loja.css';
@@ -69,6 +72,7 @@ if ($alertaPedido !== null) {
                 <span class="painel-restaurante-icone"><?= Icon::svg($painel['contexto']['icone'], 'icon-sm') ?></span>
                 <span><small><?= $e($painel['contexto']['rotulo']) ?></small><strong><?= $e($painel['contexto']['nome']) ?></strong></span>
             </div>
+            <?php if (($painel['destaque'] ?? null) !== null) { require __DIR__ . '/../gerencia/influenciadores/_destaque.php'; } ?>
             <nav class="painel-nav" aria-label="<?= $e($painel['menu_rotulo']) ?>">
                 <?php foreach ($painel['grupos'] as $grupo => $itens): ?>
                     <?php if ($grupo !== ''): ?><p class="painel-grupo"><?= $e((string) $grupo) ?></p><?php endif; ?>
@@ -136,6 +140,7 @@ if ($alertaPedido !== null) {
                         <button type="button" class="painel-flash-fechar" aria-label="Fechar aviso" data-flash-fechar><?= Icon::svg('x', 'icon-sm') ?></button>
                     </div>
                 <?php endif; ?>
+                <?php if (($painel['destaque'] ?? null) !== null && !$painel['destaque']['ativo'] && ($ativo ?? '') === 'visao-geral'): ?><div class="influ-celular"><?php require __DIR__ . '/../gerencia/influenciadores/_destaque.php'; ?></div><?php endif; ?>
                 <?php if ($botaoIfood !== null): ?>
                     <div class="painel-flash ifood-flash" role="status" aria-live="polite" data-ifood-loja-aviso hidden>
                         <?= Icon::svg('circle-check', 'ifood-flash-ok') ?><?= Icon::svg('circle-x', 'ifood-flash-erro') ?>

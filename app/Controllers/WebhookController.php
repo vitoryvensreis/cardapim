@@ -53,6 +53,11 @@ final class WebhookController
             if ($integracao['id_restaurante'] !== null) {
                 $this->pagamentoDePedido((int) $integracao['id_restaurante'], $evento, $dados, $idExterno);
             } else {
+                // Fatura do programa de influenciadores tem referencia propria: nao se mistura com as assinaturas.
+                if (str_starts_with((string) ($dados['payment']['externalReference'] ?? ''), 'influenciadores:')) {
+                    (new \Cardapim\Services\Influenciadores\Faturas(Database::connect()))->processarAviso((string) $dados['payment']['externalReference']);
+                    return self::texto('ok', 200);
+                }
                 // Asaas da plataforma: faturas das assinaturas (paga = libera o restaurante; repetido nao muda nada).
                 (new \Cardapim\Services\Plataforma\AssinaturaCobranca(Database::connect()))->processarAviso($evento, $dados);
             }

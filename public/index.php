@@ -6,6 +6,7 @@ use Cardapim\Core\DominioCanonico;
 use Cardapim\Core\Request;
 use Cardapim\Core\Response;
 use Cardapim\Core\View;
+use Cardapim\Services\Influenciadores\Programa;
 
 require dirname(__DIR__) . '/bootstrap/app.php';
 
@@ -16,8 +17,15 @@ try {
         $antigo->send();
         exit;
     }
-    $router = require dirname(__DIR__) . '/routes/web.php';
-    $router->dispatch(Request::capture())->send();
+    // Site dos parceiros (influenciadores): no endereco proprio dele (PARCEIROS_URL) so existem as rotas dele.
+    $pedido = Request::capture();
+    $desvio = Programa::desvio($pedido->path);
+    if ($desvio !== null) {
+        $desvio->send();
+        exit;
+    }
+    $router = require dirname(__DIR__) . (Programa::noEnderecoProprio() ? '/routes/parceiros-site.php' : '/routes/web.php');
+    $router->dispatch($pedido)->send();
 } catch (Throwable $exception) {
     error_log('[Cardapim] ' . get_class($exception) . ': ' . $exception->getMessage());
     try {

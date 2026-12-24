@@ -93,6 +93,14 @@
     });
   });
 
+  /* ---------- Cupom do link (/{slug}?cupom=ANA10) ---------- */
+  // Guardado neste aparelho por 7 dias; o checkout aplica e o servidor confere.
+  const cupomLink = (new URLSearchParams(window.location.search).get("cupom") || "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
+  if (cupomLink.length >= 3) {
+    try { window.localStorage.setItem(`cupom-link-${slug}`, JSON.stringify({ codigo: cupomLink, salvo: Date.now() })); } catch (e) { /* sem armazenamento */ }
+    window.addEventListener("load", () => window.CardapimToast?.(`Cupom ${cupomLink} guardado. O desconto entra ao finalizar o pedido.`));
+  }
+
   /* ---------- Sacola ---------- */
   let sacola = [];
   const ler = () => {

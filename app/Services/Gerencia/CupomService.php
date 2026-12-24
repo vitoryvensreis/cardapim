@@ -8,6 +8,7 @@ use Cardapim\Services\Auditoria;
 use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Services\Descontos\Cupons;
 use Cardapim\Services\Descontos\Desconto;
+use Cardapim\Shared\Esquema;
 use Cardapim\Shared\Numero;
 use PDO;
 use Throwable;
@@ -19,6 +20,7 @@ use Throwable;
 final class CupomService
 {
     public const MAX_CUPONS = 200;
+    private const DE_INFLUENCIADOR = 'Este cupom é de um influenciador. Mude em Influenciadores.';
     public const USOS = ['varios' => 'Várias vezes, sem limite', 'limite' => 'Até um número de vezes', 'unico' => 'Só 1 vez no total'];
 
     public function __construct(private readonly PDO $db, private readonly int $idRestaurante, private readonly UsuarioLogado $autor)
@@ -37,9 +39,21 @@ final class CupomService
         $lista = $q->fetchAll(PDO::FETCH_ASSOC);
         foreach ($lista as &$c) {
             $c['situacao'] = self::situacao($c);
+            $c['influenciador'] = $this->deInfluenciador((int) $c['id']);
         }
         unset($c);
         return $lista;
+    }
+
+    /** Cupom criado por uma parceria: os valores fazem parte do combinado e so mudam na aba Influenciadores. */
+    public function deInfluenciador(int $id): bool
+    {
+        if (!Esquema::tem($this->db, 'influenciadores')) {
+            return false;
+        }
+        $q = $this->db->prepare('SELECT 1 FROM influenciador_parcerias WHERE id_cupom = ? AND id_restaurante = ?');
+        $q->execute([$id, $this->idRestaurante]);
+        return $q->fetchColumn() !== false;
     }
 
     /** @return array<string,mixed>|null */
@@ -95,6 +109,9 @@ final class CupomService
         if ($id !== null && $antes === null) {
             return Resultado::falha('Cupom não encontrado. Ele pode ter sido excluído.');
         }
+        if ($id !== null && $this->deInfluenciador($id)) {
+            return Resultado::falha(self::DE_INFLUENCIADOR);
+        }
         $v = $this->validar($d, $id);
         if ($v instanceof Resultado) {
             return $v;
@@ -140,6 +157,9 @@ final class CupomService
         if ($c === null) {
             return Resultado::falha('Cupom não encontrado. Ele pode ter sido excluído.');
         }
+        if ($this->deInfluenciador($id)) {
+            return Resultado::falha(self::DE_INFLUENCIADOR);
+        }
         $ativo = (int) $c['ativo'] !== 1;
         $this->db->prepare('UPDATE cupons SET ativo = ?, atualizado_em = ? WHERE id = ? AND id_restaurante = ?')
             ->execute([$ativo ? 1 : 0, date('Y-m-d H:i:s'), $id, $this->idRestaurante]);
@@ -152,6 +172,9 @@ final class CupomService
         $c = $this->buscar($id);
         if ($c === null) {
             return Resultado::falha('Cupom não encontrado. Ele pode já ter sido excluído.');
+        }
+        if ($this->deInfluenciador($id)) {
+            return Resultado::falha(self::DE_INFLUENCIADOR);
         }
         $q = $this->db->prepare('SELECT COUNT(*) FROM pedidos WHERE id_cupom = ? AND id_restaurante = ?');
         $q->execute([$id, $this->idRestaurante]);

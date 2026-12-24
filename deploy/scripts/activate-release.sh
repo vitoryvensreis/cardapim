@@ -171,6 +171,10 @@ fi
 if ! bash "$root/current/deploy/scripts/install-conciliar-assinaturas-cron.sh" "$root"; then
   echo "ATENCAO: Cron de conciliacao nao confirmado. Configure a execucao a cada 15 minutos no CloudPanel."
 fi
+# Programa de influenciadores: contabiliza vendas, fecha o mes e confere faturas.
+if [[ -f "$root/current/deploy/scripts/install-influenciadores-cron.sh" ]] && ! bash "$root/current/deploy/scripts/install-influenciadores-cron.sh" "$root"; then
+  echo "ATENCAO: Cron dos influenciadores nao confirmado. Configure a execucao a cada 5 minutos no CloudPanel."
+fi
 # Limpeza horaria dos contadores de tentativas (evita encher o disco num ataque com muitos IPs).
 if [[ -f "$root/current/deploy/scripts/install-limpar-rate-limit-cron.sh" ]] && ! bash "$root/current/deploy/scripts/install-limpar-rate-limit-cron.sh" "$root"; then
   echo "ATENCAO: Cron de limpeza do limite de tentativas nao confirmado. Configure a execucao a cada hora no CloudPanel."

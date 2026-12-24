@@ -101,6 +101,8 @@ final class RestauranteAdminRepository
             'faturas_pagas' => (int) $um("SELECT COUNT(*) FROM assinatura_faturas WHERE id_restaurante = ? AND status = 'paga'"),
             // NFC-e de producao (ambiente 1) que chegou a SEFAZ: guarda obrigatoria, nunca apagar.
             'notas_fiscais' => (int) $um("SELECT COUNT(*) FROM fiscal_documentos WHERE id_restaurante = ? AND ambiente = 1 AND status IN ('enviando', 'incerta', 'autorizada', 'cancelada')"),
+            // Extrato e saldo dos influenciadores dependem destas linhas: nunca apagar.
+            'comissoes_influenciadores' => Esquema::tem($this->db, 'influenciadores') ? (int) $um('SELECT COUNT(*) FROM influenciador_lancamentos WHERE id_restaurante = ?') : 0,
             'integracoes' => $ligadas,
             'produtos' => (int) $um('SELECT COUNT(*) FROM produtos WHERE id_restaurante = ?'),
         ];

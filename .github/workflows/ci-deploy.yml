@@ -295,6 +295,7 @@ jobs:
           php tests/integration/gerencia.php
           php tests/integration/bot-whatsapp.php
           php tests/integration/whatsapp-oficial.php
+          php tests/integration/influenciadores.php
           php tests/integration/whatsapp-cuidados.php
           php tests/integration/relatorios.php
           php tests/integration/fiscal-restaurante.php
@@ -449,6 +450,7 @@ jobs:
           suite_http tests/http/painel-adm.sh http://127.0.0.1:18080
           suite_http tests/http/legal-cookies.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
           suite_http tests/http/cupons.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
+          suite_http tests/http/influenciadores.sh http://127.0.0.1:18080 restaurante-modelo-cardapim
           suite_http tests/http/seo.sh http://127.0.0.1:18080
           suite_http tests/http/peso.sh http://127.0.0.1:18080 restaurante-modelo-cardapim http://127.0.0.1:18099
           suite_http tests/http/desktop-balanca.sh http://127.0.0.1:18080

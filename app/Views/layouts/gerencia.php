@@ -35,7 +35,14 @@ foreach (MenuGerencia::GRUPOS as $grupo => $chaves) {
         ];
     }
 }
+// Programa de influenciadores: cartao em destaque no topo do menu, so quando a administracao libera (qualquer erro = sem cartao).
+try {
+    $influ = \Cardapim\Services\Influenciadores\Programa::destaque(Database::connect(), (int) $restaurante['id']);
+} catch (\Throwable) {
+    $influ = null;
+}
 $painel = [
+    'destaque' => $influ !== null ? $influ + ['url' => MenuGerencia::url($slug, 'visao-geral') . '/influenciadores', 'atual' => $ativo === 'influenciadores'] : null,
     'descricao' => 'Painel do gerente no ' . marca() . '.',
     'menu_rotulo' => 'Menu da gerência',
     'inicio' => MenuGerencia::url($slug, 'visao-geral'),
