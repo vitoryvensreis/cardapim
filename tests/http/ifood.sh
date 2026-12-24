@@ -606,7 +606,7 @@ no_registro "nome novo pelo cadastro, com o preco antigo" "item $prod_nome Novo 
 no_registro "preco do item por PATCH" "item-price .* 34.9"
 no_registro "complemento pausado por PATCH" "opcao-status .* UNAVAILABLE"
 
-# Meio a Meio publicado como pizza oficial: quatro grupos, preco cheio por sabor, uma categoria de pizza por loja.
+# Meio a Meio publicado como pizza oficial: quatro grupos, preco cheio por sabor, cada pizza com a categoria dela.
 id_produto() { pagina "$gj" "$g/integracoes/ifood/publicar" >/dev/null; php -r 'if (preg_match("~<strong>" . preg_quote($argv[2], "~") . "</strong>~", $h = file_get_contents($argv[1]), $m, PREG_OFFSET_CAPTURE) && preg_match_all("~id=\"pub-(\d+)\"~", substr($h, 0, $m[0][1]), $n)) echo end($n[1]);' "$tmp/pagina.html" "$1"; }
 for par in "Sabor Um $r5|40,00" "Sabor Dois $r5|50,00"; do
   enviar "$gj" "$g/estoque/produtos/novo" "$g/estoque/produtos" "nome=${par%|*}" unidade_venda=un "preco=${par#*|}" controle=livre disponivel=1 categoria= >/dev/null
@@ -622,13 +622,14 @@ contem "tela avisa que o iFood cobra o mais caro" "$tmp/pagina.html" 'R$ 45,00 a
 enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar" "produtos[]=$pz1" "produtos[]=$pz2" >/dev/null
 esperar "pizzas publicadas" "$(aviso "$gj" "$g/integracoes/ifood/publicar")" '2 produtos publicados no iFood. Confira no Portal do Parceiro.'
 no_registro "primeira pizza cria a categoria" "pizza Pizza .* categoria nova"
-no_registro "segunda pizza usa a mesma categoria" "pizza Pizza .* categoria catpizza-ci"
+no_registro "segunda pizza tambem cria a dela" "pizza Pizza Grande .* categoria nova"
 no_registro "tamanho com 1 ou 2 sabores" "pizza-opcao DZ-M$pz1 0 AVAILABLE partes 1.*2"
 no_registro "sabor com o preco da pizza inteira" "pizza-opcao DZ-S$pz1-$s2 50 AVAILABLE"
 enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/sincronizar" >/dev/null
 esperar "pizza sem mudanca nao e reenviada" "$(aviso "$gj" "$g/integracoes/ifood/publicar")" 'Tudo igual: o cardápio do iFood já está atualizado.'
 enviar "$gj" "$g/estoque/produtos/$s2" "$g/estoque/produtos/$s2" "nome=Sabor Dois $r5" unidade_venda=un preco=55,00 controle=livre disponivel=1 categoria= >/dev/null
 enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/sincronizar" >/dev/null
+no_registro "atualizacao usa a categoria da propria pizza" "pizza Pizza Grande .* categoria catpizza-ci"
 no_registro "preco do sabor atualizado na pizza" "pizza-opcao DZ-S$pz2-$s2 55 AVAILABLE"
 
 # A exclusao arquiva o produto com vinculo no iFood; a rotina remove a publicacao remota.
@@ -703,7 +704,7 @@ no_registro "pausa de item externo com estoque desligado" "status item-ci-1 UNAV
 
 echo "Reconciliar catalogo remoto, produtos arquivados e falhas de API"
 pagina "$gj" "$g/integracoes/ifood/cardapio" >/dev/null
-contem "catalogo remoto inicialmente com 2 itens" "$tmp/pagina.html" '<span>Itens no cardápio do iFood</span><strong>2</strong>'
+contem "catalogo remoto inicialmente com 4 itens (2 lanches e 2 pizzas publicadas)" "$tmp/pagina.html" '<span>Itens no cardápio do iFood</span><strong>4</strong>'
 contem "vinculos arquivados separados dos ativos" "$tmp/pagina.html" 'Itens ligados a produtos excluídos aqui'
 pagina "$gj" "$g/integracoes/ifood/cardapio/vinculos" >/dev/null
 contem "produto arquivado indicado na ligacao" "$tmp/pagina.html" 'Produto excluído daqui (aguardando sincronização)'
@@ -717,7 +718,7 @@ contem "falha preserva ultimo vinculo conhecido" "$tmp/pagina.html" 'Lanche iFoo
 
 curl -s -o /dev/null -H 'Content-Type: application/json' -d '{"modo":"excluido"}' "$fake/_teste/catalogo"
 pagina "$gj" "$g/integracoes/ifood/cardapio" >/dev/null
-contem "item remoto excluido nao conta" "$tmp/pagina.html" '<span>Itens no cardápio do iFood</span><strong>1</strong>'
+contem "item remoto excluido nao conta" "$tmp/pagina.html" '<span>Itens no cardápio do iFood</span><strong>3</strong>'
 pagina "$gj" "$g/integracoes/ifood/cardapio/vinculos" >/dev/null
 nao_contem "item remoto excluido some dos vinculos" "$tmp/pagina.html" 'Item sem par CI'
 
@@ -729,7 +730,7 @@ contem "catalogo vazio nao guarda linhas antigas" "$tmp/pagina.html" 'Nenhum ite
 
 curl -s -o /dev/null -H 'Content-Type: application/json' -d '{"modo":"normal"}' "$fake/_teste/catalogo"
 pagina "$gj" "$g/integracoes/ifood/cardapio" >/dev/null
-contem "itens remotos restaurados apos nova consulta" "$tmp/pagina.html" '<span>Itens no cardápio do iFood</span><strong>2</strong>'
+contem "itens remotos restaurados apos nova consulta" "$tmp/pagina.html" '<span>Itens no cardápio do iFood</span><strong>4</strong>'
 
 enviar "$gj" "$g/integracoes/ifood" "$g/integracoes/ifood/desconectar" >/dev/null
 if (( falhas > 0 )); then

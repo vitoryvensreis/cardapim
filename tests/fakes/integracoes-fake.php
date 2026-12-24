@@ -694,13 +694,14 @@ if (preg_match('~\A/ifood/(events|order|catalog)/~', $caminho)) {
     if (preg_match('~\A/ifood/catalog/v2\.0/merchants/([0-9a-f-]+)/items\z~', $caminho) && $metodo === 'PUT') {
         $produto = $json['products'][0] ?? [];
         if (($json['item']['type'] ?? '') === 'PIZZA') {
-            // Mesmas exigencias do guia oficial: quatro grupos com opcao, uma categoria de pizza e codigos sem repetir.
+            // Mesmas exigencias do guia oficial: quatro grupos com opcao, categoria criada pelo iFood e codigos sem repetir.
             $tipos = array_column($json['optionGroups'] ?? [], 'optionGroupType');
             sort($tipos);
             $codigos = array_column($json['products'] ?? [], 'externalCode');
             $opcoesPizza = array_column($json['options'] ?? [], null, 'id');
             $vazio = array_filter($json['optionGroups'] ?? [], static fn (array $g): bool => array_diff($g['optionIds'] ?? [], array_keys($opcoesPizza)) !== [] || ($g['optionIds'] ?? []) === []);
-            $existe = $ler('ifood-categoria-pizza.json');
+            $pizzas = $ler('ifood-categoria-pizza.json') ?: []; // id do item => categoria criada para ele
+            $dela = $pizzas[$json['item']['id'] ?? ''] ?? null;
             $v4 = static fn (string $u): bool => preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $u) === 1;
             $gruposPorTipo = array_column($json['optionGroups'] ?? [], 'optionIds', 'optionGroupType');
             foreach ($gruposPorTipo['TOPPING'] ?? [] as $sabor) {
@@ -714,11 +715,13 @@ if (preg_match('~\A/ifood/(events|order|catalog)/~', $caminho)) {
             if (array_filter(array_keys($opcoesPizza), static fn ($u): bool => !$v4((string) $u)) !== []) {
                 $responder(400, ['message' => 'optionIds must be a UUID']); // o iFood so aceita UUID v4
             }
-            if ($tipos !== ['CRUST', 'EDGE', 'SIZE', 'TOPPING'] || $vazio !== [] || count($codigos) !== count(array_unique($codigos)) || !isset($json['item']['price']['value'])
-                || ($json['item']['categoryId'] ?? null) !== ($existe ?: null)) {
+            if ($tipos !== ['CRUST', 'EDGE', 'SIZE', 'TOPPING'] || $vazio !== [] || count($codigos) !== count(array_unique($codigos)) || !isset($json['item']['price']['value'])) {
                 $responder(422, ['message' => 'pizza invalida']);
             }
-            $guardar('ifood-categoria-pizza.json', 'catpizza-ci');
+            if (isset($json['item']['categoryId']) && $json['item']['categoryId'] !== $dela) {
+                $responder(409, ['message' => 'Cannot have two categories with same id: [' . $json['item']['categoryId'] . ']']);
+            }
+            $guardar('ifood-categoria-pizza.json', [$json['item']['id'] => $dela ?? 'catpizza-ci-' . (count($pizzas) + 1)] + $pizzas);
             foreach ($json['options'] as $o) {
                 $ifoodLog('pizza-opcao ' . ($o['externalCode'] ?? '') . ' ' . $o['price']['value'] . ' ' . $o['status'] . (isset($o['fractions']) ? ' partes ' . implode('/', $o['fractions']) : ''));
             }
@@ -755,7 +758,8 @@ if (preg_match('~\A/ifood/(events|order|catalog)/~', $caminho)) {
         }
         $responder(200, [
             ['id' => 'cat-lanches', 'name' => 'Lanches CI', 'status' => 'AVAILABLE', 'template' => 'DEFAULT', 'items' => $itens],
-            ...($ler('ifood-categoria-pizza.json') ? [['id' => 'catpizza-ci', 'name' => 'Pizza', 'status' => 'AVAILABLE', 'template' => 'PIZZA', 'items' => []]] : []),
+            ...array_map(static fn (string $item, string $cat): array => ['id' => $cat, 'name' => 'Pizza', 'status' => 'AVAILABLE', 'template' => 'PIZZA',
+                'items' => [['id' => $item, 'name' => 'Pizza publicada CI', 'status' => 'AVAILABLE', 'price' => ['value' => 0]]]], array_keys($ler('ifood-categoria-pizza.json') ?: []), $ler('ifood-categoria-pizza.json') ?: []),
         ]);
     }
     if (preg_match('~\A/ifood/catalog/v2\.0/merchants/([0-9a-f-]+)/items/status\z~', $caminho) && $metodo === 'PATCH') {

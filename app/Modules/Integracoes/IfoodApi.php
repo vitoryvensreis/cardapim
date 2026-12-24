@@ -486,14 +486,17 @@ class IfoodApi
         return mb_substr($id, 0, 64);
     }
 
-    /** Categoria de pizza da loja (o iFood aceita no maximo uma). null = ainda nao existe. */
-    public function categoriaPizza(string $token, string $idLoja): ?string
+    /**
+     * Categoria em que ESTA pizza ja esta no iFood. null = pizza nova: o PUT vai sem categoria e o iFood cria uma so para ela
+     * (mandar a categoria de outra pizza da erro 409: "Cannot have two categories with same id").
+     */
+    public function categoriaDaPizza(string $token, string $idLoja, string $idItem): ?string
     {
         foreach ($this->catalogos($token, $idLoja) as $catalogo) {
-            $r = $this->requisicao('GET', '/catalog/v2.0/merchants/' . self::id($idLoja) . '/catalogs/' . self::id($catalogo) . '/categories?includeItems=false', $token);
+            $r = $this->requisicao('GET', '/catalog/v2.0/merchants/' . self::id($idLoja) . '/catalogs/' . self::id($catalogo) . '/categories?includeItems=true', $token);
             foreach ($this->exigirOk($r, 'buscar as categorias') as $c) {
-                if (is_array($c) && strtoupper((string) ($c['template'] ?? '')) === 'PIZZA' && is_string($c['id'] ?? null) && $c['id'] !== ''
-                    && strtoupper((string) ($c['status'] ?? 'AVAILABLE')) !== 'DELETED') {
+                if (is_array($c) && is_string($c['id'] ?? null) && $c['id'] !== '' && strtoupper((string) ($c['status'] ?? 'AVAILABLE')) !== 'DELETED'
+                    && in_array($idItem, array_column(is_array($c['items'] ?? null) ? $c['items'] : [], 'id'), true)) {
                     return $c['id'];
                 }
             }
