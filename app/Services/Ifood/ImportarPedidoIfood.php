@@ -43,12 +43,13 @@ final class ImportarPedidoIfood
         $catalogo = new IfoodCatalogo($this->db, $this->idRestaurante);
         foreach ($p['itens'] as &$item) {
             // Pedido de teste: o iFood troca o nome de TODOS os itens. Esse nome nao identifica nada e nao pode ir para o cardapio.
-            $nomeDeTeste = str_starts_with(TextoLocal::chave($item['nome_ifood']), 'pedido de teste');
+            $nomeDeTeste = self::nomeDeTeste($item['nome_ifood']);
             if ($item['ifood_item_id'] !== null && !$nomeDeTeste) {
                 $catalogo->guardar($item['ifood_item_id'], $item['nome_ifood'] !== '' ? $item['nome_ifood'] : $item['nome'], $item['codigo_externo']);
             }
             $item['id_produto'] = $catalogo->produtoDoItem($item['ifood_item_id'], $item['codigo_externo'], $nomeDeTeste ? '' : $item['nome_ifood'])
                 ?? $this->meioPelosSabores($item);
+            $item['id_produto'] = $this->conferirPizza($item);
         }
         unset($item);
 
@@ -71,6 +72,37 @@ final class ImportarPedidoIfood
                 }
             }
         }
+    }
+
+    private static function nomeDeTeste(string $nome): bool
+    {
+        return str_starts_with(TextoLocal::chave($nome), 'pedido de teste');
+    }
+
+    /**
+     * Pizza ligada sozinha a um produto que NAO e Meio a Meio (ex.: um combo com o mesmo nome num pedido de teste): os sabores
+     * escolhidos valem mais. Corrige a ligacao guardada. A ligacao feita pelo gerente nunca e trocada.
+     * @param array<string,mixed> $item item de PedidoIfood, com id_produto
+     */
+    private function conferirPizza(array $item): ?int
+    {
+        $atual = $item['id_produto'];
+        if ($atual === null || !OpcoesIfood::temSabores($item['opcoes'] ?? []) || !MeioAMeio::ativo($this->db)
+            || MeioAMeio::carregar($this->db, $this->idRestaurante, [$atual]) !== []) {
+            return $atual;
+        }
+        $q = $this->db->prepare("SELECT 1 FROM ifood_itens WHERE id_restaurante = ? AND ifood_item_id = ? AND id_produto IS NOT NULL AND vinculo = 'manual'");
+        $q->execute([$this->idRestaurante, (string) $item['ifood_item_id']]);
+        if ($q->fetchColumn() !== false) {
+            return $atual;
+        }
+        $certo = $this->meioPelosSabores($item);
+        if ($certo === null) {
+            return $atual;
+        }
+        $this->db->prepare("UPDATE ifood_itens SET id_produto = ?, enviado_status = NULL, enviado_estoque = NULL WHERE id_restaurante = ? AND ifood_item_id = ? AND vinculo = 'automatico'")
+            ->execute([$certo, $this->idRestaurante, (string) $item['ifood_item_id']]);
+        return $certo;
     }
 
     /**
@@ -103,6 +135,9 @@ final class ImportarPedidoIfood
         }
         // Varios (ex.: um Meio a Meio por tamanho): decide pelo comeco do nome, daqui ou do item do iFood ja ligado.
         $nome = TextoLocal::chave((string) ($item['nome_ifood'] ?? ''));
+        if (self::nomeDeTeste($nome)) {
+            return null; // o nome nao diz o tamanho: nao adivinha
+        }
         $ligados = $this->db->prepare('SELECT id_produto, nome FROM ifood_itens WHERE id_restaurante = ? AND id_produto IS NOT NULL');
         $ligados->execute([$this->idRestaurante]);
         $apelidos = array_map(static fn (int $id): array => [$id, (string) $nomes[$id]], $candidatos);

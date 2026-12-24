@@ -147,14 +147,17 @@ final class OpcoesIfood
     }
 
     /**
-     * O item parece uma pizza por sabores? So com sinal claro: fracao no nome ("1/2 Calabresa") ou grupo de sabores.
+     * O item parece uma pizza por sabores? So com sinal claro: fracao no nome ("1/2 Calabresa"), grupo de sabores,
+     * "Massa X + Borda Y" numa opcao so (formato de toda pizza do iFood) ou codigo de sabor publicado por aqui.
      * Evita confundir um lanche que tem um complemento com o mesmo nome de um sabor.
      * @param list<array<string,mixed>> $opcoes
      */
     public static function temSabores(array $opcoes): bool
     {
         foreach ($opcoes as $op) {
-            if (self::grupoDeSabor($op) || self::fracaoDoNome((string) ($op['nome'] ?? ''))[0] !== null) {
+            if (self::grupoDeSabor($op) || self::fracaoDoNome((string) ($op['nome'] ?? ''))[0] !== null
+                || preg_match(self::MASSA_E_BORDA, (string) ($op['nome'] ?? '')) === 1
+                || preg_match('/\Adz-s\d+-\d+\z/i', trim((string) ($op['codigo'] ?? ''))) === 1) {
                 return true;
             }
         }

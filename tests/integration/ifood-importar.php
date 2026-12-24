@@ -181,6 +181,21 @@ try {
     $r = $imp->importar($real('7c', 'PEDIDO DE TESTE - NÃO ENTREGAR', [$massa, $op('Frango', 'Escolha um sabor', '', 'DZ-S' . $meio . '-' . $frango)], 34.0), false);
     $exigir($produtoGravado($r['id']) === $meio && $avisos($r['id']) === [], 'pizza inteira de teste depois do combo: reconhecida como pizza');
     $estoque($insFrango, number_format((float) $antes - 0.6, 3, '.', ''), 'pizza inteira baixa o sabor inteiro');
+    // Pedido real #1474: o item da pizza ja estava gravado com a ligacao errada (combo), feita sozinha por um pedido anterior.
+    // Os sabores valem mais que uma ligacao automatica, a ligacao e corrigida e nao depende do nome do grupo.
+    $gravarItem = $db->prepare('INSERT INTO ifood_itens (id_restaurante, ifood_item_id, nome, id_produto, vinculo, visto_em, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    $gravarItem->execute([$rest, 'ci-fora-do-cardapio-7e', 'PEDIDO DE TESTE - NÃO ENTREGAR', $combo, 'automatico', $agora, $agora, $agora]);
+    $antes = $saldo($insFrango);
+    $r = $imp->importar($real('7e', 'PEDIDO DE TESTE - NÃO ENTREGAR', [$op('Massa Tradicional + Borda Tradicional', '', ''), $op('Frango', '', '')], 36.0), false);
+    $exigir($produtoGravado($r['id']) === $meio && $avisos($r['id']) === [], 'ligacao automatica errada: os sabores mandam');
+    $estoque($insFrango, number_format((float) $antes - 0.3, 3, '.', ''), 'sabor inteiro baixado');
+    $q = $db->prepare('SELECT id_produto FROM ifood_itens WHERE id_restaurante = ? AND ifood_item_id = ?');
+    $q->execute([$rest, 'ci-fora-do-cardapio-7e']);
+    $exigir((int) $q->fetchColumn() === $meio, 'ligacao errada corrigida no cadastro');
+    // Ligacao feita pelo gerente continua valendo.
+    $gravarItem->execute([$rest, 'ci-fora-do-cardapio-7f', 'Pizza da casa', $frango, 'manual', $agora, $agora, $agora]);
+    $r = $imp->importar($real('7f', 'Pizza da casa', [$massa, $op('Calabresa', 'Escolha um sabor', '')], 36.0), false);
+    $exigir($produtoGravado($r['id']) === $frango, 'ligacao manual do gerente e respeitada');
     // Combo com escolha que nao existe aqui: entra numa linha so e avisa que os itens nao baixaram.
     $pc = $real('7d', 'Combo CI', [$op('Molho estranho', 'Molhos', '', 'X-1')], 40.0);
     $pc['items'][0]['id'] = 'ci-combo';
