@@ -701,6 +701,10 @@ if (preg_match('~\A/ifood/(events|order|catalog)/~', $caminho)) {
             $opcoesPizza = array_column($json['options'] ?? [], null, 'id');
             $vazio = array_filter($json['optionGroups'] ?? [], static fn (array $g): bool => array_diff($g['optionIds'] ?? [], array_keys($opcoesPizza)) !== [] || ($g['optionIds'] ?? []) === []);
             $existe = $ler('ifood-categoria-pizza.json');
+            $v4 = static fn (string $u): bool => preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $u) === 1;
+            if (array_filter(array_keys($opcoesPizza), static fn ($u): bool => !$v4((string) $u)) !== []) {
+                $responder(400, ['message' => 'optionIds must be a UUID']); // o iFood so aceita UUID v4
+            }
             if ($tipos !== ['CRUST', 'EDGE', 'SIZE', 'TOPPING'] || $vazio !== [] || count($codigos) !== count(array_unique($codigos)) || !isset($json['item']['price']['value'])
                 || ($json['item']['categoryId'] ?? null) !== ($existe ?: null)) {
                 $responder(422, ['message' => 'pizza invalida']);

@@ -191,10 +191,10 @@ final class PizzaIfood
         return 'Tamanho único';
     }
 
-    /** UUID sempre igual para o mesmo texto: reenviar a pizza atualiza, nunca duplica. */
+    /** UUID sempre igual para o mesmo texto: reenviar atualiza, nunca duplica. Formato v4: o iFood recusa outra versao. */
     private static function uuid(string $texto): string
     {
         $h = sha1('deliveryzim-pizza|' . $texto);
-        return sprintf('%s-%s-5%s-%s%s-%s', substr($h, 0, 8), substr($h, 8, 4), substr($h, 13, 3), dechex((hexdec($h[16]) & 0x3) | 0x8), substr($h, 17, 3), substr($h, 20, 12));
+        return sprintf('%s-%s-4%s-%s%s-%s', substr($h, 0, 8), substr($h, 8, 4), substr($h, 13, 3), dechex((hexdec($h[16]) & 0x3) | 0x8), substr($h, 17, 3), substr($h, 20, 12));
     }
 }
