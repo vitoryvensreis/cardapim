@@ -41,7 +41,7 @@ $ids = array_column($r['options'], 'id');
 $ok($ids === array_column($montar([$meio('maior'), $borda], $igual)['options'], 'id') && count(array_unique($ids)) === 6, 'reenviar usa os mesmos ids');
 $outra = P::montar(['id' => 400] + $p, [$meio('maior')], $igual, 'item-2', 'prod-2', 'DZ-P400', null);
 $ok(array_intersect($ids, array_column($outra['options'], 'id')) === [], 'o mesmo sabor em duas pizzas tem ids diferentes');
-$ok(preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $ids[0]) === 1, 'id em formato UUID');
+$ok(preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $ids[0]) === 1, 'id em formato UUID v4 (o iFood recusa outro)');
 
 $o = $por($montar([$meio('personalizado', 2, 3)], $igual));
 $ok($o['DZ-M372']['price']['value'] === 60.0 && $o['DZ-S372-11']['price']['value'] === 0.0 && $o['DZ-M372']['fractions'] === [2, 3], 'preco do produto vai no tamanho; minimo de 2 sabores respeitado');

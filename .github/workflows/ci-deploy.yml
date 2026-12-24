@@ -121,6 +121,7 @@ jobs:
           php tests/unit/ifood-negociacao.php
           php tests/unit/ifood-traducao.php
           php tests/unit/ifood-pizza.php
+          php tests/unit/ifood-rotina.php
           php tests/unit/ifood-pausas.php
           php tests/unit/ifood-fuso-pausas.php
           php tests/unit/smtp.php
@@ -489,6 +490,7 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:18080/assets/css/alerta-pedido.css >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:18080/assets/js/marca.js >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:18080/assets/js/integracoes.js >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:18080/assets/js/ifood.js >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:18080/assets/js/garcom.js >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:18080/assets/css/garcom.css >/dev/null
           suite_http tests/http/tempo-real.sh http://127.0.0.1:18080 restaurante-modelo-cardapim ws://127.0.0.1:18095/ws https://cardapim.test

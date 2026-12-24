@@ -231,7 +231,7 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
         <section class="bloco" aria-labelledby="titulo-cardapio-ifood">
             <div class="bloco-cabecalho">
                 <h2 id="titulo-cardapio-ifood"><?= Icon::svg('list-checks') ?>Cardápio e estoque</h2>
-                <p>Publique o cardápio daqui no iFood (com fotos e complementos) ou ligue os itens que já existem no iFood aos produtos daqui. A venda no iFood baixa o estoque, e o produto que acabar ou for pausado aqui fica indisponível no iFood sozinho.</p>
+                <p>Publique o cardápio daqui no iFood (com fotos e complementos) e ligue os itens montados no Portal do iFood, tudo na mesma tela. A venda no iFood baixa o estoque, e o produto que acabar ou for pausado aqui fica indisponível no iFood sozinho.</p>
             </div>
             <?php if ($erroCatalogo !== null): ?>
                 <div class="notice notice-warning" role="status"><?= Icon::svg('circle-exclamation-point') ?><div>
@@ -253,8 +253,8 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
                 <p class="texto-suave"><?= $resumoCardapio['total'] === 0 ? 'Nenhum item encontrado no iFood. Você pode publicar os produtos daqui.' : 'Contagens conferidas ao abrir esta aba. Itens sem produto ativo ligado não baixam estoque do Deliveryzim.' ?></p>
             <?php endif; ?>
             <div class="bloco-rodape">
-                <a class="btn btn-primary" href="<?= $e($base . '/integracoes/ifood/publicar') ?>"><?= Icon::svg('send', 'icon-sm') ?>Publicar cardápio no iFood</a>
-                <a class="btn btn-outline" href="<?= $e($base . '/integracoes/ifood/cardapio/vinculos') ?>"><?= Icon::svg('link', 'icon-sm') ?>Ligar itens do cardápio</a>
+                <a class="btn btn-primary" href="<?= $e($base . '/integracoes/ifood/publicar') ?>"><?= Icon::svg('list-checks', 'icon-sm') ?>Abrir cardápio no iFood</a>
+                <a class="btn btn-outline" href="<?= $e($base . '/integracoes/ifood/cardapio/vinculos') ?>"><?= Icon::svg('link', 'icon-sm') ?>Ver todas as ligações</a>
             </div>
         </section>
 

@@ -560,7 +560,9 @@ prod_nome="Produto Teste $r5"
 esperar "produto com foto, categoria nova e complementos" "$(multipart "$gj" "$g/estoque/produtos" "$g/estoque/produtos/novo" -F "nome=$prod_nome" -F unidade_venda=un -F 'preco=29,90' \
   -F controle=livre -F disponivel=1 -F categoria=nova -F "nova_categoria=Teste Homologacao $r5" -F "grupos[]=$grupo_ifood" -F "foto=@$tmp/foto.png;type=image/png" | cut -d' ' -f1)" "303"
 pagina "$gj" "$g/integracoes/ifood/publicar" >/dev/null
-contem "tela de publicar" "$tmp/pagina.html" 'Publicar cardápio no iFood'
+contem "tela unica do cardapio" "$tmp/pagina.html" '<h1>Cardápio no iFood</h1>'
+contem "itens do Portal na mesma tela" "$tmp/pagina.html" 'id="itens-portal"'
+contem "item so do iFood aparece para ligar" "$tmp/pagina.html" 'Item sem par CI'
 contem "produto listado para publicar" "$tmp/pagina.html" "$prod_nome"
 pub="$(php -r 'if (preg_match("~id=\"pub-(\d+)\"[^>]*>(?:(?!</li>).)*?" . preg_quote($argv[2], "~") . "~s", file_get_contents($argv[1]), $m)) echo $m[1];' "$tmp/pagina.html" "$prod_nome")"
 [[ -n "$pub" ]] && ok "produto encontrado ($pub)" || falha "produto nao encontrado na tela de publicar"

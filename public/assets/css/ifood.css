@@ -234,3 +234,9 @@ body.ifood-aguardando-ativo { overflow: hidden; }
 .ifood-traducao.is-pronto { color: var(--c-ok, #1f7a3d); }
 .ifood-traducao.is-ajuste { color: var(--c-wine); }
 .ifood-traducao.is-nao { color: var(--c-muted); }
+
+/* Cardapio no iFood: itens montados no Portal. */
+#itens-portal { margin-top: 1.5rem; scroll-margin-top: 5rem; }
+.ifood-portal-vazio { display: flex; align-items: center; gap: .4rem; padding: 0 1rem 1rem; }
+#itens-portal > .bloco-cabecalho { padding: 1rem 1rem 0; }
+#itens-portal .bloco-rodape { padding: 1rem; }

@@ -665,11 +665,12 @@ class IfoodApi
             }
         }
         $detalhes = $d['error']['details'] ?? $d['details'] ?? null;
-        foreach (is_array($detalhes) ? array_slice($detalhes, 0, 3) : [] as $det) {
+        foreach (is_array($detalhes) ? array_slice($detalhes, 0, 60) : [] as $det) {
             if (is_array($det) && is_string($det['message'] ?? null)) {
-                $partes[] = trim(($det['field'] ?? '') !== '' ? $det['field'] . ': ' . $det['message'] : $det['message']);
+                // O mesmo erro em varias linhas ("OptionDto[0]...", "OptionDto[1]...") aparece uma vez so.
+                $partes[] = trim((string) preg_replace('/\b\w+\[\d+\]\s*/', '', ($det['field'] ?? '') !== '' ? $det['field'] . ': ' . $det['message'] : $det['message']));
             }
         }
-        return mb_substr((string) preg_replace('/\s+/u', ' ', implode(' | ', array_unique($partes))), 0, 220);
+        return mb_substr((string) preg_replace('/\s+/u', ' ', implode(' | ', array_unique($partes))), 0, 420);
     }
 }

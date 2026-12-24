@@ -1,9 +1,11 @@
 <?php
 /**
- * Publicar o cardapio no iFood a partir do Deliveryzim. Espera: $pronto, $categorias (IfoodPublicacao::painel), $precoPorProduto, $base, $csrf.
+ * Cardapio no iFood numa tela so: produtos daqui (publicar, preco, situacao) e itens que so existem no iFood (ligar).
+ * Espera: $pronto, $categorias (IfoodPublicacao::painel), $precoPorProduto, $itensPortal, $produtos, $base, $csrf.
  */
 use Cardapim\Core\Icon;
 use Cardapim\Shared\MidiaUrl;
+use Cardapim\Shared\Numero;
 
 $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $situacoes = [
@@ -18,7 +20,7 @@ $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']),
     <header class="painel-cabecalho">
         <div>
             <a class="voltar-link" href="<?= $e($base . '/integracoes/ifood/cardapio') ?>"><?= Icon::svg('arrow-left', 'icon-sm') ?>iFood</a>
-            <h1>Publicar cardápio no iFood</h1>
+            <h1>Cardápio no iFood</h1>
             <p>O cardápio do <?= marca_html() ?> vai para o iFood com categoria, foto, preço e complementos. Você cadastra uma vez aqui.</p>
         </div>
     </header>
@@ -100,5 +102,47 @@ $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']),
                 <button class="btn btn-outline" type="submit" data-submit-label="Enviando..."><?= Icon::svg('refresh-cw', 'icon-sm') ?>Enviar mudanças agora</button>
             </form>
         <?php endif; ?>
+
+        <section class="bloco ifood-cardapio" id="itens-portal" aria-labelledby="titulo-itens-portal">
+            <div class="bloco-cabecalho">
+                <h2 id="titulo-itens-portal"><?= Icon::svg('link') ?>Itens montados no Portal do iFood</h2>
+                <p>Estes itens existem no iFood, mas não foram publicados por aqui. Ligue cada um ao produto certo para a venda baixar o estoque.</p>
+            </div>
+            <?php if ($itensPortal === []): ?>
+                <p class="texto-suave ifood-portal-vazio"><?= Icon::svg('circle-check', 'icon-sm') ?>Nenhum item fora do Deliveryzim.</p>
+            <?php else: ?>
+                <form method="post" action="<?= $e($base . '/integracoes/ifood/cardapio/ligar') ?>">
+                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                    <input type="hidden" name="volta" value="publicar">
+                    <ul class="ifood-itens">
+                        <?php foreach ($itensPortal as $item): $ligado = $item['id_produto'] !== null && (int) $item['produto_ativo'] === 1; ?>
+                            <li class="ifood-item">
+                                <div class="ifood-item-info">
+                                    <strong><?= $e((string) $item['nome']) ?></strong>
+                                    <small><?= $e(implode(' · ', array_filter([(string) ($item['categoria'] ?? ''), (float) ($item['preco'] ?? 0) > 0 ? Numero::reais((string) $item['preco']) : '']))) ?></small>
+                                    <span class="etiqueta <?= $ligado ? 'etiqueta-ok' : 'etiqueta-atencao' ?>"><?= Icon::svg($ligado ? 'circle-check' : 'circle-exclamation-point') ?><?= $ligado ? 'Ligado' : 'Sem produto daqui' ?></span>
+                                </div>
+                                <div class="ifood-item-produto">
+                                    <label for="portal-<?= (int) $item['id'] ?>">Produto daqui</label>
+                                    <select id="portal-<?= (int) $item['id'] ?>" name="produto[<?= (int) $item['id'] ?>]">
+                                        <option value="">Sem ligação</option>
+                                        <?php foreach ($produtos as $prod): ?>
+                                            <option value="<?= (int) $prod['id'] ?>"<?= (int) $item['id_produto'] === $prod['id'] ? ' selected' : '' ?>><?= $e($prod['nome']) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <?php if ($item['ultimo_erro'] !== null): ?><small class="texto-alerta"><?= $e((string) $item['ultimo_erro']) ?></small><?php endif; ?>
+                                </div>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                    <div class="bloco-rodape"><button class="btn btn-primary" type="submit" data-submit-label="Salvando..."><?= Icon::svg('check', 'icon-sm') ?>Salvar ligações</button></div>
+                </form>
+            <?php endif; ?>
+            <form class="bloco-rodape" method="post" action="<?= $e($base . '/integracoes/ifood/cardapio/buscar') ?>">
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <input type="hidden" name="volta" value="publicar">
+                <button class="btn btn-outline btn-sm" type="submit" data-submit-label="Buscando..."><?= Icon::svg('refresh-cw', 'icon-sm') ?>Buscar itens no iFood</button>
+            </form>
+        </section>
     <?php endif; ?>
 </div>
