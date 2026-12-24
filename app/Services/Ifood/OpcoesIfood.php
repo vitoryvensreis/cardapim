@@ -22,6 +22,10 @@ final class OpcoesIfood
     /** Grupo de tamanho ou massa da pizza do iFood: nao baixa estoque nem gera aviso. */
     private const GRUPO_IGNORADO = '/\b(tamanho|tamanhos|massa|massas)\b/u';
     private const TIPOS_IGNORADOS = ['SIZE', 'CRUST'];
+    /** Pizza do iFood: massa e borda chegam juntas numa opcao so ("Massa Tradicional + Borda Cheddar"). */
+    private const MASSA_E_BORDA = '~\A\s*massa\b.*?\+\s*(\S.*)\z~iu';
+    /** Borda sem recheio: nao baixa nada e nao precisa de aviso. */
+    private const BORDA_SIMPLES = '/\A(sem borda|(borda )?(tradicional|normal|simples|comum))\z/u';
     private const GRUPO_SABOR = '/\bsabor(es)?\b/u';
 
     /**
@@ -46,7 +50,7 @@ final class OpcoesIfood
 
         $pesos = [];      // [id do produto|null, peso, nome]
         $resto = [];
-        foreach ($opcoes as $op) {
+        foreach (array_map(self::soBorda(...), $opcoes) as $op) {
             if (self::ignorar($op)) {
                 continue;
             }
@@ -109,15 +113,25 @@ final class OpcoesIfood
         }
         $insumos = [];
         $naoReconhecidos = [];
-        foreach ($opcoes as $op) {
+        foreach (array_map(self::soBorda(...), $opcoes) as $op) {
             if (self::ignorar($op)) {
                 continue;
             }
             $codigo = trim((string) ($op['codigo'] ?? ''));
             $o = preg_match('/\ADZ-C(\d+)\z/i', $codigo, $m) === 1 ? ($porId[(int) $m[1]] ?? null) : null;
             $o ??= $codigo !== '' ? ($porCodigo[mb_strtolower($codigo)] ?? null) : null;
-            $o ??= ($porNome[TextoLocal::chave(self::fracaoDoNome((string) ($op['nome'] ?? ''))[1])] ?? null) ?: null;
+            $chave = TextoLocal::chave(self::fracaoDoNome((string) ($op['nome'] ?? ''))[1]);
+            $o ??= ($porNome[$chave] ?? null) ?: null;
+            if ($o === null && !empty($op['borda'])) { // "Borda Cheddar" no iFood, "Cheddar" aqui (ou o contrario)
+                $curta = preg_replace('/\Aborda (de |com )?/u', '', $chave);
+                foreach ([$curta, 'borda ' . $curta, 'borda de ' . $curta] as $tentativa) {
+                    $o ??= ($porNome[$tentativa] ?? null) ?: null;
+                }
+            }
             if ($o === null) {
+                if (!empty($op['borda']) && preg_match(self::BORDA_SIMPLES, $chave) === 1) {
+                    continue;
+                }
                 $naoReconhecidos[] = trim((string) ($op['nome'] ?? 'Complemento'));
                 continue;
             }
@@ -128,6 +142,30 @@ final class OpcoesIfood
             }
         }
         return ['insumos' => $insumos, 'nao_reconhecidos' => array_values(array_unique($naoReconhecidos))];
+    }
+
+    /**
+     * O item parece uma pizza por sabores? So com sinal claro: fracao no nome ("1/2 Calabresa") ou grupo de sabores.
+     * Evita confundir um lanche que tem um complemento com o mesmo nome de um sabor.
+     * @param list<array<string,mixed>> $opcoes
+     */
+    public static function temSabores(array $opcoes): bool
+    {
+        foreach ($opcoes as $op) {
+            if (self::grupoDeSabor($op) || self::fracaoDoNome((string) ($op['nome'] ?? ''))[0] !== null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** "Massa Tradicional + Borda Cheddar" vira so a borda (a massa nao baixa nada). @param array<string,mixed> $op @return array<string,mixed> */
+    private static function soBorda(array $op): array
+    {
+        if (preg_match(self::MASSA_E_BORDA, (string) ($op['nome'] ?? ''), $m) !== 1) {
+            return $op;
+        }
+        return ['nome' => trim($m[1]), 'grupo' => 'Borda', 'tipo' => 'EDGE', 'borda' => true] + $op;
     }
 
     /** Tamanho, massa ou o proprio tamanho publicado pelo Deliveryzim (DZ-M): nao baixa nada. @param array<string,mixed> $op */
