@@ -27,6 +27,10 @@ $saldo = static function (int $insumo) use ($db): string {
     $q->execute([$insumo]);
     return (string) $q->fetchColumn();
 };
+$estoque = static function (int $insumo, string $esperado, string $msg) use ($saldo, $exigir): void {
+    $atual = $saldo($insumo);
+    $exigir($atual === $esperado, $msg . ($atual === $esperado ? '' : " (saldo $atual, esperado $esperado)"));
+};
 
 Esquema::esquecer();
 if (!MeioAMeio::ativo($db) || !Esquema::tem($db, 'complementos')) {
@@ -50,10 +54,10 @@ try {
 
     $prod = $db->prepare('INSERT INTO produtos (id_restaurante, nome, preco, controla_estoque, disponivel) VALUES (?, ?, ?, ?, 1)');
     $ficha = $db->prepare('INSERT INTO produto_insumos (id_restaurante, id_produto, id_insumo, quantidade) VALUES (?, ?, ?, ?)');
-    $prod->execute([$rest, 'Pizza Calabresa', '40.00', 1]);
+    $prod->execute([$rest, 'Calabresa', '40.00', 1]); // sabor com o mesmo nome do iFood
     $calabresa = $id();
     $ficha->execute([$rest, $calabresa, $insCalabresa, '0.200']);
-    $prod->execute([$rest, 'Pizza Frango', '44.00', 1]);
+    $prod->execute([$rest, 'Frango', '44.00', 1]);
     $frango = $id();
     $ficha->execute([$rest, $frango, $insFrango, '0.300']);
     $prod->execute([$rest, 'Pizza Meio a Meio', '0.00', 0]);
@@ -105,24 +109,24 @@ try {
     $q = $db->prepare('SELECT total FROM pedidos WHERE id = ?');
     $q->execute([$r['id']]);
     $exigir((string) $q->fetchColumn() === '104.00', 'valor igual ao do iFood (2 x 52,00)');
-    $exigir($saldo($insCalabresa) === '9.800', 'Calabresa: 2 x 0,5 x 0,200 kg');
-    $exigir($saldo($insFrango) === '9.700', 'Frango: 2 x 0,5 x 0,300 kg');
-    $exigir($saldo($insCheddar) === '9.900', 'Borda de Cheddar: 2 x 0,050 kg');
+    $estoque($insCalabresa, '9.800', 'Calabresa: 2 x 0,5 x 0,200 kg');
+    $estoque($insFrango, '9.700', 'Frango: 2 x 0,5 x 0,300 kg');
+    $estoque($insCheddar, '9.900', 'Borda de Cheddar: 2 x 0,050 kg');
     $exigir($avisos($r['id']) === [], 'sem aviso quando tudo foi reconhecido');
 
     // 2) 2x Calabresa + 1x Frango numa pizza: 2/3 e 1/3.
     $r = $imp->importar($pedido('ci-imp-' . $sufixo . '-2', [
         $op('Calabresa', 'Sabores', 'TOPPING', null, 2), $op('Frango', 'Sabores', 'TOPPING'),
     ], 1, 50.0), false);
-    $exigir($saldo($insCalabresa) === '9.667', 'Calabresa: 0,667 x 0,200 kg (arredondado ao grama)');
-    $exigir($saldo($insFrango) === '9.600', 'Frango: 0,333 x 0,300 kg');
+    $estoque($insCalabresa, '9.667', 'Calabresa: 0,667 x 0,200 kg (arredondado ao grama)');
+    $estoque($insFrango, '9.600', 'Frango: 0,333 x 0,300 kg');
 
     // 3) Sabor que nao existe aqui: o pedido entra, baixa a parte conhecida e avisa.
     $r = $imp->importar($pedido('ci-imp-' . $sufixo . '-3', [
         $op('1/2 Calabresa', 'Sabores', 'TOPPING'), $op('1/2 Marguerita', 'Sabores', 'TOPPING'),
     ], 1, 45.0), false);
     $exigir($r['novo'], 'pedido com sabor desconhecido entra');
-    $exigir($saldo($insCalabresa) === '9.567', 'Calabresa: so a metade dela');
+    $estoque($insCalabresa, '9.567', 'Calabresa: so a metade dela');
     $exigir(count(array_filter($avisos($r['id']), static fn (string $a): bool => str_contains($a, 'Marguerita'))) === 1, 'aviso cita o sabor sem ligacao');
 
     // 4) O mesmo pedido de novo (evento repetido): nao grava nem baixa duas vezes.
