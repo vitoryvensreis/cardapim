@@ -15,7 +15,9 @@ use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Repositories\Gerencia\PerfilRepository;
 use Cardapim\Services\Pedidos\PixPedido;
 use Cardapim\Services\Pedidos\SaudacaoWhatsApp;
+use Cardapim\Services\Plataforma\CustosApi;
 use Cardapim\Shared\Esquema;
+use Cardapim\Shared\Http\MedidorApi;
 use DateTimeImmutable;
 use PDO;
 use Throwable;
@@ -298,6 +300,7 @@ final class BotWhatsApp
                 || !RateLimiter::padrao(self::AUDIOS_POR_HORA, 3600)->permitir('bot-audio|' . $m['conversa'])) {
                 continue;
             }
+            MedidorApi::daLoja($loja);
             $repo = new IntegracaoRepository($db);
             $dados = $repo->buscar($loja, $m['canal'])['dados'];
             $sessao = (string) ($dados['sessao'] ?? '');
@@ -306,6 +309,9 @@ final class BotWhatsApp
                 $conexao = $api ?? WhatsAppProvedores::daIntegracao($dados, (string) ($repo->credenciais($loja, $m['canal'])['token'] ?? ''));
                 if (!$conexao instanceof ConversaWhatsApp) {
                     continue;
+                }
+                if (!CustosApi::liberada($db, 'audio', $loja)) {
+                    throw new IntegracaoErro('Transcrição parada no painel de custos.');
                 }
                 $bytes = $conexao->baixarAudio($sessao, $m['chat'], $audio);
                 $r = strlen($bytes) > self::AUDIO_BYTES ? ['texto' => '', 'segundos' => 0.0]
@@ -388,6 +394,7 @@ final class BotWhatsApp
 
     private static function atender(PDO $db, int $loja, int $id, ?IaConversa $ia, ?ConversaWhatsApp $api, ?PixPedido $pix): void
     {
+        MedidorApi::daLoja($loja);
         $config = self::config($db, $loja);
         $conversa = self::buscarConversa($db, $loja, $id);
         $perfil = (new PerfilRepository($db))->buscar($loja);

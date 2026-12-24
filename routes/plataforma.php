@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Cardapim\Controllers\Plataforma\AvisosLojaController;
 use Cardapim\Controllers\Plataforma\ConfiguracoesController;
+use Cardapim\Controllers\Plataforma\CustosController;
 use Cardapim\Controllers\Plataforma\IntegracoesController;
 use Cardapim\Controllers\Plataforma\MetaOtpController;
 use Cardapim\Controllers\Plataforma\FiscalController;
@@ -151,6 +152,13 @@ return static function (Router $router): void {
     $router->post('/painel/suporte/{id}/status', [SuporteController::class, 'status']);
 
     // Faturas das assinaturas (Asaas da plataforma).
+    // Custos das APIs
+    $router->get('/painel/custos', [CustosController::class, 'inicio']);
+    $router->get('/painel/custos/exportar', [CustosController::class, 'exportar']);
+    $router->get('/painel/custos/api/{api}', [CustosController::class, 'api']);
+    $router->post('/painel/custos/precos', [CustosController::class, 'precos']);
+    $router->post('/painel/custos/limites', [CustosController::class, 'limites']);
+    $router->post('/painel/custos/lojas/{id}', [CustosController::class, 'loja']);
     // Programa de influenciadores
     $i = \Cardapim\Controllers\Plataforma\InfluenciadoresController::class;
     $router->get('/painel/influenciadores', [$i, 'inicio']);

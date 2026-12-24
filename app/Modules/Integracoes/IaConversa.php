@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cardapim\Modules\Integracoes;
 
 use Cardapim\Core\Config;
+use Cardapim\Services\Plataforma\CustosApi;
 use Cardapim\Shared\Http\ClienteHttp;
 use Cardapim\Shared\Http\ErroHttp;
 use Cardapim\Shared\Seguranca\Cripto;
@@ -30,9 +31,11 @@ class IaConversa
     {
     }
 
-    public static function daPlataforma(PDO $db): self
+    /** $loja informada: tira as IAs paradas no painel de custos (desligadas ou no limite do mes). */
+    public static function daPlataforma(PDO $db, ?int $loja = null): self
     {
-        return new self(self::contas($db));
+        $contas = self::contas($db);
+        return new self($loja === null ? $contas : array_filter($contas, static fn (string $ia): bool => CustosApi::liberada($db, $ia, $loja), ARRAY_FILTER_USE_KEY));
     }
 
     /** @return array<string,array{chave:string,modelo:string}> */

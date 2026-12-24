@@ -1,0 +1,19 @@
+/* Custos das APIs (painel do adm). Listas, abas e numeros vem de influenciadores.css. */
+.custos-mes { margin-bottom: 1.25rem; }
+.custos-lista > li > span:first-child strong { display: flex; align-items: center; gap: .4rem; }
+.custos-lista strong .icon { color: var(--c-wine); }
+.custos-valor { display: grid; flex: 0 0 10rem; gap: .25rem; text-align: right; font-variant-numeric: tabular-nums; }
+.custos-valor > strong { font: 700 1.1rem/1.2 var(--f-head); }
+.custos-lista .influ-acoes { flex: 0 0 auto; justify-content: flex-end; }
+.custos-lista .influ-campo input { width: 7.5rem; }
+.custos-barra { width: 100%; height: .5rem; border: 0; border-radius: 99px; overflow: hidden; background: var(--c-line); accent-color: var(--c-wine); appearance: none; }
+.custos-barra::-webkit-progress-bar { background: var(--c-line); }
+.custos-barra::-webkit-progress-value { border-radius: 99px; background: var(--c-wine); }
+.custos-barra::-moz-progress-bar { border-radius: 99px; background: var(--c-wine); }
+.custos-barra.is-alta::-webkit-progress-value { background: var(--c-orange); }
+.custos-barra.is-alta::-moz-progress-bar { background: var(--c-orange); }
+.custos-preco { min-width: 0; margin: 0 0 1rem; padding: 0 0 1rem; border: 0; border-bottom: 1px solid var(--c-line); }
+.custos-preco legend { margin-bottom: .6rem; color: var(--c-ink); font-weight: 700; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+    .custos-valor { flex: 1 1 8rem; text-align: left; }
+}

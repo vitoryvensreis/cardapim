@@ -12,6 +12,8 @@ use Cardapim\Repositories\Plataforma\GoogleMapsRepository;
 use Cardapim\Modules\Entrega\TextoLocal;
 use Cardapim\Repositories\Gerencia\EntregaPagamentoRepository;
 use Cardapim\Services\Geo\Geocodificador;
+use Cardapim\Services\Plataforma\CustosApi;
+use Cardapim\Shared\Http\MedidorApi;
 use Cardapim\Shared\Numero;
 use PDO;
 use Throwable;
@@ -43,6 +45,7 @@ final class VerificadorEntrega
      */
     public function verificar(int $idRestaurante, array $e): array
     {
+        MedidorApi::daLoja($idRestaurante);
         $repo = new EntregaPagamentoRepository($this->db);
         $config = $repo->config($idRestaurante);
         $base = ['area_id' => null, 'area' => '', 'taxa' => '0.00', 'pedido_minimo' => null, 'distancia_km' => null, 'latitude' => null, 'longitude' => null, 'localizacao' => null];
@@ -64,7 +67,7 @@ final class VerificadorEntrega
                 if ($repo->calculoDistancia($idRestaurante) === 'trajeto') {
                     $google = (new GoogleMapsRepository($this->db))->buscar();
                 }
-                $googleAtivo = $google !== null && $google['ativo'];
+                $googleAtivo = $google !== null && $google['ativo'] && CustosApi::liberada($this->db, 'google_rotas');
                 if ($googleAtivo) {
                     $destino = trim(implode(', ', array_filter([
                         trim((string) ($e['logradouro'] ?? '') . ' ' . (string) ($e['numero'] ?? '')),

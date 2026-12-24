@@ -115,6 +115,13 @@ final class VigiaWhatsApp
         } catch (Throwable $e) {
             error_log('[Deliveryzim] Vigia, WhatsApp oficial: ' . get_class($e));
         }
+        if ((int) date('i') % 10 === 0) {
+            try {
+                (new \Cardapim\Services\Plataforma\CustosApi($this->db))->avisar();
+            } catch (Throwable $e) {
+                error_log('[Deliveryzim] Vigia, custos das APIs: ' . get_class($e));
+            }
+        }
         \Cardapim\Services\Pedidos\SaudacaoWhatsApp::expirar($this->db);
         foreach (FilaWhatsApp::lojas($this->db) as $loja) {
             if (FilaWhatsApp::vivo($loja)) {
