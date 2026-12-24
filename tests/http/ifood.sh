@@ -89,7 +89,7 @@ esperar "conectado e cardapio buscado" "$(aviso "$gj" "$g/integracoes/ifood/stat
 
 esperar "aba Status" "$(pagina "$gj" "$g/integracoes/ifood/status")" "200"
 contem "navegacao tem Hoje" "$tmp/pagina.html" '/integracoes/ifood/status'
-contem "aba Hoje com o nome novo" "$tmp/pagina.html" 'Hoje</a>'
+contem "aba Hoje com o nome novo" "$tmp/pagina.html" '</svg>Hoje'
 contem "navegacao tem Cardapio" "$tmp/pagina.html" '/integracoes/ifood/cardapio'
 contem "navegacao tem Configuracoes" "$tmp/pagina.html" '/integracoes/ifood/configuracoes'
 nao_contem "navegacao sem aba Loja antiga" "$tmp/pagina.html" 'href="'"$g"'/integracoes/ifood/loja"'
@@ -476,7 +476,7 @@ contem "pedido cancelado" "$tmp/pagina.html" 'Pedido cancelado'
 
 echo "Opcoes: aceitar sozinho"
 esperar "salvar opcoes" "$(enviar "$gj" "$g/integracoes/ifood/configuracoes" "$g/integracoes/ifood/opcoes" aceitar_automatico=1 sincronizar_estoque=1)" "303 $g/integracoes/ifood/configuracoes#opcoes"
-pagina "$gj" "$g/integracoes/ifood/cardapio" >/dev/null
+pagina "$gj" "$g/integracoes/ifood/configuracoes" >/dev/null
 contem "opcao aceitar marcada" "$tmp/pagina.html" 'name="aceitar_automatico" value="1" checked'
 curl -s -o /dev/null -H 'Content-Type: application/json' --data "$(pedido_json ped-ci-3 7800 IFOOD online 1111)" "$fake/_teste/pedido"
 rodar
