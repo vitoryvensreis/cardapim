@@ -7,6 +7,7 @@ namespace Cardapim\Services\Ifood;
 use Cardapim\Modules\Catalog\Combo;
 use Cardapim\Modules\Catalog\Complementos;
 use Cardapim\Modules\Catalog\MeioAMeio;
+use Cardapim\Modules\Entrega\TextoLocal;
 use Cardapim\Modules\Inventory\BaixaEstoque;
 use Cardapim\Modules\Inventory\QuantidadeVenda;
 use Cardapim\Modules\Inventory\EstoqueInsuficiente;
@@ -44,7 +45,8 @@ final class ImportarPedidoIfood
             if ($item['ifood_item_id'] !== null) {
                 $catalogo->guardar($item['ifood_item_id'], $item['nome_ifood'] !== '' ? $item['nome_ifood'] : $item['nome'], $item['codigo_externo']);
             }
-            $item['id_produto'] = $catalogo->produtoDoItem($item['ifood_item_id'], $item['codigo_externo'], $item['nome_ifood']);
+            $item['id_produto'] = $catalogo->produtoDoItem($item['ifood_item_id'], $item['codigo_externo'], $item['nome_ifood'])
+                ?? $this->meioPelosSabores($item);
         }
         unset($item);
 
@@ -67,6 +69,56 @@ final class ImportarPedidoIfood
                 }
             }
         }
+    }
+
+    /**
+     * Pizza do iFood sem ligacao: no pedido cada tamanho e quantidade de sabores vem com outro id e outro nome
+     * ("Pizzas MEDIA 2 SABORES (6 PEDACOS)"), que nao estao no cardapio. Reconhece o Meio a Meio pelos sabores escolhidos.
+     * So responde quando ha um unico Meio a Meio possivel; na duvida devolve null e o pedido entra com aviso.
+     * @param array<string,mixed> $item item de PedidoIfood
+     */
+    private function meioPelosSabores(array $item): ?int
+    {
+        $opcoes = $item['opcoes'] ?? [];
+        if (!OpcoesIfood::temSabores($opcoes) || !MeioAMeio::ativo($this->db)) {
+            return null;
+        }
+        $q = $this->db->prepare('SELECT m.id_produto, p.nome FROM produto_meio_a_meio m
+            JOIN produtos p ON p.id = m.id_produto AND p.id_restaurante = m.id_restaurante WHERE m.id_restaurante = ? AND p.ativo = 1');
+        $q->execute([$this->idRestaurante]);
+        $nomes = $q->fetchAll(PDO::FETCH_KEY_PAIR);
+        $completos = [];
+        $parciais = [];
+        foreach (MeioAMeio::carregar($this->db, $this->idRestaurante, array_map('intval', array_keys($nomes))) as $id => $grupo) {
+            $s = OpcoesIfood::sabores($grupo, $opcoes);
+            if ($s['sabores'] !== []) {
+                $s['nao_reconhecidos'] === [] ? $completos[] = (int) $id : $parciais[] = (int) $id;
+            }
+        }
+        $candidatos = $completos !== [] ? $completos : $parciais;
+        if (count($candidatos) <= 1) {
+            return $candidatos[0] ?? null;
+        }
+        // Varios (ex.: um Meio a Meio por tamanho): decide pelo comeco do nome, daqui ou do item do iFood ja ligado.
+        $nome = TextoLocal::chave((string) ($item['nome_ifood'] ?? ''));
+        $ligados = $this->db->prepare('SELECT id_produto, nome FROM ifood_itens WHERE id_restaurante = ? AND id_produto IS NOT NULL');
+        $ligados->execute([$this->idRestaurante]);
+        $apelidos = array_map(static fn (int $id): array => [$id, (string) $nomes[$id]], $candidatos);
+        foreach ($ligados->fetchAll(PDO::FETCH_NUM) as [$id, $apelido]) {
+            if (in_array((int) $id, $candidatos, true)) {
+                $apelidos[] = [(int) $id, (string) $apelido];
+            }
+        }
+        $achados = [];
+        foreach ($apelidos as [$id, $apelido]) {
+            $chave = TextoLocal::chave($apelido);
+            if ($chave !== '' && ($nome === $chave || str_starts_with($nome, $chave . ' '))) {
+                $achados[mb_strlen($chave)][$id] = true;
+            }
+        }
+        krsort($achados); // o nome mais completo vale mais: "Pizza Grande" antes de "Pizza"
+        $melhor = array_keys(reset($achados) ?: []);
+        return count($melhor) === 1 ? (int) $melhor[0] : null;
     }
 
     /** @param array<string,mixed> $p @return array{id:int, numero:int} */
@@ -151,7 +203,10 @@ final class ImportarPedidoIfood
                 }
             }
             $semLigacao = array_values(array_unique(array_map(static fn (array $i): string => $i['nome_ifood'] ?: $i['nome'],
-                array_filter($p['itens'], static fn (array $i): bool => $i['id_produto'] === null))));
+                array_filter($p['itens'], static fn (array $i): bool => $i['id_produto'] === null && !OpcoesIfood::temSabores($i['opcoes'] ?? [])))));
+            // Pizza nao aparece na tela de ligar itens (o id muda por tamanho): o aviso explica o que conferir.
+            $pizzas = array_values(array_unique(array_map(static fn (array $i): string => $i['nome_ifood'] ?: $i['nome'],
+                array_filter($p['itens'], static fn (array $i): bool => $i['id_produto'] === null && OpcoesIfood::temSabores($i['opcoes'] ?? [])))));
             [$consumo, $faltou] = $this->baixarEstoque($baixar);
             if ($extrasCombo !== []) { // ficha das opcoes de combo sem produto ligado e dos complementos
                 try {
@@ -174,6 +229,10 @@ final class ImportarPedidoIfood
             }
             if ($faltou !== []) {
                 $dados['avisos'][] = 'Faltou estoque no sistema para: ' . implode(', ', $faltou) . '. Confira o estoque.';
+            }
+            if ($pizzas !== []) {
+                $dados['avisos'][] = 'Pizza sem ligação (o estoque dos sabores não baixou): ' . implode(', ', $pizzas)
+                    . '. Confira se os sabores têm aqui o mesmo nome ou código PDV do iFood, no produto Meio a Meio.';
             }
             if ($semLigacao !== []) {
                 $dados['avisos'][] = 'Sem produto ligado (o estoque não baixou): ' . implode(', ', $semLigacao) . '. Ligue em Integrações, iFood, Cardápio do iFood.';

@@ -132,6 +132,51 @@ try {
     // 4) O mesmo pedido de novo (evento repetido): nao grava nem baixa duas vezes.
     $r = $imp->importar($pedido('ci-imp-' . $sufixo . '-3', [$op('1/2 Calabresa', 'Sabores', 'TOPPING')], 1, 45.0), false);
     $exigir(!$r['novo'] && $saldo($insCalabresa) === '9.567', 'pedido repetido nao baixa de novo');
+
+    // 5) Formato REAL do iFood (pedido #7732 de 24/12/2026): cada tamanho vem com id fora do cardapio, nome trocado em
+    //    pedido de teste, massa e borda numa opcao so e o sabor repetido em duas linhas. Valor = sabor mais caro.
+    $real = static function (string $fim, string $nome, array $opcoes, float $valor) use ($pedido, $sufixo): array {
+        $p = $pedido('ci-imp-' . $sufixo . '-' . $fim, $opcoes, 1, $valor);
+        $p['items'][0]['id'] = 'ci-fora-do-cardapio-' . $fim;
+        $p['items'][0]['name'] = $nome;
+        return $p;
+    };
+    $produtoGravado = static function (int $idPedido) use ($db): ?int {
+        $q = $db->prepare('SELECT id_produto FROM pedido_itens WHERE id_pedido = ?');
+        $q->execute([$idPedido]);
+        $v = $q->fetchColumn();
+        return $v === null || $v === false ? null : (int) $v;
+    };
+    $massa = $op('Massa Tradicional + Borda Tradicional', 'Escolha a sua Preferência', '');
+    $r = $imp->importar($real('5', 'PEDIDO DE TESTE - NÃO ENTREGAR', [$massa,
+        $op('1/3 Calabresa', 'Escolha um sabor', ''), $op('1/3 Frango', 'Escolha o segundo sabor', ''), $op('1/3 Frango', 'Escolha o terceiro sabor', '')], 54.0), false);
+    $exigir($produtoGravado($r['id']) === $meio, 'pizza sem ligacao reconhecida pelos sabores');
+    $estoque($insCalabresa, '9.500', 'Calabresa: 0,333 x 0,200 kg');
+    $estoque($insFrango, '9.400', 'Frango em duas linhas: 0,667 x 0,300 kg');
+    $exigir($avisos($r['id']) === [], 'massa e borda tradicionais nao geram aviso');
+
+    // 6) Borda recheada junto com a massa: baixa a ficha da borda.
+    $antes = $saldo($insCheddar);
+    $r = $imp->importar($real('6', 'Pizzas MÉDIA (6 PEDAÇOS)', [$op('Massa Tradicional + Borda Cheddar', 'Escolha a sua Preferência', ''), $op('Calabresa', 'Escolha um sabor', '')], 48.0), false);
+    $estoque($insCheddar, number_format((float) $antes - 0.05, 3, '.', ''), 'Borda Cheddar na opcao da massa: 0,050 kg');
+    $exigir($avisos($r['id']) === [], 'pizza de um sabor com borda, sem aviso');
+
+    // 7) Lanche com complemento de mesmo nome de um sabor NAO vira pizza.
+    $r = $imp->importar($real('7', 'Sanduíche CI', [$op('Frango', 'Adicionais', '')], 20.0), false);
+    $exigir($produtoGravado($r['id']) === null && count($avisos($r['id'])) === 1 && str_contains($avisos($r['id'])[0], 'Sem produto ligado'), 'lanche continua sem ligacao, com o aviso de sempre');
+
+    // 8) Dois Meio a Meio com os mesmos sabores (um por tamanho): decide pelo nome; na duvida, nao adivinha.
+    $prod->execute([$rest, 'Pizza Meio a Meio Grande', '0.00', 0]);
+    $meioG = $id();
+    $db->prepare('INSERT INTO produto_meio_a_meio (id_produto, id_restaurante, minimo, maximo, regra) VALUES (?, ?, 1, 2, ?)')->execute([$meioG, $rest, 'maior']);
+    $sab->execute([$meioG, $calabresa, $rest]);
+    $sab->execute([$meioG, $frango, $rest]);
+    $sabores = [$op('1/2 Calabresa', 'Escolha um sabor', ''), $op('1/2 Frango', 'Escolha o segundo sabor', '')];
+    $r = $imp->importar($real('8', 'Pizza Meio a Meio Grande 2 SABORES (8 PEDAÇOS)', $sabores, 54.0), false);
+    $exigir($produtoGravado($r['id']) === $meioG, 'dois tamanhos: usa o de nome mais completo');
+    $antes = $saldo($insCalabresa);
+    $r = $imp->importar($real('9', 'PEDIDO DE TESTE - NÃO ENTREGAR', $sabores, 54.0), false);
+    $exigir($produtoGravado($r['id']) === null && $saldo($insCalabresa) === $antes && str_contains($avisos($r['id'])[0] ?? '', 'Pizza sem ligação'), 'em duvida entre dois: nao baixa e avisa');
 } finally {
     // Limpa o restaurante de teste (ordem das chaves estrangeiras).
     foreach (['outbox_eventos', 'pedido_eventos', 'pedido_itens', 'ifood_acoes'] as $tabela) {
