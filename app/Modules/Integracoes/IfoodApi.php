@@ -343,16 +343,29 @@ class IfoodApi
             if (!is_array($t) || !in_array($t['dayOfWeek'] ?? '', self::DIAS, true) || preg_match('/\A(\d{2}):(\d{2})/', (string) ($t['start'] ?? ''), $m) !== 1) {
                 continue;
             }
-            $saida[] = ['dia' => (string) $t['dayOfWeek'], 'inicio' => $m[1] . ':' . $m[2], 'duracao' => max(0, (int) ($t['duration'] ?? 0))];
+            $inicio = (int) $m[1] * 60 + (int) $m[2];
+            $duracao = max(0, (int) ($t['duration'] ?? 0));
+            // 23:59 no iFood e a nossa meia-noite (ver salvarHorarios).
+            $saida[] = ['dia' => (string) $t['dayOfWeek'], 'inicio' => $m[1] . ':' . $m[2], 'duracao' => $inicio + $duracao === self::FIM_DO_DIA ? $duracao + 1 : $duracao];
         }
         usort($saida, static fn (array $a, array $b): int => [array_search($a['dia'], self::DIAS, true), $a['inicio']] <=> [array_search($b['dia'], self::DIAS, true), $b['inicio']]);
         return $saida;
     }
 
-    /** Substitui o horario de funcionamento da loja no iFood. @param list<array{dia:string, inicio:string, duracao:int}> $turnos */
+    /** Ultimo minuto que o iFood aceita como fim de um turno (23:59). */
+    private const FIM_DO_DIA = 1439;
+
+    /** Substitui o horario de funcionamento da loja no iFood. O iFood recusa (400) turno que termina as 24:00: vai ate 23:59. @param list<array{dia:string, inicio:string, duracao:int}> $turnos */
     public function salvarHorarios(string $token, string $idLoja, array $turnos): void
     {
-        $shifts = array_map(static fn (array $t): array => ['dayOfWeek' => $t['dia'], 'start' => $t['inicio'] . ':00', 'duration' => $t['duracao']], $turnos);
+        $shifts = [];
+        foreach ($turnos as $t) {
+            [$h, $m] = array_map('intval', explode(':', $t['inicio']));
+            $duracao = min($t['duracao'], self::FIM_DO_DIA - $h * 60 - $m);
+            if ($duracao > 0) {
+                $shifts[] = ['dayOfWeek' => $t['dia'], 'start' => $t['inicio'] . ':00', 'duration' => $duracao];
+            }
+        }
         $r = $this->requisicao('PUT', '/merchant/v1.0/merchants/' . self::id($idLoja) . '/opening-hours', $token, ['storeId' => $idLoja, 'shifts' => $shifts]);
         $this->exigirOk($r, 'salvar os horários');
     }
@@ -617,12 +630,13 @@ class IfoodApi
             return '';
         }
         $partes = [];
-        foreach ([$d['message'] ?? null, $d['error']['message'] ?? null, $d['error_description'] ?? null, is_string($d['error'] ?? null) ? $d['error'] : null] as $m) {
+        foreach ([$d['message'] ?? null, $d['error']['message'] ?? null, $d['error_description'] ?? null, is_string($d['error'] ?? null) ? $d['error'] : null, $d['code'] ?? null, $d['error']['code'] ?? null] as $m) {
             if (is_string($m) && trim($m) !== '') {
                 $partes[] = trim($m);
             }
         }
-        foreach (is_array($d['error']['details'] ?? null) ? array_slice($d['error']['details'], 0, 3) : [] as $det) {
+        $detalhes = $d['error']['details'] ?? $d['details'] ?? null;
+        foreach (is_array($detalhes) ? array_slice($detalhes, 0, 3) : [] as $det) {
             if (is_array($det) && is_string($det['message'] ?? null)) {
                 $partes[] = trim(($det['field'] ?? '') !== '' ? $det['field'] . ': ' . $det['message'] : $det['message']);
             }

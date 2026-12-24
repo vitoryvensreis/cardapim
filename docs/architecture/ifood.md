@@ -112,6 +112,7 @@ As quatro abas compartilham os mesmos serviços e permissões, mas exibem apenas
   - **Padrão: o iFood segue o horário do Perfil.** Ao salvar o horário no Perfil, o iFood recebe o horário novo na hora
     (`IfoodLojaService::acompanharPerfil`, chamado pelo `PerfilController`; falha vira aviso, o Perfil já fica salvo).
     Turno que passa da meia-noite vira dois (até 24:00 e a partir de 00:00 do dia seguinte); "sempre aberto" = 24 h todo dia.
+    O iFood recusa com 400 o turno que termina às 24:00, então `IfoodApi::salvarHorarios` envia até 23:59 e `horarios()` lê 23:59 como meia-noite.
   - **"Horário diferente para o iFood"** (alternador): mostra o formulário com até 4 horários por dia, sem sobreposição,
     00:00 = meia-noite. Salvar marca `integracoes.dados.horario_proprio = true` e o Perfil deixa de mudar o iFood.
     Desligar e salvar volta ao horário do Perfil e o envia ao iFood. Nunca altera o Perfil (que aceita 2 turnos por dia).
