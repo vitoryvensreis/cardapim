@@ -29,7 +29,8 @@ try {
         'pedido_minimo' => 'decimal(10,2)', 'limite_usos' => 'int unsigned', 'um_por_cliente' => 'tinyint(1)', 'valido_ate' => 'date', 'ativo' => 'tinyint(1)']);
     $exigir('restaurante_fidelidade', ['id_restaurante' => 'bigint unsigned', 'ativo' => 'tinyint(1)', 'compras_necessarias' => 'smallint unsigned',
         'tipo' => "enum('percentual','fixo')", 'valor' => 'decimal(10,2)', 'valor_minimo' => 'decimal(10,2)']);
-    $exigir('pedidos', ['desconto_origem' => "enum('cupom','fidelidade')", 'id_cupom' => 'bigint unsigned', 'cupom_codigo' => 'varchar(20)']);
+    $exigir('pedidos', ['desconto_origem' => "enum('cupom','fidelidade')", 'id_cupom' => 'bigint unsigned', 'cupom_codigo' => 'varchar(20)',
+        'cupom_em' => 'datetime', 'cupom_por' => 'bigint unsigned', 'cupom_whatsapp' => 'varchar(11)']);
     $fk = $db->query("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'fk_pedidos_cupom'")->fetchColumn();
     if ((int) $fk !== 1) {
         throw new RuntimeException('Ligacao pedidos -> cupons (fk_pedidos_cupom) ausente.');

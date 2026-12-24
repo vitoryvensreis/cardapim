@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cardapim\Controllers\Caixa;
 
+use Cardapim\Core\RateLimiter;
 use Cardapim\Core\Response;
 use Cardapim\Repositories\Caixa\CaixaRepository;
 use Cardapim\Services\Caixa\ComandaService;
@@ -99,6 +100,29 @@ final class ComandaController extends BaseCaixa
             : Resultado::falha('Comanda não encontrada.');
         $volta = $this->origem($this->url('comandas/' . (int) $id));
         return $this->responder($res, $volta);
+    }
+
+    /** Cupom do cliente: codigo e, no cupom "1 por cliente", o WhatsApp dele. */
+    public function cupom(string $slug, string $id): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        if (!RateLimiter::padrao(30, 600)->permitir('cupom-equipe|' . $this->usuario->id)) {
+            $res = Resultado::falha('Muitas tentativas de cupom. Aguarde alguns minutos.');
+        } else {
+            $res = self::id($id) !== null ? $this->servico()->aplicarCupom((int) $id, mb_substr($this->post('cupom'), 0, 40), $this->post('cupom_whatsapp')) : Resultado::falha('Comanda não encontrada.');
+        }
+        return $this->responder($res, $this->url('comandas/' . (int) $id . '/pagar'));
+    }
+
+    public function removerCupom(string $slug, string $id): Response
+    {
+        if ($r = $this->entrar($slug, true)) {
+            return $r;
+        }
+        $res = self::id($id) !== null ? $this->servico()->removerCupom((int) $id) : Resultado::falha('Comanda não encontrada.');
+        return $this->responder($res, $this->url('comandas/' . (int) $id . '/pagar'));
     }
 
     public function renomear(string $slug, string $id): Response

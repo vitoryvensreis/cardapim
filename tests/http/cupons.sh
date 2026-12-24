@@ -168,6 +168,73 @@ esperar "desliga a fidelidade" "$(enviar "$gj" "$g/fidelidade" compras_necessari
 post "$ca" "$csa" "/api/v1/restaurantes/$slug/desconto" "{\"itens\":$itens}" >/dev/null
 esperar "desligada: sem cartao fidelidade" "$(json "$tmp/r.json" fidelidade)" "null"
 
+echo "Cupom no caixa e na mesa"
+balcao="CIBAL$r4"; ummesa="CIUMC$r4"
+enviar "$gj" "$g/cupons" codigo="$balcao" tipo=percentual valor=10 uso=varios >/dev/null
+enviar "$gj" "$g/cupons" codigo="$ummesa" tipo=percentual valor=10 uso=varios um_por_cliente=1 >/dev/null
+novo_balcao() { local u; u="$(enviar "$gj" "$c/balcao" "nome=Cupom $1" | cut -d' ' -f2)"; enviar "$gj" "$u/itens" produto="$produto" quantidade=2 >/dev/null; echo "$u"; }
+falta() { curl -s -b "$gj" "$1/pagar" -o "$tmp/p.html"; grep -o 'data-pagar-restante="[0-9]*"' "$tmp/p.html" | grep -o '[0-9]*'; }
+v="$(novo_balcao A)"
+esperar "conta sem cupom" "$(falta "$v")" "$sub"
+contem "caixa mostra o campo de cupom" "$tmp/p.html" 'O cliente tem cupom?'
+enviar "$gj" "$v/cupom" cupom=NAOEXISTE >/dev/null
+esperar "cupom que nao existe nao muda a conta" "$(falta "$v")" "$sub"
+esperar "cupom aplicado" "$(enviar "$gj" "$v/cupom" cupom=" cibal$r4 ")" "303 $v/pagar"
+esperar "conta com 10% a menos" "$(falta "$v")" "$((sub - dez_c))"
+contem "tela mostra o cupom" "$tmp/p.html" "Cupom $balcao"
+enviar "$gj" "$v/cupom" cupom="$ummesa" >/dev/null
+esperar "segundo cupom nao soma" "$(falta "$v")" "$((sub - dez_c))"
+enviar "$gj" "$v/ajustes" desconto=1,00 motivo_desconto=Teste >/dev/null
+esperar "desconto manual nao soma com cupom" "$(falta "$v")" "$((sub - dez_c))"
+enviar "$gj" "$v/ajustes" servico=1 >/dev/null
+esperar "servico sobre os itens, desconto do cupom mantido" "$(falta "$v")" "$((sub + dez_c - dez_c))"
+enviar "$gj" "$v/ajustes" pessoas=2 >/dev/null
+enviar "$gj" "$v/itens" produto="$produto" quantidade=2 >/dev/null
+esperar "mais itens: o desconto acompanha" "$(falta "$v")" "$((sub * 2 - (sub * 2 * 1000 + 5000) / 10000))"
+enviar "$gj" "$v/cupom/remover" >/dev/null
+esperar "tirar o cupom volta o valor" "$(falta "$v")" "$((sub * 2))"
+enviar "$gj" "$v/ajustes" desconto=1,00 motivo_desconto=Teste >/dev/null
+enviar "$gj" "$v/cupom" cupom="$balcao" >/dev/null
+esperar "cupom nao entra com desconto manual" "$(falta "$v")" "$((sub * 2 - 100))"
+enviar "$gj" "$v/ajustes" desconto=0,00 >/dev/null
+enviar "$gj" "$v/pagamentos" forma=pix valor=1,00 >/dev/null
+enviar "$gj" "$v/cupom" cupom="$balcao" >/dev/null
+esperar "cupom nao entra depois de pagamento" "$(falta "$v")" "$((sub * 2 - 100))"
+w="$(novo_balcao B)"
+enviar "$gj" "$w/cupom" cupom="$ummesa" >/dev/null
+esperar "1 por cliente sem WhatsApp nao entra" "$(falta "$w")" "$sub"
+enviar "$gj" "$w/cupom" cupom="$ummesa" cupom_whatsapp=859555$r4"1" >/dev/null
+esperar "1 por cliente com WhatsApp" "$(falta "$w")" "$((sub - dez_c))"
+x="$(novo_balcao C)"
+enviar "$gj" "$x/cupom" cupom="$ummesa" cupom_whatsapp="(85) 9555$r4"1 >/dev/null
+esperar "mesmo WhatsApp nao usa de novo" "$(falta "$x")" "$sub"
+enviar "$gj" "$x/cupom" cupom="$ummesa" cupom_whatsapp=859444$r4"2" >/dev/null
+esperar "Bia usa no balcao" "$(falta "$x")" "$((sub - dez_c))"
+esperar "e o mesmo cupom nao vale mais online para ela" "$(post "$cb" "$csb" "/api/v1/restaurantes/$slug/desconto" "{\"itens\":$itens,\"cupom\":\"$ummesa\"}")" "422"
+esperar "outro restaurante nao aplica cupom nesta conta (403)" "$(enviar "$oj" "$x/cupom" cupom="$balcao" | cut -d' ' -f1)" "403"
+enviar "$gj" "$x/cancelar" "motivo=Teste" >/dev/null
+esperar "conta cancelada devolve o uso" "$(post "$cb" "$csb" "/api/v1/restaurantes/$slug/desconto" "{\"itens\":$itens,\"cupom\":\"$ummesa\"}")" "200"
+enviar "$gj" "$w/pagamentos" forma=dinheiro valor="$(php -r 'echo number_format($argv[1] / 100, 2, ",", "");' "$((sub - dez_c))")" recebido= >/dev/null
+curl -s -b "$gj" "$w" -o "$tmp/w.html"
+contem "conta com cupom fecha paga" "$tmp/w.html" "Cupom $ummesa"
+wj="$tmp/garcom"; login_equipe "$wj" ci_garcom >/dev/null; wx="$(novo_balcao D)"; wg="$base/$slug/garcom/comandas/${wx##*/}"
+t="$(token "$wj" "$wg/conta")"
+do_garcom() { curl -s -o /dev/null -b "$wj" -c "$wj" --data-urlencode "_csrf=$t" "$@" "$wg/cupom"; }
+do_garcom --data-urlencode "cupom=$balcao"
+curl -s -b "$wj" "$wg/conta" -o "$tmp/w.html"
+contem "garcom aplica o cupom" "$tmp/w.html" "data-restante=\"$((sub - dez_c))\""
+do_garcom --data-urlencode "remover=1"
+curl -s -b "$wj" "$wg/conta" -o "$tmp/w.html"
+contem "garcom tira o cupom" "$tmp/w.html" "data-restante=\"$sub\""
+enviar "$gj" "$g/entrega-pagamento/garcom" remover_itens=1 cancelar_comanda=1 fechar_conta_enviado=1 >/dev/null
+do_garcom --data-urlencode "cupom=$balcao"
+esperar "garcom sem permissao de fechar nao aplica cupom" "$(falta "$wx")" "$sub"
+enviar "$gj" "$g/entrega-pagamento/garcom" remover_itens=1 cancelar_comanda=1 fechar_conta_enviado=1 fechar_conta=1 >/dev/null
+enviar "$gj" "$wx/cancelar" "motivo=Teste" >/dev/null
+pg="$(curl -s -b "$gj" "$v/pagar" | grep -o 'pagamentos/[0-9]*/remover' | head -1)"
+enviar "$gj" "$v/$pg" >/dev/null
+enviar "$gj" "$v/cancelar" "motivo=Teste" >/dev/null
+
 echo "Limpeza"
 enviar "$gj" "$c/delivery/$p2/cancelar" "motivo=Fim do teste" >/dev/null
 if [[ "$caixa_aberto" == "1" ]]; then

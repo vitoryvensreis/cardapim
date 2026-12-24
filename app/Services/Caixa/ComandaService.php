@@ -13,6 +13,8 @@ use Cardapim\Repositories\Caixa\MesaRepository;
 use Cardapim\Repositories\PedidoRepository;
 use Cardapim\Services\Auditoria;
 use Cardapim\Services\Auth\UsuarioLogado;
+use Cardapim\Services\Descontos\Cupons;
+use Cardapim\Services\Descontos\Desconto;
 use Cardapim\Services\Gerencia\Resultado;
 use Cardapim\Services\Pedidos\CancelarPedido;
 use Cardapim\Services\Pedidos\TaxaPagamento;
@@ -273,6 +275,9 @@ final class ComandaService
             'taxa_pagamento' => Numero::centavos((string) ($p['taxa_pagamento'] ?? '0')),
             'taxa_pagamento_rotulo' => (string) ($p['taxa_pagamento_rotulo'] ?? ''),
             'taxas' => TaxaPagamento::paraConta($this->regrasTaxa()),
+            // Cupom ja aplicado, ou o campo para aplicar (so quando o restaurante tem cupom valendo).
+            'cupom' => (string) ($p['cupom_codigo'] ?? ''),
+            'aceita_cupom' => $p['status'] === 'aberto' && ($p['id_cupom'] !== null || (new Cupons($this->db))->temAtivo($this->idRestaurante)),
         ];
     }
 
@@ -535,6 +540,14 @@ final class ComandaService
         $erros = [];
         $desconto = trim($descontoTexto) === '' ? '0.00' : Numero::dinheiroParaDecimal($descontoTexto);
         $motivo = trim((string) preg_replace('/\s+/u', ' ', $motivo));
+        if (($comanda['id_cupom'] ?? null) !== null) {
+            // Com cupom, o desconto e o do cupom: servico e divisao mudam, o desconto manual nao entra junto.
+            if ($desconto === null || !in_array(Numero::centavos($desconto), [0, Numero::centavos((string) $comanda['desconto'])], true)) {
+                return Resultado::falha('Esta conta tem cupom. Tire o cupom antes de dar outro desconto.', ['desconto' => 'Tire o cupom antes.']);
+            }
+            $desconto = (string) $comanda['desconto'];
+            $motivo = (string) $comanda['motivo_desconto'];
+        }
         if ($desconto === null) {
             $erros['desconto'] = 'Valor inválido.';
         } elseif (Numero::centavos($desconto) > 0 && mb_strlen($motivo) < 3) {
@@ -586,6 +599,119 @@ final class ComandaService
                 Numero::reais((string) $antes['desconto']), Numero::reais((string) $desconto), $motivo !== '' ? $motivo : '-'));
         }
         return Resultado::sucesso('Conta atualizada.');
+    }
+
+    /**
+     * Cupom do cliente na conta (caixa e garcom). Entra antes do primeiro pagamento e nao soma com desconto manual.
+     * A trava no restaurante e a mesma do pedido online: o limite de usos nao estoura com dois aparelhos ao mesmo tempo.
+     */
+    public function aplicarCupom(int $id, string $codigo, string $whatsappTexto = ''): Resultado
+    {
+        $whatsapp = null;
+        if (trim($whatsappTexto) !== '') {
+            $whatsapp = EntregaBalcaoService::telefone($whatsappTexto);
+            if ($whatsapp === null) {
+                return Resultado::falha('Confira o WhatsApp do cliente.', ['cupom_whatsapp' => 'Digite o DDD e o número.']);
+            }
+        }
+        $this->db->beginTransaction();
+        try {
+            $this->travarParaCupom($id);
+            $p = $this->semPagamento($id);
+            if ($p instanceof Resultado) {
+                $this->db->rollBack();
+                return $p;
+            }
+            $erro = null;
+            $v = null;
+            if (($p['id_cupom'] ?? null) !== null) {
+                $erro = Resultado::falha('Esta conta já tem o cupom ' . $p['cupom_codigo'] . '. Tire antes de usar outro.');
+            } elseif (Numero::centavos((string) $p['desconto']) > 0) {
+                $erro = Resultado::falha('Esta conta já tem desconto. Tire o desconto antes de usar o cupom.', ['cupom' => 'O cupom não soma com outro desconto.']);
+            } else {
+                $v = (new Cupons($this->db))->validar($this->idRestaurante, null, $codigo, Numero::centavos((string) $p['subtotal']), $whatsapp, $id);
+                if (!$v['ok']) {
+                    $erro = Resultado::falha($v['mensagem'], ['cupom' => $v['mensagem']]);
+                } elseif ((int) $v['cupom']['um_por_cliente'] === 1 && $whatsapp === null) {
+                    $erro = Resultado::falha('Este cupom vale 1 vez por cliente. Informe o WhatsApp do cliente.', ['cupom_whatsapp' => 'Informe o WhatsApp do cliente.']);
+                } elseif ($v['centavos'] >= Numero::centavos((string) $p['subtotal']) + Numero::centavos((string) $p['taxa_servico'])) {
+                    $erro = Resultado::falha('O cupom é maior que a conta.', ['cupom' => 'Lance mais itens para usar este cupom.']);
+                }
+            }
+            if ($erro !== null || $v === null || !$v['ok']) {
+                $this->db->rollBack();
+                return $erro ?? Resultado::falha('Não deu para usar este cupom.');
+            }
+            $agora = date('Y-m-d H:i:s');
+            $c = $v['cupom'];
+            $this->db->prepare("UPDATE pedidos SET desconto_origem = 'cupom', id_cupom = ?, cupom_codigo = ?, cupom_em = ?, cupom_por = ?, cupom_whatsapp = ?, motivo_desconto = ?, atualizado_em = ?
+                WHERE id = ? AND id_restaurante = ?")
+                ->execute([(int) $c['id'], $c['codigo'], $agora, $this->autor->id, $whatsapp, 'Cupom ' . $c['codigo'], $agora, $id, $this->idRestaurante]);
+            $this->recalcular($id);
+            TempoReal::registrar($this->db, $this->idRestaurante, 'mesas', 'comanda.atualizada', ['id' => $id]);
+            $this->db->commit();
+        } catch (Throwable $erro) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $erro;
+        }
+        $valor = Numero::reais(CaixaService::dec($v['centavos']));
+        Auditoria::registrar($this->autor, 'Cupom aplicado na conta', sprintf('%s: cupom %s (%s), desconto de %s.', $this->rotulo($p), $c['codigo'], $v['rotulo'], $valor));
+        return Resultado::sucesso('Cupom ' . $c['codigo'] . ' aplicado: ' . $valor . ' de desconto.');
+    }
+
+    public function removerCupom(int $id): Resultado
+    {
+        $this->db->beginTransaction();
+        try {
+            $this->travarParaCupom($id);
+            $p = $this->semPagamento($id);
+            if ($p instanceof Resultado || ($p['id_cupom'] ?? null) === null) {
+                $this->db->rollBack();
+                return $p instanceof Resultado ? $p : Resultado::falha('Esta conta não tem cupom.');
+            }
+            $this->limparCupom($id);
+            $this->recalcular($id);
+            TempoReal::registrar($this->db, $this->idRestaurante, 'mesas', 'comanda.atualizada', ['id' => $id]);
+            $this->db->commit();
+        } catch (Throwable $erro) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $erro;
+        }
+        Auditoria::registrar($this->autor, 'Cupom retirado da conta', sprintf('%s: cupom %s, desconto de %s retirado.', $this->rotulo($p), $p['cupom_codigo'], Numero::reais((string) $p['desconto'])));
+        return Resultado::sucesso('Cupom ' . $p['cupom_codigo'] . ' retirado.');
+    }
+
+    private function travarParaCupom(int $id): void
+    {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            $this->db->prepare('SELECT id FROM restaurantes WHERE id = ? FOR UPDATE')->execute([$this->idRestaurante]);
+            $this->db->prepare('SELECT id FROM pedidos WHERE id = ? AND id_restaurante = ? FOR UPDATE')->execute([$id, $this->idRestaurante]);
+        }
+    }
+
+    /** Conta aberta, sem nada pago e sem Pix esperando (o valor do QR Code ja mostrado nao pode mudar). @return array<string,mixed>|Resultado */
+    private function semPagamento(int $id): array|Resultado
+    {
+        $p = $this->aberta($id);
+        if ($p instanceof Resultado) {
+            return $p;
+        }
+        if ($this->somaPagamentos($id) > 0) {
+            return Resultado::falha('Esta conta já tem pagamento. Remova o pagamento antes de mexer no cupom.', ['cupom' => 'O cupom entra antes do primeiro pagamento.']);
+        }
+        $q = $this->db->prepare("SELECT 1 FROM comanda_pix WHERE id_restaurante = ? AND id_pedido = ? AND status = 'pendente' AND expira_em > ? LIMIT 1");
+        $q->execute([$this->idRestaurante, $id, date('Y-m-d H:i:s')]);
+        return $q->fetchColumn() === false ? $p : Resultado::falha('Esta conta tem um QR Code Pix esperando pagamento. Cancele o Pix antes de mexer no cupom.');
+    }
+
+    private function limparCupom(int $id): void
+    {
+        $this->db->prepare('UPDATE pedidos SET desconto_origem = NULL, id_cupom = NULL, cupom_codigo = NULL, cupom_em = NULL, cupom_por = NULL, cupom_whatsapp = NULL,
+            total = total + desconto, desconto = 0, motivo_desconto = NULL WHERE id = ? AND id_restaurante = ?')->execute([$id, $this->idRestaurante]);
     }
 
     public function transferir(int $id, int $idMesaDestino): Resultado
@@ -1082,12 +1208,31 @@ final class ComandaService
         }
         $p = $this->pedidos->buscar($this->idRestaurante, $id);
         $taxa = self::servico($subtotal, (string) $p['servico_percentual']);
-        $desconto = min(Numero::centavos((string) $p['desconto']), $subtotal + $taxa);
+        $desconto = min($this->descontoDoCupom($id, $p, $subtotal) ?? Numero::centavos((string) $p['desconto']), $subtotal + $taxa);
         // Taxas de pagamento ja cobradas continuam na conta (o CHECK do banco exige o total com elas).
         $extras = Numero::centavos((string) ($p['taxa_entrega'] ?? '0')) + Numero::centavos((string) ($p['taxa_pagamento'] ?? '0'));
         $this->db->prepare('UPDATE pedidos SET subtotal = ?, taxa_servico = ?, desconto = ?, total = ?, atualizado_em = ? WHERE id = ? AND id_restaurante = ?')
             ->execute([CaixaService::dec($subtotal), CaixaService::dec($taxa), CaixaService::dec($desconto), CaixaService::dec($subtotal + $taxa + $extras - $desconto),
                 date('Y-m-d H:i:s'), $id, $this->idRestaurante]);
+    }
+
+    /**
+     * Conta com cupom: o desconto acompanha os itens. Ficou abaixo do pedido minimo do cupom, o cupom sai da conta.
+     * null = conta sem cupom (vale o desconto manual). @param array<string,mixed> $p
+     */
+    private function descontoDoCupom(int $id, array $p, int $subtotal): ?int
+    {
+        if (($p['id_cupom'] ?? null) === null) {
+            return null;
+        }
+        $q = $this->db->prepare('SELECT tipo, valor, pedido_minimo FROM cupons WHERE id = ? AND id_restaurante = ?');
+        $q->execute([(int) $p['id_cupom'], $this->idRestaurante]);
+        $c = $q->fetch(PDO::FETCH_ASSOC);
+        if ($c !== false && $subtotal > 0 && $subtotal >= Numero::centavos((string) $c['pedido_minimo'])) {
+            return Desconto::calcular((string) $c['tipo'], (string) $c['valor'], $subtotal);
+        }
+        $this->limparCupom($id);
+        return 0;
     }
 
     private function somaPagamentos(int $id): int

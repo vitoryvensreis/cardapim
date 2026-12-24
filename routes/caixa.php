@@ -50,6 +50,8 @@ return static function (Router $router): void {
     $router->post($c . '/comandas/{id}/itens', [ComandaController::class, 'lancar']);
     $router->post($c . '/comandas/{id}/itens/{item}/cancelar', [ComandaController::class, 'cancelarItem']);
     $router->post($c . '/comandas/{id}/ajustes', [ComandaController::class, 'ajustar']);
+    $router->post($c . '/comandas/{id}/cupom', [ComandaController::class, 'cupom']);
+    $router->post($c . '/comandas/{id}/cupom/remover', [ComandaController::class, 'removerCupom']);
     $router->post($c . '/comandas/{id}/nome', [ComandaController::class, 'renomear']);
     $router->post($c . '/comandas/{id}/observacao', [ComandaController::class, 'observacao']);
     $router->post($c . '/comandas/{id}/transferir', [ComandaController::class, 'transferir']);
