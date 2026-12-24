@@ -411,6 +411,22 @@ class IfoodApi
         return $ids;
     }
 
+    /** Canais de venda da loja no iFood (contextos dos cardapios). DEFAULT = app do iFood, sempre presente. @return list<string> */
+    public function contextos(string $token, string $idLoja): array
+    {
+        $contextos = ['DEFAULT'];
+        foreach ($this->exigirOk($this->requisicao('GET', '/catalog/v2.0/merchants/' . self::id($idLoja) . '/catalogs', $token), 'buscar os canais do cardápio') as $c) {
+            if (is_array($c) && strtoupper((string) ($c['status'] ?? 'AVAILABLE')) !== 'DELETED') {
+                foreach ((array) ($c['context'] ?? []) as $x) {
+                    if (is_string($x) && preg_match('/\A[A-Z_]{1,40}\z/', strtoupper($x)) === 1) {
+                        $contextos[] = strtoupper($x);
+                    }
+                }
+            }
+        }
+        return array_values(array_unique($contextos));
+    }
+
     /**
      * Itens de um cardapio da loja, ja simplificados.
      * @return list<array{id:string, produto:?string, nome:string, codigo:?string, categoria:?string, preco:?float, status:?string}>

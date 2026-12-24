@@ -345,11 +345,11 @@ final class IfoodPublicacao
         $api->salvarItem($token, $loja, ['item' => array_filter([
             'id' => $item['ifood_id'], 'type' => 'PIZZA', 'categoryId' => $categoria, 'productId' => $item['ifood_produto_id'], 'status' => $status,
             'price' => self::preco(0.0), 'externalCode' => $codigo, 'index' => (int) ($p['ordem'] ?? 0),
-        ], static fn ($v): bool => $v !== null)] + $montar($foto['caminho']));
+        ], static fn ($v): bool => $v !== null)] + PizzaIfood::ligarAosTamanhos($montar($foto['caminho']), $api->contextos($token, $loja)));
         $this->vinculos->salvar('item', $id, ['hash_cadastro' => $hash, 'status' => 'publicado', 'ultimo_erro' => null, 'tentativas' => 0, 'proxima_em' => null,
             'publicado_em' => date('Y-m-d H:i:s'), 'enviado_preco' => '0.00', 'enviado_status' => $status]);
         $this->ligarAoEstoque($item, $p, $codigo, 0.0, $status);
-        return $foto['enviou'] ? 3 : 2;
+        return $foto['enviou'] ? 4 : 3;
     }
 
     /** Categoria do produto no iFood (cria na primeira vez). Produto sem categoria vai para "Outros". */

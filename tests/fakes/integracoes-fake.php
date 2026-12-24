@@ -668,7 +668,7 @@ if (preg_match('~\A/ifood/(events|order|catalog)/~', $caminho)) {
         exit;
     }
     if (preg_match('~\A/ifood/catalog/v2\.0/merchants/([0-9a-f-]+)/catalogs\z~', $caminho) && $metodo === 'GET') {
-        $responder(200, [['catalogId' => 'cat-ci', 'status' => 'AVAILABLE', 'context' => ['DEFAULT'], 'modifiedAt' => gmdate('c')]]);
+        $responder(200, [['catalogId' => 'cat-ci', 'status' => 'AVAILABLE', 'context' => ['DEFAULT', 'WHITELABEL'], 'modifiedAt' => gmdate('c')]]);
     }
     // Excluir exclusivamente produtos publicados por esta integracao (API Catalog v2).
     if (preg_match('~\\A/ifood/catalog/v2\\.0/merchants/([0-9a-f-]+)/products/([0-9a-f-]+)\\z~', $caminho, $m) && $metodo === 'DELETE') {
@@ -702,6 +702,15 @@ if (preg_match('~\A/ifood/(events|order|catalog)/~', $caminho)) {
             $vazio = array_filter($json['optionGroups'] ?? [], static fn (array $g): bool => array_diff($g['optionIds'] ?? [], array_keys($opcoesPizza)) !== [] || ($g['optionIds'] ?? []) === []);
             $existe = $ler('ifood-categoria-pizza.json');
             $v4 = static fn (string $u): bool => preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $u) === 1;
+            $gruposPorTipo = array_column($json['optionGroups'] ?? [], 'optionIds', 'optionGroupType');
+            foreach ($gruposPorTipo['TOPPING'] ?? [] as $sabor) {
+                $ligados = array_map(static fn (array $m): string => ($m['parentOptionId'] ?? '') . '|' . ($m['catalogContext'] ?? ''), $opcoesPizza[$sabor]['contextModifiers'] ?? []);
+                foreach ($gruposPorTipo['SIZE'] ?? [] as $tam) {
+                    if (array_diff([$tam . '|DEFAULT', $tam . '|WHITELABEL'], $ligados) !== []) {
+                        $responder(400, ['message' => 'Pizza topping option ' . $sabor . ' must be linked with all sizes in all contexts']);
+                    }
+                }
+            }
             if (array_filter(array_keys($opcoesPizza), static fn ($u): bool => !$v4((string) $u)) !== []) {
                 $responder(400, ['message' => 'optionIds must be a UUID']); // o iFood so aceita UUID v4
             }
