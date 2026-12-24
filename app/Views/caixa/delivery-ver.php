@@ -256,7 +256,7 @@ if (!empty($notaFiscal)) {
                 <?php if (Numero::centavos((string) ($p['taxa_pagamento'] ?? '0')) > 0): ?><p class="texto-suave"><?= Icon::svg('percent', 'icon-sm') ?>Inclui <?= $e((string) ($p['taxa_pagamento_rotulo'] ?: 'taxa da forma de pagamento')) ?>: <?= $e(Numero::reais((string) $p['taxa_pagamento'])) ?></p><?php endif; ?>
                 <?php if (!empty($troca)): $trocaAcao = $url . '/forma'; $trocaId = 'troca-forma'; $trocaPedeCpf = false; require __DIR__ . '/../partials/trocar-forma.php'; endif; ?>
                 <?php foreach ($doIfood ? $ifoodDados['cupons'] : [] as $cupom): if (!is_array($cupom)) { continue; } ?>
-                    <p class="texto-suave"><?= Icon::svg('ticket-percent', 'icon-sm') ?><?= $e((string) ($cupom['descricao'] ?? 'Cupom')) ?>: <?= $e(Numero::reais(PedidoIfood::decimal((int) ($cupom['valor'] ?? 0)))) ?><?= !empty($cupom['pago_por']) ? ' (pago pelo ' . $e((string) $cupom['pago_por']) . ')' : '' ?></p>
+                    <p class="texto-suave"><?= Icon::svg('ticket-percent', 'icon-sm') ?><?= $e((string) ($cupom['descricao'] ?? 'Cupom')) ?>: <?= $e(Numero::reais(PedidoIfood::decimal((int) ($cupom['valor'] ?? 0)))) ?><?= !empty($cupom['pago_por']) ? ' (pago ' . $e(strtr((string) $cupom['pago_por'], ['iFood' => 'pelo iFood', 'loja' => 'pela loja'])) . ')' : '' ?></p>
                 <?php endforeach; ?>
                 <?php if ($troco > 0): ?><p class="pagamento-troco"><?= Icon::svg('banknote', 'icon-sm') ?>Troco para <?= $e(Numero::reais((string) $p['troco_para'])) ?>: levar <strong><?= $e(Numero::reais(\Cardapim\Services\Caixa\CaixaService::dec($troco))) ?></strong></p><?php endif; ?>
             </div>
