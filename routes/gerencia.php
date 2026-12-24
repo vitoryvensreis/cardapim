@@ -277,6 +277,7 @@ return static function (Router $router): void {
     $router->post($g . '/integracoes/ifood/cardapio/buscar', [IntegracoesController::class, 'ifoodCardapioBuscar']);
     $router->post($g . '/integracoes/ifood/cardapio/ligar', [IntegracoesController::class, 'ifoodCardapioLigar']);
     $router->post($g . '/integracoes/ifood/cardapio/sincronizar', [IntegracoesController::class, 'ifoodSincronizar']);
+    $router->post($g . '/integracoes/ifood/cardapio/precos', [IntegracoesController::class, 'ifoodPrecos']);
     // Cardapio publicado no iFood (Catalog): categoria, item, foto, complementos; preco e pausa por PATCH.
     $router->get($g . '/integracoes/ifood/publicar', [IntegracoesController::class, 'ifoodPublicar']);
     $router->post($g . '/integracoes/ifood/publicar', [IntegracoesController::class, 'ifoodPublicarEnviar']);

@@ -137,6 +137,16 @@ contem "resumo do cardapio" "$tmp/pagina.html" '0 de 2'
 contem "contagem de produtos locais" "$tmp/pagina.html" 'Produtos ativos no Deliveryzim'
 contem "contagem independente do catalogo remoto" "$tmp/pagina.html" '<span>Itens no cardápio do iFood</span><strong>2</strong>'
 nao_contem "Cardapio sem as opcoes (foram para Configuracoes)" "$tmp/pagina.html" 'Aceitar pedidos do iFood sozinho'
+contem "preco no iFood no Cardapio" "$tmp/pagina.html" 'id="preco-ifood"'
+contem "preco igual por padrao" "$tmp/pagina.html" 'name="preco_tipo" value="igual" checked'
+esperar "porcentagem invalida recusada" "$(enviar "$gj" "$g/integracoes/ifood/cardapio" "$g/integracoes/ifood/cardapio/precos" preco_tipo=percentual preco_valor=500 preco_arredondar=nao | cut -d' ' -f1)" "303"
+case "$(aviso "$gj" "$g/integracoes/ifood/cardapio")" in *"entre 0,01 e 100"*) ok "aviso da porcentagem invalida";; *) falha "aviso da porcentagem invalida";; esac
+esperar "salvar mais 10% final ,90" "$(enviar "$gj" "$g/integracoes/ifood/cardapio" "$g/integracoes/ifood/cardapio/precos" preco_tipo=percentual preco_valor=10 preco_arredondar=90)" "303 $g/integracoes/ifood/cardapio#preco-ifood"
+case "$(aviso "$gj" "$g/integracoes/ifood/cardapio")" in *"Mais 10%, final ,90"*) ok "aviso da regra salva";; *) falha "aviso da regra salva";; esac
+pagina "$gj" "$g/integracoes/ifood/cardapio" >/dev/null
+contem "regra salva marcada" "$tmp/pagina.html" 'name="preco_tipo" value="percentual" checked'
+contem "arredondamento salvo" "$tmp/pagina.html" '<option value="90" selected>'
+esperar "voltar ao preco igual" "$(enviar "$gj" "$g/integracoes/ifood/cardapio" "$g/integracoes/ifood/cardapio/precos" preco_tipo=igual | cut -d' ' -f1)" "303"
 contem "vinculos preservados" "$tmp/pagina.html" '/integracoes/ifood/cardapio/vinculos'
 nao_contem "Cardapio sem dados do Merchant" "$tmp/pagina.html" 'Lojas vinculadas'
 

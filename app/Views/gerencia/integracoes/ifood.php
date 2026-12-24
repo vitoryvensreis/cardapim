@@ -258,6 +258,44 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
             </div>
         </section>
 
+        <?php $rp = $regraPreco ?? ['tipo' => 'igual', 'valor' => 0.0, 'arredondar' => 'nao']; ?>
+        <section class="bloco" id="preco-ifood" aria-labelledby="titulo-preco-ifood">
+            <div class="bloco-cabecalho">
+                <h2 id="titulo-preco-ifood"><?= Icon::svg('tag') ?>Preço no iFood</h2>
+                <p>Muitas lojas cobram um pouco mais no iFood para cobrir a comissão. Vale para os produtos publicados por aqui. O preço no caixa, no balcão e no seu cardápio não muda.</p>
+            </div>
+            <form method="post" action="<?= $e($base . '/integracoes/ifood/cardapio/precos') ?>" data-preco-ifood>
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <fieldset class="opcoes-modo">
+                    <legend class="sr-only">Como fica o preço no iFood</legend>
+                    <?php foreach (['igual' => ['Igual ao daqui', 'O iFood mostra o mesmo preço do cadastro.'], 'percentual' => ['Mais uma porcentagem', 'Produtos, complementos, sabores e bordas.'], 'valor' => ['Mais um valor em reais', 'Só no produto. Complementos ficam com o preço daqui.']] as $tipo => [$titulo, $ajuda]): ?>
+                        <label class="opcao-modo">
+                            <input type="radio" name="preco_tipo" value="<?= $e($tipo) ?>"<?= $rp['tipo'] === $tipo ? ' checked' : '' ?>>
+                            <span><strong><?= $e($titulo) ?></strong><small><?= $e($ajuda) ?></small></span>
+                        </label>
+                    <?php endforeach; ?>
+                </fieldset>
+                <div class="ifood-preco-campos" data-preco-campos<?= $rp['tipo'] === 'igual' ? ' hidden' : '' ?>>
+                    <div class="campo">
+                        <label for="preco-valor" data-preco-rotulo><?= $rp['tipo'] === 'valor' ? 'Quanto a mais (R$)' : 'Quanto a mais (%)' ?></label>
+                        <input class="campo-simples" id="preco-valor" name="preco_valor" inputmode="decimal" maxlength="8" autocomplete="off"
+                               value="<?= $rp['tipo'] === 'igual' ? '' : $e(number_format($rp['valor'], 2, ',', '')) ?>" placeholder="Ex.: 15">
+                        <?php if (isset($erros['preco_valor'])): ?><p class="texto-alerta"><?= $e((string) $erros['preco_valor']) ?></p><?php endif; ?>
+                    </div>
+                    <div class="campo">
+                        <label for="preco-arredondar">Arredondar</label>
+                        <select class="campo-simples" id="preco-arredondar" name="preco_arredondar">
+                            <?php foreach (['nao' => 'Não arredondar', '90' => 'Final ,90 (ex.: R$ 45,90)', '99' => 'Final ,99 (ex.: R$ 45,99)'] as $v => $r): ?>
+                                <option value="<?= $e($v) ?>"<?= $rp['arredondar'] === $v ? ' selected' : '' ?>><?= $e($r) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <p class="texto-suave" data-preco-exemplo aria-live="polite"></p>
+                </div>
+                <div class="bloco-rodape"><button class="btn btn-primary" type="submit" data-submit-label="Salvando..."><?= Icon::svg('check', 'icon-sm') ?>Salvar preço no iFood</button></div>
+            </form>
+        </section>
+
 
 
 

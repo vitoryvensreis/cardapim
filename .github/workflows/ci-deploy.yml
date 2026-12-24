@@ -117,6 +117,7 @@ jobs:
           php tests/unit/ifood.php
           php tests/unit/ifood-chat.php
           php tests/unit/ifood-opcoes.php
+          php tests/unit/ifood-preco.php
           php tests/unit/ifood-pausas.php
           php tests/unit/ifood-fuso-pausas.php
           php tests/unit/smtp.php

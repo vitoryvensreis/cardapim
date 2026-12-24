@@ -214,3 +214,10 @@ body.ifood-aguardando-ativo { overflow: hidden; }
 .ifood-detalhes-tecnicos > summary:focus-visible { outline: 2px solid var(--c-orange); outline-offset: -2px; }
 .ifood-detalhes-tecnicos[open] > summary { border-bottom: 1px solid var(--c-line); }
 .ifood-detalhes-tecnicos > .ifood-dados-cards, .ifood-detalhes-tecnicos > p { padding: 1rem; }
+
+/* Cardapio: preco no iFood (regra da loja). */
+.ifood-preco-campos { display: grid; gap: .85rem; margin-top: 1rem; }
+.ifood-preco-campos .campo { display: grid; gap: .35rem; }
+.ifood-preco-campos label { color: var(--c-ink); font-size: .9rem; font-weight: 700; }
+.ifood-preco-campos .campo-simples { width: 100%; max-width: 20rem; min-height: 2.75rem; }
+@media (min-width: 640px) { .ifood-preco-campos { grid-template-columns: repeat(2, minmax(0, 20rem)); } .ifood-preco-campos [data-preco-exemplo] { grid-column: 1 / -1; } }

@@ -190,7 +190,8 @@ final class IfoodPublicacao
         $vOpcoes = $this->vinculos->todos('complemento');
 
         $idCategoria = $this->categoria($conta, $token, $p);
-        $precoAtual = round((float) $p['preco'], 2);
+        $regraPreco = $conta->regraPreco(); // preco no iFood: igual, + % ou + R$ (PrecoIfood)
+        $precoAtual = PrecoIfood::item((float) $p['preco'], $regraPreco);
         $statusAtual = $disp['disponivel'] ? 'AVAILABLE' : 'UNAVAILABLE';
         $codigoItem = $p['codigo'] !== null && $p['codigo'] !== '' ? (string) $p['codigo'] : 'DZ-P' . $id;
 
@@ -224,7 +225,7 @@ final class IfoodPublicacao
                     $opcoesIfood[] = [
                         'id' => $vo['ifood_id'], 'productId' => $vo['ifood_produto_id'], 'index' => $ordem,
                         'status' => $publicada && $vo['enviado_status'] !== null ? $vo['enviado_status'] : ($o['vendavel'] ? 'AVAILABLE' : 'UNAVAILABLE'),
-                        'price' => self::preco($publicada && $vo['enviado_preco'] !== null ? (float) $vo['enviado_preco'] : (float) $o['preco']),
+                        'price' => self::preco($publicada && $vo['enviado_preco'] !== null ? (float) $vo['enviado_preco'] : PrecoIfood::complemento((float) $o['preco'], $regraPreco)),
                         'externalCode' => $o['codigo'] ?? ('DZ-C' . $o['id']),
                     ];
                     $idsOpcoes[] = $vo['ifood_id'];
@@ -279,7 +280,7 @@ final class IfoodPublicacao
                 if ($vo === null || $vo['status'] !== 'publicado') {
                     continue;
                 }
-                $preco = round((float) $o['preco'], 2);
+                $preco = PrecoIfood::complemento((float) $o['preco'], $regraPreco);
                 if ($vo['enviado_preco'] === null || round((float) $vo['enviado_preco'], 2) !== $preco) {
                     $api->precoComplemento($token, $loja, (string) $vo['ifood_id'], $preco);
                     $this->vinculos->salvar('complemento', $o['id'], ['enviado_preco' => number_format($preco, 2, '.', '')]);

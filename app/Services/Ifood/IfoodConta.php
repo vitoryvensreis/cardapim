@@ -83,6 +83,22 @@ final class IfoodConta
         $this->cache = null;
     }
 
+    /** Regra de preco do iFood da loja (sempre valida). @return array{tipo:string, valor:float, arredondar:string} */
+    public function regraPreco(): array
+    {
+        return PrecoIfood::regra($this->integracao()['dados']['preco_regra'] ?? null);
+    }
+
+    /** Salva a regra de preco (so a chave preco_regra, sem regravar o resto do JSON). @param array{tipo:string, valor:float, arredondar:string} $regra */
+    public function salvarRegraPreco(array $regra): void
+    {
+        $regra = PrecoIfood::regra($regra);
+        $this->db->prepare("UPDATE integracoes SET dados = JSON_SET(COALESCE(NULLIF(dados,''),'{}'), '$.preco_regra', CAST(? AS JSON))
+            WHERE id_restaurante = ? AND provedor = 'ifood'")
+            ->execute([json_encode($regra, JSON_THROW_ON_ERROR), $this->idRestaurante]);
+        $this->cache = null;
+    }
+
     /** Acesso valido para chamar o iFood (renova quando vence). */
     public function token(): string
     {

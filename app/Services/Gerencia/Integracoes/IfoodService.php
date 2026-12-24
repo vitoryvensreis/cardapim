@@ -10,6 +10,8 @@ use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Services\Gerencia\Resultado;
 use Cardapim\Services\Ifood\IfoodCatalogo;
 use Cardapim\Services\Ifood\IfoodConta;
+use Cardapim\Services\Ifood\PrecoIfood;
+use Cardapim\Shared\Numero;
 use PDO;
 
 /**
@@ -162,6 +164,36 @@ final class IfoodService extends BaseIntegracao
         $this->log('iFood: opções', sprintf('Aceitar sozinho: %s (antes %s). Disponibilidade pelo estoque: %s (antes %s). Chat do iFood: %s (antes %s).',
             $sim($aceitarAutomatico), $sim($antes[0]), $sim($sincronizarEstoque), $sim($antes[1]), $sim($chatWidget), $sim($antes[2])));
         return Resultado::sucesso('Opções do iFood salvas.');
+    }
+
+    /**
+     * Preco no iFood: igual ao daqui, mais uma porcentagem ou mais um valor em reais, com final ,90 ou ,99.
+     * A rotina do iFood atualiza os precos publicados sozinha (PATCH), sem republicar o cardapio.
+     */
+    public function salvarRegraPreco(string $tipo, string $valor, string $arredondar): Resultado
+    {
+        $conta = $this->conta();
+        if (!$conta->conectada()) {
+            return Resultado::falha('Conecte o iFood primeiro.');
+        }
+        if (!in_array($tipo, PrecoIfood::TIPOS, true)) {
+            return Resultado::falha('Escolha como fica o preço no iFood.', ['preco_tipo' => 'Escolha uma opção.']);
+        }
+        $numero = 0.0;
+        if ($tipo !== 'igual') {
+            $decimal = Numero::dinheiroParaDecimal(str_replace('%', '', $valor));
+            $numero = $decimal !== null ? (float) $decimal : 0.0;
+            $max = $tipo === 'percentual' ? PrecoIfood::MAX_PERCENTUAL : PrecoIfood::MAX_VALOR;
+            if ($numero <= 0 || $numero > $max) {
+                $msg = $tipo === 'percentual' ? 'Informe uma porcentagem entre 0,01 e 100.' : 'Informe um valor entre R$ 0,01 e R$ 100,00.';
+                return Resultado::falha($msg, ['preco_valor' => $msg]);
+            }
+        }
+        $antes = $conta->regraPreco();
+        $regra = PrecoIfood::regra(['tipo' => $tipo, 'valor' => $numero, 'arredondar' => $arredondar]);
+        $conta->salvarRegraPreco($regra);
+        $this->log('iFood: preço', 'Preço no iFood: ' . PrecoIfood::texto($regra) . ' (antes: ' . PrecoIfood::texto($antes) . ').');
+        return Resultado::sucesso('Preço no iFood salvo: ' . PrecoIfood::texto($regra) . '. Os produtos publicados por aqui são atualizados no iFood em até 1 minuto.');
     }
 
     /** Busca os itens do cardapio no iFood e liga sozinho os que tiverem o mesmo codigo ou nome. */
