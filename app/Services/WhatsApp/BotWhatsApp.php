@@ -12,6 +12,7 @@ use Cardapim\Modules\Restaurante\HorarioFuncionamento;
 use Cardapim\Realtime\TempoReal;
 use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Repositories\Gerencia\PerfilRepository;
+use Cardapim\Services\Pedidos\PixPedido;
 use Cardapim\Services\Pedidos\SaudacaoWhatsApp;
 use Cardapim\Shared\Esquema;
 use DateTimeImmutable;
@@ -271,7 +272,7 @@ final class BotWhatsApp
     /* ---------- Fila ---------- */
 
     /** Conversas esperando resposta neste slot. Retorna quantas tratou. */
-    public static function processarFila(PDO $db, int $slot, ?IaConversa $ia = null, ?ConversaWhatsApp $api = null): int
+    public static function processarFila(PDO $db, int $slot, ?IaConversa $ia = null, ?ConversaWhatsApp $api = null, ?PixPedido $pix = null): int
     {
         if (!Esquema::tem($db, 'bot_whatsapp')) {
             return 0;
@@ -289,7 +290,7 @@ final class BotWhatsApp
             }
             $total++;
             try {
-                self::atender($db, (int) $c['id_restaurante'], (int) $c['id'], $ia, $api);
+                self::atender($db, (int) $c['id_restaurante'], (int) $c['id'], $ia, $api, $pix);
             } catch (Throwable $e) {
                 error_log('[Deliveryzim] Bot loja ' . $c['id_restaurante'] . ': ' . get_class($e) . ' em ' . basename($e->getFile()) . ':' . $e->getLine());
             }
@@ -299,7 +300,7 @@ final class BotWhatsApp
         return $total;
     }
 
-    private static function atender(PDO $db, int $loja, int $id, ?IaConversa $ia, ?ConversaWhatsApp $api): void
+    private static function atender(PDO $db, int $loja, int $id, ?IaConversa $ia, ?ConversaWhatsApp $api, ?PixPedido $pix): void
     {
         $config = self::config($db, $loja);
         $conversa = self::buscarConversa($db, $loja, $id);
@@ -347,7 +348,7 @@ final class BotWhatsApp
         $primeira = array_diff(array_column($atual, 'autor'), ['cliente']) === [];
         $sacola = $primeira ? [] : (json_decode((string) $conversa['sacola'], true) ?: []);
         $fechamento = $primeira ? null : json_decode((string) $conversa['fechamento'], true);
-        $bot = new BotAtendente($db, $perfil, $config, $telefone, $ia);
+        $bot = new BotAtendente($db, $perfil, $config, $telefone, $ia, $pix);
         // Loja fechada: um aviso so e silencio ate abrir (a mensagem fica sem visualizar para a equipe).
         $fechada = self::avisoFechada($db, $loja, $id, $perfil, $bot);
         if ($fechada === '') {
@@ -383,6 +384,12 @@ final class BotWhatsApp
                     'sacola' => $sacola, 'fechamento' => null, 'pedido' => null, 'pausar' => 'A IA não respondeu', 'duvida' => null, 'modelo' => null, 'entrada' => 0, 'saida' => 0];
             }
         }
+        // CPF informado para o Pix ja foi usado: nao fica guardado na conversa.
+        foreach ($atual as $m) {
+            if ($m['autor'] === 'cliente' && ($limpo = BotAtendente::semCpf($m['texto'])) !== $m['texto']) {
+                $db->prepare('UPDATE bot_mensagens SET texto = ? WHERE id = ? AND id_restaurante = ?')->execute([$limpo, (int) $m['id'], $loja]);
+            }
+        }
         // Enquanto a IA pensava, alguem da loja pode ter respondido ou desligado o bot.
         $agora = self::buscarConversa($db, $loja, $id);
         // Pedido criado: a confirmacao sai de qualquer jeito.
@@ -401,6 +408,17 @@ final class BotWhatsApp
         } catch (IntegracaoErro $e) {
             error_log('[Deliveryzim] Bot loja ' . $loja . ': envio nao confirmado.');
             $r['pausar'] ??= 'Uma resposta do bot pode não ter chegado';
+        }
+        // QR Code e codigo Pix, cada um na sua mensagem. Sem a imagem o codigo resolve; sem o codigo, a equipe assume.
+        foreach ($r['anexos'] ?? [] as $anexo) {
+            try {
+                $anexo['tipo'] === 'imagem' ? $api->enviarImagem($sessao, $token, $destino, $anexo['dados'], $anexo['texto']) : $api->enviarTexto($sessao, $token, $destino, $anexo['texto']);
+            } catch (IntegracaoErro $e) {
+                error_log('[Deliveryzim] Bot loja ' . $loja . ': ' . $anexo['tipo'] . ' do Pix nao confirmado.');
+                if ($anexo['tipo'] === 'texto') {
+                    $r['pausar'] ??= 'O código Pix pode não ter chegado ao cliente';
+                }
+            }
         }
         $api->digitando($sessao, $conversa['chat'], false);
         if ($r['pausar'] !== null) {

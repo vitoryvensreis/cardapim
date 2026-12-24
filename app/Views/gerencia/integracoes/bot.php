@@ -25,6 +25,7 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
             <li><strong>Primeiro o cardápio.</strong> O bot cumprimenta e manda o link da loja.</li>
             <li><strong>Se o cliente preferir conversar,</strong> ele tira dúvidas, monta o pedido, pede o endereço e o pagamento e mostra o total com a entrega.</li>
             <li><strong>O cliente confirma o resumo</strong> e o pedido chega no caixa como sempre. Se algo falhar, ele recebe o link com a sacola pronta.</li>
+            <li><strong>Pix pelo Asaas ligado?</strong> O bot pede o CPF, manda o QR Code e o código copia e cola na conversa, e avisa quando o pagamento cair.</li>
             <li><strong>Loja fechada?</strong> Ele manda uma única mensagem avisando quando abre e só volta a responder no horário do Perfil.</li>
             <li><strong>Alguém da loja respondeu pelo celular?</strong> O bot sai da conversa por <?= BotWhatsApp::PAUSA_MINUTOS ?> minutos.</li>
         </ol>

@@ -162,10 +162,23 @@ class WahaApi implements ConversaWhatsApp, WebhookDeMensagens, RecuperacaoDeSess
 
     public function enviarTexto(string $sessao, string $token, string $telefone, string $mensagem): void
     {
+        $this->mandar('/api/sendText', $sessao, $telefone, ['text' => $mensagem]);
+    }
+
+    public function enviarImagem(string $sessao, string $token, string $telefone, string $imagem, string $legenda): void
+    {
+        $png = str_starts_with($imagem, "\x89PNG");
+        $this->mandar('/api/sendImage', $sessao, $telefone, ['caption' => $legenda,
+            'file' => ['mimetype' => $png ? 'image/png' : 'image/jpeg', 'filename' => $png ? 'pix.png' : 'pix.jpg', 'data' => base64_encode($imagem)]]);
+    }
+
+    /** @param array<string,mixed> $corpo */
+    private function mandar(string $rota, string $sessao, string $telefone, array $corpo): void
+    {
         $nome = WhatsAppProvedores::sessao($sessao);
         $chat = preg_match('/\A[0-9]{6,24}@lid\z/D', $telefone) === 1 ? $telefone : $this->conversa($nome, $telefone);
         try {
-            $r = $this->chamar('POST', '/api/sendText', ['session' => $nome, 'chatId' => $chat, 'text' => $mensagem]);
+            $r = $this->chamar('POST', $rota, ['session' => $nome, 'chatId' => $chat] + $corpo);
         } catch (IntegracaoErro $e) {
             throw new IntegracaoErro('O servidor não confirmou o resultado do envio. Não repetir automaticamente.', IntegracaoErro::ENVIO_INCERTO, $e);
         }

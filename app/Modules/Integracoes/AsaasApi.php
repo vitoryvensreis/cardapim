@@ -215,7 +215,7 @@ class AsaasApi
         $this->exigirOk($this->chamar('PUT', '/payments/' . self::idSeguro($idCobranca), $chave, $ambiente, ['dueDate' => $vencimento]));
     }
 
-    /** Codigo Pix copia e cola da cobranca. @return array{payload:string, expira_em:?string} */
+    /** Codigo Pix copia e cola da cobranca e a imagem do QR Code (bytes; null se nao veio). @return array{payload:string, expira_em:?string, imagem:?string} */
     public function qrCodePix(string $chave, string $ambiente, string $idCobranca): array
     {
         $dados = $this->exigirOk($this->chamar('GET', '/payments/' . self::idSeguro($idCobranca) . '/pixQrCode', $chave, $ambiente));
@@ -225,7 +225,8 @@ class AsaasApi
         }
         $expira = is_string($dados['expirationDate'] ?? null) && preg_match('/\A\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?\z/', $dados['expirationDate']) === 1
             ? $dados['expirationDate'] : null;
-        return ['payload' => $payload, 'expira_em' => $expira];
+        $imagem = base64_decode((string) ($dados['encodedImage'] ?? ''), true);
+        return ['payload' => $payload, 'expira_em' => $expira, 'imagem' => is_string($imagem) && preg_match('/\A(\x89PNG|\xFF\xD8)/', $imagem) === 1 ? $imagem : null];
     }
 
     /** Situacao da cobranca (PENDING, RECEIVED, CONFIRMED, OVERDUE...). @return array{status:string, valor:string} */

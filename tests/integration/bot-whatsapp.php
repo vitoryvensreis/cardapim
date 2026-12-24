@@ -331,7 +331,7 @@ if ($asaas['id'] === null) {
     (new IntegracaoRepository($db))->salvar($loja, 'asaas', ['status' => 'conectado', 'credenciais' => ['chave' => 'ci'], 'dados' => []]);
     $db->exec("UPDATE restaurante_entrega_pagamento SET pag_pix_online = 1 WHERE id_restaurante = $loja");
     $falar('quero pagar com pix', [[$sacola2], [['fechar_pedido', ['forma_pagamento' => 'pix'] + $fechar]]]);
-    $ok(str_contains($ultimo(), '#pedido=' . $produto['id'] . '-2'), 'Pix com QR Code do site vai pelo link');
+    $ok(str_contains($ultimo(), 'Resumo do pedido') && str_ends_with($ultimo(), BotAtendente::PERGUNTA), 'Pix pelo Asaas tambem fecha na conversa');
     $db->exec("DELETE FROM integracoes WHERE id_restaurante = $loja AND provedor = 'asaas'");
     $db->exec("UPDATE restaurante_entrega_pagamento SET pag_pix_online = 0 WHERE id_restaurante = $loja");
 }
