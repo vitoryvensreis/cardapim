@@ -604,6 +604,31 @@ no_registro "nome novo pelo cadastro, com o preco antigo" "item $prod_nome Novo 
 no_registro "preco do item por PATCH" "item-price .* 34.9"
 no_registro "complemento pausado por PATCH" "opcao-status .* UNAVAILABLE"
 
+# Meio a Meio publicado como pizza oficial: quatro grupos, preco cheio por sabor, uma categoria de pizza por loja.
+id_produto() { pagina "$gj" "$g/integracoes/ifood/publicar" >/dev/null; php -r 'if (preg_match("~<strong>" . preg_quote($argv[2], "~") . "</strong>~", $h = file_get_contents($argv[1]), $m, PREG_OFFSET_CAPTURE) && preg_match_all("~id=\"pub-(\d+)\"~", substr($h, 0, $m[0][1]), $n)) echo end($n[1]);' "$tmp/pagina.html" "$1"; }
+for par in "Sabor Um $r5|40,00" "Sabor Dois $r5|50,00"; do
+  enviar "$gj" "$g/estoque/produtos/novo" "$g/estoque/produtos" "nome=${par%|*}" unidade_venda=un "preco=${par#*|}" controle=livre disponivel=1 categoria= >/dev/null
+done
+s1="$(id_produto "Sabor Um $r5")"; s2="$(id_produto "Sabor Dois $r5")"
+for tam in Media Grande; do
+  esperar "cadastra a pizza $tam" "$(enviar "$gj" "$g/estoque/produtos/novo" "$g/estoque/produtos" "nome=Pizza $tam $r5" unidade_venda=un preco=1,00 controle=livre disponivel=1 categoria= \
+    meio_enviado=1 meio_ativo=1 meio_origem=produtos "meio_sabores[]=$s1" "meio_sabores[]=$s2" meio_minimo=1 meio_maximo=2 meio_regra=fracionado | cut -d' ' -f1)" "303"
+done
+pz1="$(id_produto "Pizza Media $r5")"; pz2="$(id_produto "Pizza Grande $r5")"
+[[ -n "$s1" && -n "$s2" && -n "$pz1" && -n "$pz2" ]] && ok "sabores e pizzas encontrados ($s1 $s2 $pz1 $pz2)" || falha "sabores ou pizzas nao encontrados"
+contem "tela avisa que o iFood cobra o mais caro" "$tmp/pagina.html" 'R$ 45,00 aqui e R$ 50,00 no iFood'
+enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar" "produtos[]=$pz1" "produtos[]=$pz2" >/dev/null
+esperar "pizzas publicadas" "$(aviso "$gj" "$g/integracoes/ifood/publicar")" '2 produtos publicados no iFood. Confira no Portal do Parceiro.'
+no_registro "primeira pizza cria a categoria" "pizza Pizza .* categoria nova"
+no_registro "segunda pizza usa a mesma categoria" "pizza Pizza .* categoria catpizza-ci"
+no_registro "tamanho com 1 ou 2 sabores" "pizza-opcao DZ-M$pz1 0 AVAILABLE partes 1.*2"
+no_registro "sabor com o preco da pizza inteira" "pizza-opcao DZ-S$pz1-$s2 50 AVAILABLE"
+enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/sincronizar" >/dev/null
+esperar "pizza sem mudanca nao e reenviada" "$(aviso "$gj" "$g/integracoes/ifood/publicar")" 'Tudo igual: o cardápio do iFood já está atualizado.'
+enviar "$gj" "$g/estoque/produtos/$s2" "$g/estoque/produtos/$s2" "nome=Sabor Dois $r5" unidade_venda=un preco=55,00 controle=livre disponivel=1 categoria= >/dev/null
+enviar "$gj" "$g/integracoes/ifood/publicar" "$g/integracoes/ifood/publicar/sincronizar" >/dev/null
+no_registro "preco do sabor atualizado na pizza" "pizza-opcao DZ-S$pz2-$s2 55 AVAILABLE"
+
 # A exclusao arquiva o produto com vinculo no iFood; a rotina remove a publicacao remota.
 esperar "excluir produto publicado" "$(enviar "$gj" "$g/estoque/produtos" "$g/estoque/produtos/$pub/excluir" | cut -d' ' -f1)" "303"
 aviso "$gj" "$g/estoque/produtos" > "$tmp/exclusao-aviso.txt"

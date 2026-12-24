@@ -470,6 +470,21 @@ class IfoodApi
         return mb_substr($id, 0, 64);
     }
 
+    /** Categoria de pizza da loja (o iFood aceita no maximo uma). null = ainda nao existe. */
+    public function categoriaPizza(string $token, string $idLoja): ?string
+    {
+        foreach ($this->catalogos($token, $idLoja) as $catalogo) {
+            $r = $this->requisicao('GET', '/catalog/v2.0/merchants/' . self::id($idLoja) . '/catalogs/' . self::id($catalogo) . '/categories?includeItems=false', $token);
+            foreach ($this->exigirOk($r, 'buscar as categorias') as $c) {
+                if (is_array($c) && strtoupper((string) ($c['template'] ?? '')) === 'PIZZA' && is_string($c['id'] ?? null) && $c['id'] !== ''
+                    && strtoupper((string) ($c['status'] ?? 'AVAILABLE')) !== 'DELETED') {
+                    return $c['id'];
+                }
+            }
+        }
+        return null;
+    }
+
     /** Envia uma foto (JPG) para o iFood. @return string caminho da imagem no iFood (usado em imagePath) */
     public function enviarImagem(string $token, string $idLoja, string $jpeg): string
     {

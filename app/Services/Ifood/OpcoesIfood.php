@@ -56,6 +56,8 @@ final class OpcoesIfood
             }
             $codigo = mb_strtolower(trim((string) ($op['codigo'] ?? '')));
             [$fracao, $nomeLimpo] = self::fracaoDoNome((string) ($op['nome'] ?? ''));
+            // DZ-S<pizza>-<sabor>: pizza publicada pelo Deliveryzim (PizzaIfood).
+            $codigo = (string) preg_replace('/\Adz-s\d+-(\d+)\z/', 'dz-p$1', $codigo);
             $id = $codigo !== '' ? ($porCodigo[$codigo] ?? null) : null;
             $id ??= $porNome[TextoLocal::chave($nomeLimpo)] ?? null;
             $ehSabor = $id !== null || self::grupoDeSabor($op);
@@ -118,7 +120,7 @@ final class OpcoesIfood
                 continue;
             }
             $codigo = trim((string) ($op['codigo'] ?? ''));
-            $o = preg_match('/\ADZ-C(\d+)\z/i', $codigo, $m) === 1 ? ($porId[(int) $m[1]] ?? null) : null;
+            $o = preg_match('/\ADZ-(?:C|B\d+-)(\d+)\z/i', $codigo, $m) === 1 ? ($porId[(int) $m[1]] ?? null) : null;
             $o ??= $codigo !== '' ? ($porCodigo[mb_strtolower($codigo)] ?? null) : null;
             $chave = TextoLocal::chave(self::fracaoDoNome((string) ($op['nome'] ?? ''))[1]);
             $o ??= ($porNome[$chave] ?? null) ?: null;
@@ -165,14 +167,15 @@ final class OpcoesIfood
         if (preg_match(self::MASSA_E_BORDA, (string) ($op['nome'] ?? ''), $m) !== 1) {
             return $op;
         }
-        return ['nome' => trim($m[1]), 'grupo' => 'Borda', 'tipo' => 'EDGE', 'borda' => true] + $op;
+        $codigo = (string) ($op['codigo'] ?? '');
+        return ['nome' => trim($m[1]), 'grupo' => 'Borda', 'tipo' => 'EDGE', 'borda' => true, 'codigo' => str_starts_with(strtoupper($codigo), 'DZ-M') ? null : ($op['codigo'] ?? null)] + $op;
     }
 
     /** Tamanho, massa ou o proprio tamanho publicado pelo Deliveryzim (DZ-M): nao baixa nada. @param array<string,mixed> $op */
     private static function ignorar(array $op): bool
     {
         $codigo = strtoupper(trim((string) ($op['codigo'] ?? '')));
-        if (preg_match('/\ADZ-M(\d+|ASSA)\z/', $codigo) === 1 || in_array((string) ($op['tipo'] ?? ''), self::TIPOS_IGNORADOS, true)) {
+        if (preg_match('/\ADZ-M(\d+|ASSA\d*|BORDA\d*)\z/', $codigo) === 1 || in_array((string) ($op['tipo'] ?? ''), self::TIPOS_IGNORADOS, true)) {
             return true;
         }
         return preg_match(self::GRUPO_IGNORADO, TextoLocal::chave((string) ($op['grupo'] ?? ''))) === 1;

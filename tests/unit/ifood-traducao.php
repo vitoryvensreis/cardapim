@@ -18,7 +18,7 @@ $comFoto = ['nome' => 'X-Burger', 'unidade_venda' => 'un', 'imagem_path' => 'x.j
 $grupo = ['id' => 1, 'nome' => 'Bebida', 'minimo' => 1, 'maximo' => 3, 'opcoes' => [['id' => 9, 'nome' => 'Coca']]];
 
 $ok(T::avaliar($comFoto, false, null, [$grupo]) === ['situacao' => 'pronto', 'motivos' => []], 'produto com foto: pronto');
-$ok(T::avaliar(['unidade_venda' => 'un'] + $comFoto, true, null, [])['situacao'] === 'nao', 'Meio a Meio: nao da (por enquanto)');
+$ok(T::avaliar(['unidade_venda' => 'un'] + $comFoto, true, null, [])['situacao'] === 'nao', 'Meio a Meio sem sabores: nao da');
 $ok(T::avaliar(['unidade_venda' => 'kg'] + $comFoto, false, null, [])['situacao'] === 'nao', 'por quilo: nao da');
 $semFoto = T::avaliar(['imagem_path' => null] + $comFoto, false, null, []);
 $ok($semFoto['situacao'] === 'ajuste' && str_contains($semFoto['motivos'][0], 'foto'), 'sem foto: ajuste com o motivo');
