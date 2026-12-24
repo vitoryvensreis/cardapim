@@ -286,7 +286,7 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
                         <label for="preco-arredondar">Arredondar</label>
                         <select class="campo-simples" id="preco-arredondar" name="preco_arredondar">
                             <?php foreach (['nao' => 'Não arredondar', '90' => 'Final ,90 (ex.: R$ 45,90)', '99' => 'Final ,99 (ex.: R$ 45,99)'] as $v => $r): ?>
-                                <option value="<?= $e($v) ?>"<?= $rp['arredondar'] === $v ? ' selected' : '' ?>><?= $e($r) ?></option>
+                                <option value="<?= $e((string) $v) ?>"<?= $rp['arredondar'] === (string) $v ? ' selected' : '' ?>><?= $e($r) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
