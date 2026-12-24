@@ -206,3 +206,11 @@ body.ifood-aguardando-ativo { overflow: hidden; }
 .ifood-inicio-ajuda { display: flex; flex-wrap: wrap; gap: .35rem .75rem; align-items: center; margin-top: .4rem; }
 .ifood-inicio-ajuda .texto-suave { line-height: 1.4; }
 .ifood-inicio-ajuda [hidden] { display: none; }
+
+/* Configuracoes: detalhes tecnicos recolhidos (dados da loja e diagnostico ficam fora da frente). */
+.ifood-detalhes-tecnicos { margin-top: 1rem; padding: 0; overflow: hidden; }
+.ifood-detalhes-tecnicos > summary { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; min-height: 3rem; padding: 1rem; cursor: pointer; font-weight: 700; color: var(--c-ink); }
+.ifood-detalhes-tecnicos > summary small { color: var(--c-muted); font-weight: 400; }
+.ifood-detalhes-tecnicos > summary:focus-visible { outline: 2px solid var(--c-orange); outline-offset: -2px; }
+.ifood-detalhes-tecnicos[open] > summary { border-bottom: 1px solid var(--c-line); }
+.ifood-detalhes-tecnicos > .ifood-dados-cards, .ifood-detalhes-tecnicos > p { padding: 1rem; }

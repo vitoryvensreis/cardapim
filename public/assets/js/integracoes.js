@@ -629,3 +629,9 @@
 
   consultar();
 })();
+
+// iFood, Configuracoes: o endereco antigo da aba Dados (#detalhes) abre os detalhes tecnicos.
+(() => {
+  const detalhes = document.getElementById("detalhes");
+  if (detalhes instanceof HTMLDetailsElement && window.location.hash === "#detalhes") detalhes.open = true;
+})();

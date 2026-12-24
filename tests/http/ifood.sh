@@ -88,10 +88,12 @@ esperar "escolher loja" "$(enviar "$gj" "$g/integracoes/ifood/status" "$g/integr
 esperar "conectado e cardapio buscado" "$(aviso "$gj" "$g/integracoes/ifood/status")" 'iFood conectado à loja "Loja CI Centro". Encontramos 2 itens no cardápio do iFood (0 ligados aos seus produtos).'
 
 esperar "aba Status" "$(pagina "$gj" "$g/integracoes/ifood/status")" "200"
-contem "navegacao tem Status" "$tmp/pagina.html" '/integracoes/ifood/status'
-contem "navegacao tem Loja" "$tmp/pagina.html" '/integracoes/ifood/loja'
+contem "navegacao tem Hoje" "$tmp/pagina.html" '/integracoes/ifood/status'
+contem "aba Hoje com o nome novo" "$tmp/pagina.html" '</svg>Hoje'
 contem "navegacao tem Cardapio" "$tmp/pagina.html" '/integracoes/ifood/cardapio'
-contem "navegacao tem Dados" "$tmp/pagina.html" '/integracoes/ifood/dados'
+contem "navegacao tem Configuracoes" "$tmp/pagina.html" '/integracoes/ifood/configuracoes'
+nao_contem "navegacao sem aba Loja antiga" "$tmp/pagina.html" 'href="'"$g"'/integracoes/ifood/loja"'
+nao_contem "navegacao sem aba Dados antiga" "$tmp/pagina.html" '/integracoes/ifood/dados'
 contem "Status ativo e acessivel" "$tmp/pagina.html" 'href="'
 contem "disponibilidade somente em Status" "$tmp/pagina.html" 'Disponibilidade agora'
 contem "pausas somente em Status" "$tmp/pagina.html" 'Pausa com horário escolhido'
@@ -99,7 +101,7 @@ contem "inicio com segundos no navegador" "$tmp/pagina.html" 'id="pausa-inicio" 
 contem "inicio atualizado automaticamente" "$tmp/pagina.html" 'data-ifood-inicio-auto'
 contem "retorno ao inicio automatico" "$tmp/pagina.html" 'data-ifood-retomar-inicio'
 contem "Status nao mistura cardapio" "$tmp/pagina.html" 'id="secao-status"'
-nao_contem "Status sem secao Loja" "$tmp/pagina.html" 'id="secao-loja"'
+nao_contem "Hoje sem Configuracoes" "$tmp/pagina.html" 'id="secao-configuracoes"'
 nao_contem "Status sem secao Cardapio" "$tmp/pagina.html" 'id="secao-cardapio"'
 contem "overlay do Status" "$tmp/pagina.html" 'data-ifood-overlay'
 contem "confirmacao AJAX do Status" "$tmp/pagina.html" 'data-pausas-status-url='
@@ -111,31 +113,33 @@ nao_contem "sem inicio imediato" "$tmp/pagina.html" 'name="inicio_agora"'
 esperar "POST antigo de fuso removido" "$(curl -s -b "$gj" -o /dev/null -w '%{http_code}' -X POST "$g/integracoes/ifood/fuso")" "404"
 esperar "caixa sem acesso ao Status" "$(pagina "$cx" "$g/integracoes/ifood/status" | sed 's/302/403/')" "403"
 
-esperar "aba Loja" "$(pagina "$gj" "$g/integracoes/ifood/loja")" "200"
+esperar "endereco antigo Loja leva a Configuracoes" "$(curl -s -b "$gj" -o /dev/null -w '%{http_code} %{redirect_url}' "$g/integracoes/ifood/loja")" "302 $g/integracoes/ifood/configuracoes"
+esperar "endereco antigo Dados leva aos detalhes" "$(curl -s -b "$gj" -o /dev/null -w '%{http_code} %{redirect_url}' "$g/integracoes/ifood/dados")" "302 $g/integracoes/ifood/configuracoes#detalhes"
+esperar "aba Configuracoes" "$(pagina "$gj" "$g/integracoes/ifood/configuracoes")" "200"
 contem "horarios sempre expandidos" "$tmp/pagina.html" 'class="bloco ifood-horarios-painel" id="horarios"'
 nao_contem "sem detalhes recolhiveis de horario" "$tmp/pagina.html" 'class="ifood-secao-recolhivel"'
-contem "Loja tem conta vinculada" "$tmp/pagina.html" 'Conta vinculada'
-contem "Loja tem horarios" "$tmp/pagina.html" 'Horários de funcionamento'
-nao_contem "Loja sem pausas" "$tmp/pagina.html" 'id="pausas"'
-nao_contem "Loja sem cardapio" "$tmp/pagina.html" 'id="secao-cardapio"'
-
-esperar "aba Cardapio" "$(pagina "$gj" "$g/integracoes/ifood/cardapio")" "200"
-contem "resumo do cardapio" "$tmp/pagina.html" '0 de 2'
-contem "contagem de produtos locais" "$tmp/pagina.html" 'Produtos ativos no Deliveryzim'
-contem "contagem independente do catalogo remoto" "$tmp/pagina.html" '<span>Itens no cardápio do iFood</span><strong>2</strong>'
-contem "opcoes do iFood" "$tmp/pagina.html" 'Aceitar pedidos do iFood sozinho'
-contem "vinculos preservados" "$tmp/pagina.html" '/integracoes/ifood/cardapio/vinculos'
-nao_contem "Cardapio sem dados do Merchant" "$tmp/pagina.html" 'Lojas vinculadas'
-
-esperar "aba Dados" "$(pagina "$gj" "$g/integracoes/ifood/dados")" "200"
+contem "Configuracoes tem conta vinculada" "$tmp/pagina.html" 'Conta vinculada'
+contem "Configuracoes tem horarios" "$tmp/pagina.html" 'Horários de funcionamento'
+contem "opcoes do iFood em Configuracoes" "$tmp/pagina.html" 'Aceitar pedidos do iFood sozinho'
+contem "detalhes tecnicos recolhidos" "$tmp/pagina.html" '<details class="bloco ifood-detalhes-tecnicos" id="detalhes">'
 contem "grid de cards com espacamento" "$tmp/pagina.html" 'class="ifood-dados-cards"'
 contem "lista lojas vinculadas" "$tmp/pagina.html" 'Loja CI Praia'
 contem "marca loja ligada" "$tmp/pagina.html" 'Ligada a este restaurante'
 contem "razao social" "$tmp/pagina.html" 'Loja CI Ltda'
 contem "endereco" "$tmp/pagina.html" 'Rua CI, 10, Centro, Fortaleza - CE'
 contem "historico de comunicacao" "$tmp/pagina.html" 'Diagnóstico da comunicação com o iFood'
-nao_contem "Dados sem seletor de fuso" "$tmp/pagina.html" 'name="fuso"'
-nao_contem "Dados sem pausas" "$tmp/pagina.html" 'id="pausas"'
+nao_contem "Configuracoes sem seletor de fuso" "$tmp/pagina.html" 'name="fuso"'
+nao_contem "Configuracoes sem pausas" "$tmp/pagina.html" 'id="pausas"'
+nao_contem "Configuracoes sem cardapio" "$tmp/pagina.html" 'id="secao-cardapio"'
+
+esperar "aba Cardapio" "$(pagina "$gj" "$g/integracoes/ifood/cardapio")" "200"
+contem "resumo do cardapio" "$tmp/pagina.html" '0 de 2'
+contem "contagem de produtos locais" "$tmp/pagina.html" 'Produtos ativos no Deliveryzim'
+contem "contagem independente do catalogo remoto" "$tmp/pagina.html" '<span>Itens no cardápio do iFood</span><strong>2</strong>'
+nao_contem "Cardapio sem as opcoes (foram para Configuracoes)" "$tmp/pagina.html" 'Aceitar pedidos do iFood sozinho'
+contem "vinculos preservados" "$tmp/pagina.html" '/integracoes/ifood/cardapio/vinculos'
+nao_contem "Cardapio sem dados do Merchant" "$tmp/pagina.html" 'Lojas vinculadas'
+
 
 esperar "alias minha-loja" "$(curl -s -b "$gj" -o /dev/null -w '%{http_code} %{redirect_url}' "$g/integracoes/ifood/minha-loja")" "302 $g/integracoes/ifood/status"
 ini="$(date -d '+10 minutes' '+%Y-%m-%dT%H:%M')"; fim="$(date -d '+70 minutes' '+%Y-%m-%dT%H:%M')"
@@ -248,11 +252,11 @@ esperar "checkout do link responde com o iFood pausado" "$(pagina "$gj" "$base/$
 pausa_rapida="$(php -r '$d = json_decode(file_get_contents($argv[1]), true); if (preg_match("~name=\"pausa\" value=\"([a-f0-9-]+)\"~", $d["html"] ?? "", $m)) echo $m[1];' "$tmp/js.json")"
 esperar "voltar o iFood removendo a pausa rapida" "$(por_js "$gj" "$g/integracoes/ifood/status" "$g/integracoes/ifood/pausas/remover" pausa="$pausa_rapida")" "200"
 contem "sem pausas depois de voltar o iFood" "$tmp/js.json" 'Nenhuma pausa ativa.'
-esperar "horarios sobrepostos recusados" "$(enviar "$gj" "$g/integracoes/ifood/loja" "$g/integracoes/ifood/horarios" horario_proprio=1 'h[SUNDAY][0][abre]=09:00' 'h[SUNDAY][0][fecha]=12:00' 'h[SUNDAY][1][abre]=11:00' 'h[SUNDAY][1][fecha]=16:00' | cut -d' ' -f1)" "422"
-esperar "enviar horarios do checklist" "$(enviar "$gj" "$g/integracoes/ifood/loja" "$g/integracoes/ifood/horarios" horario_proprio=1 \
+esperar "horarios sobrepostos recusados" "$(enviar "$gj" "$g/integracoes/ifood/configuracoes" "$g/integracoes/ifood/horarios" horario_proprio=1 'h[SUNDAY][0][abre]=09:00' 'h[SUNDAY][0][fecha]=12:00' 'h[SUNDAY][1][abre]=11:00' 'h[SUNDAY][1][fecha]=16:00' | cut -d' ' -f1)" "422"
+esperar "enviar horarios do checklist" "$(enviar "$gj" "$g/integracoes/ifood/configuracoes" "$g/integracoes/ifood/horarios" horario_proprio=1 \
   'h[SATURDAY][0][abre]=10:00' 'h[SATURDAY][0][fecha]=19:00' \
   'h[SUNDAY][0][abre]=09:00' 'h[SUNDAY][0][fecha]=12:00' 'h[SUNDAY][1][abre]=13:00' 'h[SUNDAY][1][fecha]=16:00' 'h[SUNDAY][2][abre]=17:00' 'h[SUNDAY][2][fecha]=23:00' | cut -d' ' -f1)" "303"
-pagina "$gj" "$g/integracoes/ifood/loja" >/dev/null
+pagina "$gj" "$g/integracoes/ifood/configuracoes" >/dev/null
 contem "sabado no iFood" "$tmp/pagina.html" '10:00 às 19:00'
 contem "domingo com tres horarios no iFood" "$tmp/pagina.html" '09:00 às 12:00 · 13:00 às 16:00 · 17:00 às 23:00'
 contem "horario diferente fica ligado" "$tmp/pagina.html" 'name="horario_proprio" value="1" checked'
@@ -261,10 +265,10 @@ turnos_ifood() { curl -s -H 'Authorization: Bearer acc-ci' "$fake/merchant/v1.0/
 echo "Horario do iFood: o do Perfil (padrao) ou um diferente"
 esperar "perfil muda com horario diferente ligado" "$(enviar "$gj" "$g/perfil" "$g/perfil/horarios" modo=semana 'dia[2][aberto]=1' 'dia[2][abre1]=11:00' 'dia[2][fecha1]=15:00' | cut -d' ' -f1)" "303"
 esperar "iFood nao segue o perfil com horario diferente" "$(turnos_ifood)" "SATURDAY@10:00+540 SUNDAY@09:00+180 SUNDAY@13:00+180 SUNDAY@17:00+360"
-esperar "voltar ao horario do perfil" "$(enviar "$gj" "$g/integracoes/ifood/loja" "$g/integracoes/ifood/horarios" | cut -d' ' -f1)" "303"
-esperar "aviso do horario do perfil" "$(aviso "$gj" "$g/integracoes/ifood/loja")" 'Pronto: o iFood segue o horário do Perfil. Quando você mudar o horário no Perfil, o iFood muda junto.'
+esperar "voltar ao horario do perfil" "$(enviar "$gj" "$g/integracoes/ifood/configuracoes" "$g/integracoes/ifood/horarios" | cut -d' ' -f1)" "303"
+esperar "aviso do horario do perfil" "$(aviso "$gj" "$g/integracoes/ifood/configuracoes")" 'Pronto: o iFood segue o horário do Perfil. Quando você mudar o horário no Perfil, o iFood muda junto.'
 esperar "iFood recebeu o horario do perfil" "$(turnos_ifood)" "TUESDAY@11:00+240"
-pagina "$gj" "$g/integracoes/ifood/loja" >/dev/null
+pagina "$gj" "$g/integracoes/ifood/configuracoes" >/dev/null
 nao_contem "horario diferente desligado" "$tmp/pagina.html" 'name="horario_proprio" value="1" checked'
 contem "resumo do perfil na tela" "$tmp/pagina.html" 'Horário do Perfil'
 esperar "perfil muda de novo" "$(enviar "$gj" "$g/perfil" "$g/perfil/horarios" modo=semana 'dia[3][aberto]=1' 'dia[3][abre1]=18:00' 'dia[3][fecha1]=02:00' | cut -d' ' -f1)" "303"
@@ -272,7 +276,7 @@ esperar "aviso do perfil fala do iFood" "$(aviso "$gj" "$g/perfil")" 'Horário d
 esperar "iFood segue o perfil (madrugada no dia seguinte)" "$(turnos_ifood)" "WEDNESDAY@18:00+359 THURSDAY@00:00+120"
 esperar "perfil aberto 24 horas" "$(enviar "$gj" "$g/perfil" "$g/perfil/horarios" modo=sempre | cut -d' ' -f1)" "303"
 esperar "iFood aceita 24 horas (ate 23:59)" "$(turnos_ifood)" "MONDAY@00:00+1439 TUESDAY@00:00+1439 WEDNESDAY@00:00+1439 THURSDAY@00:00+1439 FRIDAY@00:00+1439 SATURDAY@00:00+1439 SUNDAY@00:00+1439"
-curl -s -b "$gj" -o "$tmp/pagina.html" "$g/integracoes/ifood/loja"
+curl -s -b "$gj" -o "$tmp/pagina.html" "$g/integracoes/ifood/configuracoes"
 nao_contem "23:59 nao aparece na tela" "$tmp/pagina.html" '23:59'
 esperar "perfil volta ao horario anterior" "$(enviar "$gj" "$g/perfil" "$g/perfil/horarios" modo=semana 'dia[3][aberto]=1' 'dia[3][abre1]=18:00' 'dia[3][fecha1]=02:00' | cut -d' ' -f1)" "303"
 
@@ -471,8 +475,8 @@ contem "cancelado no iFood" "$tmp/pagina.html" 'Cancelado no iFood: Item indispo
 contem "pedido cancelado" "$tmp/pagina.html" 'Pedido cancelado'
 
 echo "Opcoes: aceitar sozinho"
-esperar "salvar opcoes" "$(enviar "$gj" "$g/integracoes/ifood/cardapio" "$g/integracoes/ifood/opcoes" aceitar_automatico=1 sincronizar_estoque=1)" "303 $g/integracoes/ifood/cardapio"
-pagina "$gj" "$g/integracoes/ifood/cardapio" >/dev/null
+esperar "salvar opcoes" "$(enviar "$gj" "$g/integracoes/ifood/configuracoes" "$g/integracoes/ifood/opcoes" aceitar_automatico=1 sincronizar_estoque=1)" "303 $g/integracoes/ifood/configuracoes#opcoes"
+pagina "$gj" "$g/integracoes/ifood/configuracoes" >/dev/null
 contem "opcao aceitar marcada" "$tmp/pagina.html" 'name="aceitar_automatico" value="1" checked'
 curl -s -o /dev/null -H 'Content-Type: application/json' --data "$(pedido_json ped-ci-3 7800 IFOOD online 1111)" "$fake/_teste/pedido"
 rodar
@@ -480,7 +484,7 @@ id3="$(id_local 7800)"
 pagina "$cx" "$c/delivery/$id3" >/dev/null
 contem "aceito sozinho" "$tmp/pagina.html" 'Aceito automaticamente. Em preparo.'
 no_registro "iFood recebeu o aceite automatico" "acao ped-ci-3 confirm"
-enviar "$gj" "$g/integracoes/ifood/cardapio" "$g/integracoes/ifood/opcoes" sincronizar_estoque=1 >/dev/null
+enviar "$gj" "$g/integracoes/ifood/configuracoes" "$g/integracoes/ifood/opcoes" sincronizar_estoque=1 >/dev/null
 
 echo "Item recriado pelo iFood (outro id, mesmo nome) usa a ligacao existente"
 curl -s -o /dev/null -H 'Content-Type: application/json' --data '{"id":"ped-ci-4","displayId":"7811","orderType":"TAKEOUT","merchant":{"id":"'"$loja"'"},"customer":{"name":"Ana iFood CI"},"items":[{"id":"item-ci-1-novo","name":"Lanche iFood CI","externalCode":"PDV-NOVO","unit":"UN","quantity":1,"unitPrice":25.9,"totalPrice":25.9}],"total":{"subTotal":25.9,"orderAmount":25.9},"payments":{"prepaid":25.9,"methods":[{"method":"PIX","type":"ONLINE","prepaid":true,"value":25.9}]}}' "$fake/_teste/pedido"
@@ -576,7 +580,7 @@ if [[ "${INSUMO_SEM_CONTROLE_ATIVO:-0}" == 1 ]]; then
   esperar "desativar controle do insumo" "$(enviar "$gj" "$g/estoque/insumos/$id_insumo" "$g/estoque/insumos/$id_insumo" "nome=$nome_insumo" unidade=kg controla_estoque=0 confirmar_zerar=1 | cut -d' ' -f1)" "303"
   rodar
   no_registro "limite de estoque remoto removido" "remover estoque prod-ci-1"
-  enviar "$gj" "$g/integracoes/ifood/cardapio" "$g/integracoes/ifood/opcoes" sincronizar_estoque=0 >/dev/null
+  enviar "$gj" "$g/integracoes/ifood/configuracoes" "$g/integracoes/ifood/opcoes" sincronizar_estoque=0 >/dev/null
   ultima_chamada_status() {
     registro
     php -r '$d=json_decode(file_get_contents($argv[1]),true); $l=array_values(array_filter($d["linhas"]??[],static fn($x)=>str_starts_with($x,"status item-ci-1 "))); echo end($l);' "$tmp/registro.json"
@@ -616,7 +620,7 @@ if [[ "${INSUMO_SEM_CONTROLE_ATIVO:-0}" == 1 ]]; then
 fi
 
 # Item externo ligado: desligar a sincronizacao geral nao pode impedir a pausa ao excluir.
-enviar "$gj" "$g/integracoes/ifood/cardapio" "$g/integracoes/ifood/opcoes" sincronizar_estoque=0 >/dev/null
+enviar "$gj" "$g/integracoes/ifood/configuracoes" "$g/integracoes/ifood/opcoes" sincronizar_estoque=0 >/dev/null
 esperar "excluir produto ligado ao item externo" "$(enviar "$gj" "$g/estoque/produtos" "$g/estoque/produtos/$produto/excluir" | cut -d' ' -f1)" "303"
 aviso "$gj" "$g/estoque/produtos" > "$tmp/exclusao-externa-aviso.txt"
 contem "item externo deve ser pausado" "$tmp/exclusao-externa-aviso.txt" 'O item vinculado ao iFood será pausado pela sincronização.'

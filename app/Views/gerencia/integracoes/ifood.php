@@ -20,12 +20,12 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
         <div>
             <a class="voltar-link" href="<?= $e($base . '/integracoes') ?>"><?= Icon::svg('arrow-left', 'icon-sm') ?>Integrações</a>
             <h1>iFood</h1>
-            <p><?= $statusIntegracao === 'conectado' ? 'Escolha uma aba para gerenciar sua operação.' : 'Conecte sua loja para gerenciar tudo por aqui.' ?></p>
+            <p><?= $statusIntegracao === 'conectado' ? 'Loja, cardápio e configurações do iFood num lugar só.' : 'Conecte sua loja para gerenciar tudo por aqui.' ?></p>
         </div>
         <?php require __DIR__ . '/_status.php'; ?>
     </header>
     <nav class="ifood-abas" aria-label="Seções da integração iFood">
-        <?php foreach (['status' => ['activity', 'Status'], 'loja' => ['store', 'Loja'], 'cardapio' => ['utensils', 'Cardápio'], 'dados' => ['settings', 'Dados']] as $chave => [$icone, $rotulo]): ?>
+        <?php foreach (['status' => ['activity', 'Hoje'], 'cardapio' => ['utensils', 'Cardápio'], 'configuracoes' => ['settings', 'Configurações']] as $chave => [$icone, $rotulo]): ?>
             <a class="ifood-aba<?= $abaIfood === $chave ? ' is-active' : '' ?>" href="<?= $e($base . '/integracoes/ifood/' . $chave) ?>"<?= $abaIfood === $chave ? ' aria-current="page"' : '' ?>>
                 <?= Icon::svg($icone, 'icon-sm') ?><?= $e($rotulo) ?>
             </a>
@@ -124,12 +124,18 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
         <?php if ($abaIfood === 'status'): ?>
         <section class="ifood-dashboard-section" id="secao-status" aria-labelledby="ifood-grupo-status">
             <header class="ifood-dashboard-heading">
-                <div><h2 id="ifood-grupo-status"><?= Icon::svg('activity', 'icon-sm') ?> Status da operação</h2><p>Acompanhe a loja e controle suas pausas.</p></div>
+                <div><h2 id="ifood-grupo-status"><?= Icon::svg('activity', 'icon-sm') ?> Hoje</h2><p>Veja se a loja está recebendo pedidos e pause quando precisar.</p></div>
                 <div class="ifood-dashboard-metricas">
                     <div><small>Pedidos do iFood hoje</small><strong><?= (int) $pedidosHoje ?></strong></div>
                     <div><small>Última consulta</small><strong><?= $ultimaConsulta === null ? '-' : ($ultimaConsulta < 60 ? 'Agora há pouco' : $e($data($integracao['verificado_em']))) ?></strong></div>
                 </div>
             </header>
+            <?php if (($naoImportados ?? 0) > 0): ?>
+                <div class="notice notice-warning" role="alert"><?= Icon::svg('triangle-exclamation-point') ?><div>
+                    <strong><?= (int) $naoImportados === 1 ? '1 pedido do iFood não entrou aqui' : (int) $naoImportados . ' pedidos do iFood não entraram aqui' ?> nas últimas 24 horas.</strong>
+                    <p>Confira no Gestor de Pedidos do iFood para não deixar o cliente esperando.</p>
+                </div></div>
+            <?php endif; ?>
             <?php if (is_array($painel ?? null)): ?>
                 <?php require __DIR__ . '/ifood-loja.php'; ?>
             <?php else: ?>
@@ -143,10 +149,10 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
         </section>
 
         <?php endif; ?>
-        <?php if ($abaIfood === 'loja'): ?>
-        <section class="ifood-dashboard-section" id="secao-loja" aria-labelledby="ifood-grupo-loja">
+        <?php if ($abaIfood === 'configuracoes'): ?>
+        <section class="ifood-dashboard-section" id="secao-configuracoes" aria-labelledby="ifood-grupo-configuracoes">
             <header class="ifood-dashboard-heading">
-                <div><h2 id="ifood-grupo-loja"><?= Icon::svg('store', 'icon-sm') ?> Loja</h2><p>Dados da conexão e horários de atendimento.</p></div>
+                <div><h2 id="ifood-grupo-configuracoes"><?= Icon::svg('settings', 'icon-sm') ?> Configurações</h2><p>Conta, horários e como os pedidos do iFood funcionam aqui.</p></div>
             </header>
             <div class="ifood-dashboard-grid ifood-dashboard-grid-loja">
         <section class="bloco" aria-labelledby="titulo-conectado">
@@ -175,7 +181,44 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
                 <?php if (is_array($painel ?? null)): ?>
                     <?php require __DIR__ . '/_ifood-horarios.php'; ?>
                 <?php endif; ?>
+
+        <section class="bloco" id="opcoes" aria-labelledby="titulo-opcoes-ifood">
+            <div class="bloco-cabecalho"><h2 id="titulo-opcoes-ifood"><?= Icon::svg('circle-check') ?>Pedidos e estoque</h2></div>
+            <form method="post" action="<?= $e($base . '/integracoes/ifood/opcoes') ?>">
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <fieldset class="opcoes-modo">
+                    <legend class="sr-only">Opções do iFood</legend>
+                    <label class="opcao-modo">
+                        <input type="checkbox" name="aceitar_automatico" value="1"<?= $opcoes['aceitar_automatico'] ? ' checked' : '' ?>>
+                        <span><strong>Aceitar pedidos do iFood sozinho</strong><small>O pedido já entra em preparo e o iFood é avisado na hora. Desligado, alguém aceita no caixa (o iFood cancela pedidos não aceitos em poucos minutos).</small></span>
+                    </label>
+                    <label class="opcao-modo">
+                        <input type="checkbox" name="sincronizar_estoque" value="1"<?= $opcoes['sincronizar_estoque'] ? ' checked' : '' ?>>
+                        <span><strong>Atualizar a disponibilidade no iFood pelo estoque</strong><small>Produto sem estoque, pausado ou arquivado aqui fica indisponível no iFood; quando voltar, volta a vender.</small></span>
+                    </label>
+                    <?php if ($chatWidgetPlataforma): ?>
+                        <label class="opcao-modo">
+                            <input type="checkbox" name="chat_widget" value="1"<?= ($opcoes['chat_widget'] ?? true) ? ' checked' : '' ?>>
+                            <span><strong>Mostrar o chat do iFood no caixa e na gerência</strong><small>Botão do iFood no canto da tela para conversar com o cliente do pedido, ver avisos e acompanhar a entrega, sem abrir o Gestor de Pedidos.</small></span>
+                        </label>
+                    <?php else: ?>
+                        <input type="hidden" name="chat_widget" value="1"<?= ($opcoes['chat_widget'] ?? true) ? '' : ' disabled' ?>>
+                    <?php endif; ?>
+                </fieldset>
+                <div class="bloco-rodape"><button class="btn btn-primary" type="submit"><?= Icon::svg('check', 'icon-sm') ?>Salvar opções</button></div>
+            </form>
+        </section>
             </div>
+            <details class="bloco ifood-detalhes-tecnicos" id="detalhes">
+                <summary><?= Icon::svg('info', 'icon-sm') ?>Detalhes técnicos <small>dados da loja no iFood e diagnóstico da comunicação</small></summary>
+                <?php if (is_array($painel ?? null)): ?>
+                    <div class="ifood-dados-cards">
+                        <?php require __DIR__ . '/_ifood-diagnosticos.php'; ?>
+                    </div>
+                <?php else: ?>
+                    <p>Não foi possível consultar os dados do iFood agora. Tente novamente em instantes.</p>
+                <?php endif; ?>
+            </details>
         </section>
 
         <?php endif; ?>
@@ -216,51 +259,11 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
         </section>
 
 
-        <section class="bloco" aria-labelledby="titulo-opcoes-ifood">
-            <div class="bloco-cabecalho"><h2 id="titulo-opcoes-ifood"><?= Icon::svg('settings') ?>Opções</h2></div>
-            <form method="post" action="<?= $e($base . '/integracoes/ifood/opcoes') ?>">
-                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                <fieldset class="opcoes-modo">
-                    <legend class="sr-only">Opções do iFood</legend>
-                    <label class="opcao-modo">
-                        <input type="checkbox" name="aceitar_automatico" value="1"<?= $opcoes['aceitar_automatico'] ? ' checked' : '' ?>>
-                        <span><strong>Aceitar pedidos do iFood sozinho</strong><small>O pedido já entra em preparo e o iFood é avisado na hora. Desligado, alguém aceita no caixa (o iFood cancela pedidos não aceitos em poucos minutos).</small></span>
-                    </label>
-                    <label class="opcao-modo">
-                        <input type="checkbox" name="sincronizar_estoque" value="1"<?= $opcoes['sincronizar_estoque'] ? ' checked' : '' ?>>
-                        <span><strong>Atualizar a disponibilidade no iFood pelo estoque</strong><small>Produto sem estoque, pausado ou arquivado aqui fica indisponível no iFood; quando voltar, volta a vender.</small></span>
-                    </label>
-                    <?php if ($chatWidgetPlataforma): ?>
-                        <label class="opcao-modo">
-                            <input type="checkbox" name="chat_widget" value="1"<?= ($opcoes['chat_widget'] ?? true) ? ' checked' : '' ?>>
-                            <span><strong>Mostrar o chat do iFood no caixa e na gerência</strong><small>Botão do iFood no canto da tela para conversar com o cliente do pedido, ver avisos e acompanhar a entrega, sem abrir o Gestor de Pedidos.</small></span>
-                        </label>
-                    <?php else: ?>
-                        <input type="hidden" name="chat_widget" value="1"<?= ($opcoes['chat_widget'] ?? true) ? '' : ' disabled' ?>>
-                    <?php endif; ?>
-                </fieldset>
-                <div class="bloco-rodape"><button class="btn btn-primary" type="submit"><?= Icon::svg('check', 'icon-sm') ?>Salvar opções</button></div>
-            </form>
-        </section>
+
 
             </div>
         </section>
 
-        <?php endif; ?>
-        <?php if ($abaIfood === 'dados'): ?>
-            <section class="ifood-dashboard-section" id="secao-dados" aria-labelledby="ifood-grupo-dados">
-                <header class="ifood-dashboard-heading"><div>
-                    <h2 id="ifood-grupo-dados"><?= Icon::svg('settings', 'icon-sm') ?> Dados e diagnósticos</h2>
-                    <p>Informações técnicas da loja e respostas da integração.</p>
-                </div></header>
-                <?php if (is_array($painel ?? null)): ?>
-                    <div class="ifood-dados-cards">
-                        <?php require __DIR__ . '/_ifood-diagnosticos.php'; ?>
-                    </div>
-                <?php else: ?>
-                    <div class="bloco" role="status"><p>Não foi possível consultar os dados do iFood agora. Tente novamente em instantes.</p></div>
-                <?php endif; ?>
-            </section>
         <?php endif; ?>
         <?php if ($abaIfood === 'status' && is_array($painel ?? null)): ?>
             <div class="ifood-aguardando" data-ifood-overlay hidden role="status" aria-live="polite" aria-busy="true">

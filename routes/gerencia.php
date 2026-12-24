@@ -265,6 +265,7 @@ return static function (Router $router): void {
     $router->get($g . '/integracoes/ifood/loja', [IntegracoesController::class, 'ifoodAbaLoja']);
     $router->get($g . '/integracoes/ifood/cardapio', [IntegracoesController::class, 'ifoodAbaCardapio']);
     $router->get($g . '/integracoes/ifood/dados', [IntegracoesController::class, 'ifoodDados']);
+    $router->get($g . '/integracoes/ifood/configuracoes', [IntegracoesController::class, 'ifoodConfiguracoes']);
     $router->post($g . '/integracoes/ifood/iniciar', [IntegracoesController::class, 'ifoodIniciar']);
     $router->post($g . '/integracoes/ifood/concluir', [IntegracoesController::class, 'ifoodConcluir']);
     $router->post($g . '/integracoes/ifood/loja', [IntegracoesController::class, 'ifoodLoja']);

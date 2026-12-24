@@ -398,9 +398,18 @@ final class IntegracoesController extends BaseGerencia
         return $this->abrirAbaIfood($slug, 'status');
     }
 
+    public function ifoodConfiguracoes(string $slug): Response
+    {
+        return $this->abrirAbaIfood($slug, 'configuracoes');
+    }
+
+    /** Aba antiga "Loja": conta e horarios agora ficam em Configuracoes. */
     public function ifoodAbaLoja(string $slug): Response
     {
-        return $this->abrirAbaIfood($slug, 'loja');
+        if ($r = $this->entrar($slug)) {
+            return $r;
+        }
+        return Response::redirect($this->url('integracoes/ifood/configuracoes'));
     }
 
     public function ifoodAbaCardapio(string $slug): Response
@@ -408,9 +417,13 @@ final class IntegracoesController extends BaseGerencia
         return $this->abrirAbaIfood($slug, 'cardapio');
     }
 
+    /** Aba antiga "Dados": os dados tecnicos ficam em Configuracoes, em "Detalhes tecnicos". */
     public function ifoodDados(string $slug): Response
     {
-        return $this->abrirAbaIfood($slug, 'dados');
+        if ($r = $this->entrar($slug)) {
+            return $r;
+        }
+        return Response::redirect($this->url('integracoes/ifood/configuracoes#detalhes'));
     }
 
     private function abrirAbaIfood(string $slug, string $aba): Response
@@ -431,10 +444,12 @@ final class IntegracoesController extends BaseGerencia
         $itens = $mostrarCatalogo ? $catalogo->itens() : [];
         $produtosLocais = $mostrarCatalogo ? $catalogo->produtos() : [];
         $pedidosHoje = 0;
+        $naoImportados = 0;
         if ($aba === 'status') {
             $hoje = $this->db->prepare("SELECT COUNT(*) FROM pedidos WHERE id_restaurante = ? AND origem = 'ifood' AND criado_em >= ?");
             $hoje->execute([$this->restaurante['id'], date('Y-m-d 00:00:00')]);
             $pedidosHoje = (int) $hoje->fetchColumn();
+            $naoImportados = $conta->conectada() ? \Cardapim\Services\Ifood\EventosIfood::pedidosNaoImportados($this->db, (int) $this->restaurante['id']) : 0;
         }
         return $this->tela('gerencia/integracoes/ifood', 'integracoes', 'iFood', [
             'integracao' => (new IntegracaoRepository($this->db))->buscar($this->restaurante['id'], 'ifood'),
@@ -452,8 +467,9 @@ final class IntegracoesController extends BaseGerencia
             'erroCatalogo' => $erroCatalogo,
             'abaIfood' => $aba,
             'pedidosHoje' => $pedidosHoje,
+            'naoImportados' => $naoImportados,
             'painel' => $conta->conectada() && $aba !== 'cardapio' ? $this->ifoodLojaServico()->painel() : null,
-            'diagnosticoMerchant' => $conta->conectada() && $aba === 'dados' ? IfoodDiagnostico::recentes((int) $this->restaurante['id'], 30) : [],
+            'diagnosticoMerchant' => $conta->conectada() && $aba === 'configuracoes' ? IfoodDiagnostico::recentes((int) $this->restaurante['id'], 30) : [],
             'erros' => $erros,
             'valores' => $valores,
             'pageStyles' => ['css/ifood.css'],
@@ -478,7 +494,7 @@ final class IntegracoesController extends BaseGerencia
 
     public function ifoodTestar(string $slug): Response
     {
-        return $this->acao($slug, fn (): Resultado => $this->ifoodServico()->testar(), 'integracoes/ifood/loja');
+        return $this->acao($slug, fn (): Resultado => $this->ifoodServico()->testar(), 'integracoes/ifood/configuracoes');
     }
 
     public function ifoodCancelar(string $slug): Response
@@ -493,7 +509,7 @@ final class IntegracoesController extends BaseGerencia
 
     public function ifoodOpcoes(string $slug): Response
     {
-        return $this->acao($slug, fn (): Resultado => $this->ifoodServico()->salvarOpcoes(isset($_POST['aceitar_automatico']), isset($_POST['sincronizar_estoque']), isset($_POST['chat_widget'])), 'integracoes/ifood/cardapio');
+        return $this->acao($slug, fn (): Resultado => $this->ifoodServico()->salvarOpcoes(isset($_POST['aceitar_automatico']), isset($_POST['sincronizar_estoque']), isset($_POST['chat_widget'])), 'integracoes/ifood/configuracoes#opcoes');
     }
 
     /** Cardapio do iFood: cada item ligado a um produto (estoque e disponibilidade). */
@@ -784,12 +800,12 @@ final class IntegracoesController extends BaseGerencia
             return $r;
         }
         if (($_POST['horario_proprio'] ?? '') !== '1') {
-            return $this->responder($this->ifoodLojaServico()->usarHorarioDoPerfil(), $this->url('integracoes/ifood/loja#horarios'));
+            return $this->responder($this->ifoodLojaServico()->usarHorarioDoPerfil(), $this->url('integracoes/ifood/configuracoes#horarios'));
         }
         $entrada = is_array($_POST['h'] ?? null) ? $_POST['h'] : [];
         $res = $this->ifoodLojaServico()->salvarHorarios($entrada);
         if ($res->ok || $res->erros === []) {
-            return $this->responder($res, $this->url('integracoes/ifood/loja#horarios'));
+            return $this->responder($res, $this->url('integracoes/ifood/configuracoes#horarios'));
         }
         return $this->telaLojaIfood(['horarios' => $res->erros + ['_geral' => $res->mensagem]], ['horarios' => $entrada, 'horario_proprio' => true], 422);
     }
