@@ -221,3 +221,9 @@ body.ifood-aguardando-ativo { overflow: hidden; }
 .ifood-preco-campos label { color: var(--c-ink); font-size: .9rem; font-weight: 700; }
 .ifood-preco-campos .campo-simples { width: 100%; max-width: 20rem; min-height: 2.75rem; }
 @media (min-width: 640px) { .ifood-preco-campos { grid-template-columns: repeat(2, minmax(0, 20rem)); } .ifood-preco-campos [data-preco-exemplo] { grid-column: 1 / -1; } }
+
+/* Publicar: como o produto vai para o iFood (pronto, com ajuste, nao da). Icone e texto, nao so cor. */
+.ifood-traducao { display: inline-flex; align-items: center; gap: .3rem; font-weight: 700; }
+.ifood-traducao.is-pronto { color: var(--c-ok, #1f7a3d); }
+.ifood-traducao.is-ajuste { color: var(--c-wine); }
+.ifood-traducao.is-nao { color: var(--c-muted); }

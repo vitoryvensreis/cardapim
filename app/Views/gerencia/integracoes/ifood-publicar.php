@@ -68,8 +68,9 @@ $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']),
                                     <label for="pub-<?= (int) $p['id'] ?>">
                                         <strong><?= $e($p['nome']) ?></strong>
                                         <small><?= $e($p['preco']) ?><?= $p['grupos'] !== [] ? ' · Complementos: ' . $e(implode(', ', $p['grupos'])) : '' ?></small>
-                                        <?php if (!empty($p['meio'])): ?><small class="texto-alerta">Meio a Meio: não é publicado no iFood por aqui. Monte a pizza direto no Portal do Parceiro do iFood; os pedidos chegam aqui e baixam o estoque dos sabores.</small><?php elseif (!$p['por_unidade']): ?><small>Vendido por quilo ou litro: publique pelo Portal do Parceiro.</small><?php endif; ?>
-                                        <?php if (!$p['imagem'] && $p['por_unidade'] && empty($p['meio'])): ?><small>Sem foto: o iFood recomenda foto em todos os itens.</small><?php endif; ?>
+                                        <?php $tr = $p['traducao'] ?? ['situacao' => 'pronto', 'motivos' => []]; ?>
+                                        <small class="ifood-traducao is-<?= $e($tr['situacao']) ?>"><?= Icon::svg(['pronto' => 'circle-check', 'ajuste' => 'circle-exclamation-point', 'nao' => 'circle-x'][$tr['situacao']] ?? 'info', 'icon-sm') ?><?= ['pronto' => 'Pronto para o iFood', 'ajuste' => 'Vai com ajuste', 'nao' => 'Não dá para publicar por aqui'][$tr['situacao']] ?? '' ?></small>
+                                        <?php foreach ($tr['motivos'] as $motivo): ?><small<?= $tr['situacao'] === 'nao' ? ' class="texto-alerta"' : '' ?>><?= $e($motivo) ?></small><?php endforeach; ?>
                                         <?php if ($p['situacao'] === 'erro' && $p['erro']): ?><small class="texto-alerta"><?= $e((string) $p['erro']) ?></small><?php endif; ?>
                                     </label>
                                     <span class="etiqueta <?= $classe ?>"><?= Icon::svg($icone) ?><?= $rotulo ?></span>

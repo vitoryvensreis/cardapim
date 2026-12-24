@@ -286,6 +286,9 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
 
 ## Testes
 
+- Publicar (`TraducaoIfood`): cada produto mostra "Pronto para o iFood", "Vai com ajuste" (o que muda) ou "Não dá para
+  publicar por aqui" (por quê). Combo: os inclusos vão na descrição ("Acompanha: 1x ...") e, com um só grupo de escolha, o
+  limite do combo vira o máximo do grupo; com vários grupos ou limite por opção, a tela avisa. Produto comum não muda (hash igual).
 - Pedido do cliente depois da compra (plataforma de negociação do iFood, `NegociacaoIfood`): `HANDSHAKE_DISPUTE` guarda em
   `ifood_dados.negociacao` (o que o cliente pediu, mensagem, prazo, o que vale sem resposta) e mostra no Delivery, só em pedido
   do iFood, com Aceitar e Recusar (motivo obrigatório, vai para o cliente). Resposta: `POST /order/v1.0/disputes/{id}/accept|reject`

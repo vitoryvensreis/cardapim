@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cardapim\Services\Ifood;
 
+use Cardapim\Modules\Catalog\Combo;
 use Cardapim\Modules\Catalog\Complementos;
 use Cardapim\Modules\Catalog\ImagemCardapio;
 use Cardapim\Modules\Integracoes\IfoodApi;
@@ -49,6 +50,7 @@ final class IfoodPublicacao
         $vinc = $this->vinculos->todos('item');
         $grupos = Complementos::carregar($this->db, $this->idRestaurante, array_keys($produtos));
         $meios = $this->meios(array_keys($produtos));
+        $combos = Combo::carregar($this->db, $this->idRestaurante, array_keys($produtos));
         $categorias = [];
         foreach ($produtos as $id => $p) {
             $chave = $p['categoria'] ?? 'Sem categoria';
@@ -59,6 +61,7 @@ final class IfoodPublicacao
                 'por_unidade' => $p['unidade_venda'] === 'un',
                 'meio' => isset($meios[$id]),
                 'grupos' => array_map(static fn (array $g): string => $g['nome'] . ' (' . count($g['opcoes']) . ')', $grupos[$id] ?? []),
+                'traducao' => TraducaoIfood::avaliar($p, isset($meios[$id]), $combos[$id] ?? null, $grupos[$id] ?? []),
                 'situacao' => $v === null ? 'nao' : (string) $v['status'],
                 'erro' => $v['ultimo_erro'] ?? null,
                 'publicado_em' => $v['publicado_em'] ?? null,
@@ -194,10 +197,17 @@ final class IfoodPublicacao
         $precoAtual = PrecoIfood::item((float) $p['preco'], $regraPreco);
         $statusAtual = $disp['disponivel'] ? 'AVAILABLE' : 'UNAVAILABLE';
         $codigoItem = $p['codigo'] !== null && $p['codigo'] !== '' ? (string) $p['codigo'] : 'DZ-P' . $id;
+        // Combo: inclusos na descricao e limite do combo no grupo de escolha (TraducaoIfood). Produto comum fica igual.
+        $combo = Combo::carregar($this->db, $this->idRestaurante, [$id])[$id] ?? null;
+        $descricao = TraducaoIfood::descricao((string) ($p['descricao'] ?? ''), $combo);
+        $maximos = [];
+        foreach ($grupos as $g) {
+            $maximos[$g['id']] = TraducaoIfood::maximoGrupo($g, $combo, count($grupos));
+        }
 
         $hash = sha1((string) json_encode([
-            $p['nome'], (string) ($p['descricao'] ?? ''), $p['imagem_path'], $idCategoria, $codigoItem,
-            array_map(static fn (array $g): array => [$g['id'], $g['nome'], $g['minimo'], $g['maximo'],
+            $p['nome'], $descricao, $p['imagem_path'], $idCategoria, $codigoItem,
+            array_map(static fn (array $g): array => [$g['id'], $g['nome'], $g['minimo'], $maximos[$g['id']],
                 array_map(static fn (array $o): array => [$o['id'], $o['nome'], (string) ($o['descricao'] ?? ''), $o['imagem_path'], $o['codigo']], $g['opcoes'])], $grupos),
         ]));
 
@@ -232,10 +242,10 @@ final class IfoodPublicacao
                 }
                 $gruposIfood[] = ['id' => $vg['ifood_id'], 'name' => $g['nome'], 'status' => 'AVAILABLE', 'externalCode' => 'DZ-G' . $g['id'],
                     'optionGroupType' => 'DEFAULT', 'optionIds' => $idsOpcoes];
-                $refsGrupos[] = ['id' => $vg['ifood_id'], 'min' => $g['minimo'], 'max' => $g['maximo']];
+                $refsGrupos[] = ['id' => $vg['ifood_id'], 'min' => $g['minimo'], 'max' => $maximos[$g['id']]];
             }
             array_unshift($produtosIfood, array_filter([
-                'id' => $item['ifood_produto_id'], 'name' => $p['nome'], 'description' => (string) ($p['descricao'] ?? ''),
+                'id' => $item['ifood_produto_id'], 'name' => $p['nome'], 'description' => $descricao,
                 'externalCode' => $codigoItem, 'imagePath' => $imagemItem['caminho'], 'optionGroups' => $refsGrupos,
             ], static fn ($v): bool => $v !== null));
             $api->salvarItem($token, $loja, [
