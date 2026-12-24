@@ -21,7 +21,7 @@ final class ProdutoRepository
         $proprio = \Cardapim\Shared\Esquema::tem($this->db, 'estoque_produto');
         $query = $this->db->prepare(
             'SELECT p.id, p.nome, p.imagem_path, p.preco, p.unidade_venda, p.codigo, p.id_categoria, c.nome AS categoria, p.controla_estoque, p.disponivel, p.ativo,
-                    ' . ($proprio ? 'ip.id' : 'NULL') . ' AS id_insumo_proprio
+                    ' . ($proprio ? 'ip.id' : 'NULL') . ' AS id_insumo_proprio, ' . ($proprio ? 'ip.estoque_atual' : 'NULL') . ' AS saldo_proprio
              FROM produtos p
              LEFT JOIN categorias c ON c.id = p.id_categoria AND c.id_restaurante = p.id_restaurante
              ' . ($proprio ? 'LEFT JOIN insumos ip ON ip.id_produto_proprio = p.id AND ip.id_restaurante = p.id_restaurante AND ip.excluido_em IS NULL' : '') . '

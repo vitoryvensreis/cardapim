@@ -447,6 +447,7 @@ rodar
 pagina "$cx" "$c/delivery/$id1" >/dev/null
 contem "pedido do cliente aparece no Delivery" "$tmp/pagina.html" 'O cliente pediu para cancelar o pedido'
 contem "mensagem do cliente" "$tmp/pagina.html" 'Demorou demais'
+contem "aviso com o prazo enquanto espera resposta" "$tmp/pagina.html" 'Responda no pedido até'
 contem "botao de recusar com motivo" "$tmp/pagina.html" 'name="resposta" value="recusar"'
 esperar "recusa sem motivo nao vai ao iFood" "$(enviar "$cx" "$c/delivery/$id1" "$c/delivery/$id1/ifood-negociacao" resposta=recusar motivo= | cut -d' ' -f1)" "303"
 case "$(aviso "$cx" "$c/delivery/$id1")" in *"motivo da recusa"*) ok "aviso pede o motivo";; *) falha "aviso pede o motivo";; esac
@@ -454,6 +455,7 @@ esperar "recusar com motivo" "$(enviar "$cx" "$c/delivery/$id1" "$c/delivery/$id
 no_registro "iFood recebeu a recusa com motivo" "disputa disp-ci-1 reject Pedido ja saiu para entrega"
 pagina "$cx" "$c/delivery/$id1" >/dev/null
 contem "recusa registrada no pedido" "$tmp/pagina.html" 'A loja recusou: Pedido ja saiu para entrega'
+nao_contem "sem aviso de prazo depois de responder" "$tmp/pagina.html" 'Responda no pedido até'
 nao_contem "sem botoes depois de responder" "$tmp/pagina.html" 'name="resposta" value="aceitar"'
 esperar "responder de novo recusado" "$(enviar "$cx" "$c/delivery/$id1" "$c/delivery/$id1/ifood-negociacao" resposta=aceitar | cut -d' ' -f1)" "303"
 case "$(aviso "$cx" "$c/delivery/$id1")" in *"já foi respondido"*) ok "nao responde duas vezes";; *) falha "nao responde duas vezes";; esac

@@ -42,6 +42,14 @@ $ifoodDados = $ifood['dados'] ?? [];
 $entregaIfood = $doIfood && $p['ifood_entregue_por'] === 'ifood';
 $cancelando = $doIfood && ($ifoodDados['cancelamento'] ?? null) === 'solicitado';
 $formaTexto = $doIfood && !empty($ifoodDados['pagamento']) ? (string) $ifoodDados['pagamento'] : StatusPedido::forma((string) $p['forma_pagamento'], (string) $p['tipo']);
+if ($doIfood && $status === 'cancelado' && str_starts_with($formaTexto, 'Cobrar na')) {
+    $formaTexto = 'Nada a cobrar: o pedido foi cancelado.';
+}
+// Pedido do cliente ja respondido (aqui ou no iFood) ou vencido: o aviso "Responda ate..." nao vale mais.
+$avisosIfood = $ifoodDados['avisos'] ?? [];
+if (!\Cardapim\Services\Ifood\NegociacaoIfood::aberta(is_array($ifoodDados['negociacao'] ?? null) ? $ifoodDados['negociacao'] : [])) {
+    $avisosIfood = array_filter($avisosIfood, static fn ($a): bool => !str_contains((string) $a, 'Responda no pedido até'));
+}
 $doCaixa = StatusPedido::doCaixa($p);
 if ($doCaixa && $p['pagamento_status'] === 'pago') {
     // Pago no caixa na hora: o entregador nao cobra nada.
@@ -103,7 +111,7 @@ if (!empty($notaFiscal)) {
         <section class="bloco delivery-acao" aria-labelledby="titulo-agora">
             <h2 id="titulo-agora" class="sr-only">O que fazer agora</h2>
             <?php if ($doIfood): ?>
-                <?php foreach ($ifoodDados['avisos'] as $aviso): ?>
+                <?php foreach ($avisosIfood as $aviso): ?>
                     <div class="notice notice-warning"><?= Icon::svg('triangle-exclamation-point') ?><div><p><?= $e((string) $aviso) ?></p></div></div>
                 <?php endforeach; ?>
                 <?php require __DIR__ . '/_ifood-negociacao.php'; ?>

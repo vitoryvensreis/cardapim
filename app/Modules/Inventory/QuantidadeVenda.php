@@ -105,6 +105,13 @@ final class QuantidadeVenda
         return self::unidade($unidade) === 'un' ? (string) intdiv($milesimos, 1000) : self::texto($milesimos, $unidade);
     }
 
+    /** Saldo real do estoque: "9" | "9,5" (o Meio a Meio tira fracao do sabor) | "2,5 kg". */
+    public static function saldo(string $estoque, string $unidade): string
+    {
+        $milesimos = max(0, Quantidade::paraMilesimos($estoque));
+        return self::unidade($unidade) === 'un' ? str_replace('.', ',', rtrim(rtrim(Quantidade::paraDecimal($milesimos), '0'), '.')) : self::texto($milesimos, $unidade);
+    }
+
     /** "2x X-Burger" | "846 g Picanha". */
     public static function comNome(int $milesimos, string $unidade, string $nome): string
     {
