@@ -63,6 +63,14 @@ final class MenuPlataforma
             'planejado' => [],
             'pronto' => true,
         ],
+        'custos' => [
+            'titulo' => 'Custos das APIs',
+            'rotulo' => 'Custos das APIs',
+            'icone' => 'wallet',
+            'descricao' => 'Uso, custo estimado, preços e limites de cada API.',
+            'planejado' => [],
+            'pronto' => true,
+        ],
         'usuarios' => [
             'titulo' => 'Usuários',
             'rotulo' => 'Usuários',
@@ -140,7 +148,7 @@ final class MenuPlataforma
     /** Agrupamento do menu lateral. */
     public const GRUPOS = [
         '' => ['dashboard'],
-        'Gestão' => ['restaurantes', 'planos', 'promocoes', 'faturas', 'influenciadores', 'usuarios'],
+        'Gestão' => ['restaurantes', 'planos', 'promocoes', 'faturas', 'influenciadores', 'custos', 'usuarios'],
         'Plataforma' => ['fiscal', 'integracoes', 'avisos', 'tags', 'logs', 'configuracoes', 'suporte'],
         'Conta' => ['minha-conta'],
     ];

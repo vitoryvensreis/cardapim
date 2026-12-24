@@ -23,6 +23,7 @@ class ClienteHttp
         if (preg_match('~\Ahttps?://~i', $url) !== 1) {
             throw new ErroHttp('Endereço de serviço inválido.');
         }
+        $original = $corpo;
         $cabecalhos += ['Accept' => 'application/json', 'User-Agent' => 'Cardapim/1.0'];
         if (is_array($corpo)) {
             $corpo = $corpo === [] ? '{}' : json_encode($corpo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
@@ -32,9 +33,16 @@ class ClienteHttp
         foreach ($cabecalhos as $nome => $valor) {
             $linhas[] = $nome . ': ' . str_replace(["\r", "\n"], '', $valor);
         }
-        return function_exists('curl_init')
-            ? $this->viaCurl(strtoupper($metodo), $url, $linhas, $corpo)
-            : $this->viaStream(strtoupper($metodo), $url, $linhas, $corpo);
+        try {
+            $resposta = function_exists('curl_init')
+                ? $this->viaCurl(strtoupper($metodo), $url, $linhas, $corpo)
+                : $this->viaStream(strtoupper($metodo), $url, $linhas, $corpo);
+        } catch (ErroHttp $erro) {
+            MedidorApi::registrar($url, $original, null);
+            throw $erro;
+        }
+        MedidorApi::registrar($url, $original, $resposta);
+        return $resposta;
     }
 
     /** Formulario application/x-www-form-urlencoded. @param array<string,string> $campos @param array<string,string> $cabecalhos */

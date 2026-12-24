@@ -71,6 +71,8 @@ final class Esquema
         'bot_audio' => ['restaurante_bot', 'ouvir_audio'],
         // WhatsApp por QR Code ligado ou desligado por loja.
         'whatsapp_qr' => ['restaurantes', 'whatsapp_qr'],
+        // Uso e custo das APIs externas (tabela criada no fim da migracao).
+        'custos_api' => ['api_uso', 'segundos'],
         'meta_otp_status' => ['meta_otp_envios', 'atualizado_em'],
         'calculo_distancia' => ['restaurante_entrega_pagamento', 'calculo_distancia'],
         // Programa de influenciadores (ultima tabela criada).

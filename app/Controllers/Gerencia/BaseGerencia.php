@@ -35,6 +35,7 @@ abstract class BaseGerencia
         [$this->usuario, $this->restaurante] = $acesso;
         $this->db = Database::connect();
         \Cardapim\Services\Auditoria::noRestaurante($this->restaurante['nome']);
+        \Cardapim\Shared\Http\MedidorApi::daLoja((int) $this->restaurante['id']);
         if ($exigirCsrf && !Session::csrfValido($_POST['_csrf'] ?? null)) {
             return $this->voltar($this->origem($this->url()), 'erro', 'Sua sessão expirou. Tente de novo.');
         }

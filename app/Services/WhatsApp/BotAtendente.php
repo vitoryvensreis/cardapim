@@ -143,7 +143,7 @@ final class BotAtendente
                 }
             }
         }
-        $ia = $this->ia ?? IaConversa::daPlataforma($this->db);
+        $ia = $this->ia ?? IaConversa::daPlataforma($this->db, $this->id);
         $falha = new IntegracaoErro('Nenhuma IA configurada.');
         $inicio = microtime(true);
         foreach ($ia->provedores() as $provedor) {
