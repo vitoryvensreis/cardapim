@@ -340,16 +340,27 @@ final class IfoodPublicacao
             return 0;
         }
         $foto = $this->imagem($api, $token, $loja, 'item', $id, $p['imagem_path'], $item);
-        // A loja so pode ter UMA categoria de pizza: usa a que ja existe; sem nenhuma, o iFood cria sozinho.
-        $categoria = $api->categoriaPizza($token, $loja);
-        $api->salvarItem($token, $loja, ['item' => array_filter([
-            'id' => $item['ifood_id'], 'type' => 'PIZZA', 'categoryId' => $categoria, 'productId' => $item['ifood_produto_id'], 'status' => $status,
-            'price' => self::preco(0.0), 'externalCode' => $codigo, 'index' => (int) ($p['ordem'] ?? 0),
-        ], static fn ($v): bool => $v !== null)] + PizzaIfood::ligarAosTamanhos($montar($foto['caminho']), $api->contextos($token, $loja)));
+        $cadastro = PizzaIfood::ligarAosTamanhos($montar($foto['caminho']), $api->contextos($token, $loja));
+        $enviar = static function (?string $categoria) use ($api, $token, $loja, $item, $status, $codigo, $p, $cadastro): void {
+            $api->salvarItem($token, $loja, ['item' => array_filter([
+                'id' => $item['ifood_id'], 'type' => 'PIZZA', 'categoryId' => $categoria, 'productId' => $item['ifood_produto_id'], 'status' => $status,
+                'price' => self::preco(0.0), 'externalCode' => $codigo, 'index' => (int) ($p['ordem'] ?? 0),
+            ], static fn ($v): bool => $v !== null)] + $cadastro);
+        };
+        // Pizza nova vai sem categoria (o iFood cria a dela). Atualizacao usa a categoria em que ela ja esta.
+        $categoria = $api->categoriaDaPizza($token, $loja, (string) $item['ifood_id']);
+        try {
+            $enviar($categoria);
+        } catch (IntegracaoErro $e) {
+            if ($categoria === null || $e->getCode() !== 409) {
+                throw $e;
+            }
+            $enviar(null); // o item tem o mesmo id: atualiza, nao duplica
+        }
         $this->vinculos->salvar('item', $id, ['hash_cadastro' => $hash, 'status' => 'publicado', 'ultimo_erro' => null, 'tentativas' => 0, 'proxima_em' => null,
             'publicado_em' => date('Y-m-d H:i:s'), 'enviado_preco' => '0.00', 'enviado_status' => $status]);
         $this->ligarAoEstoque($item, $p, $codigo, 0.0, $status);
-        return $foto['enviou'] ? 4 : 3;
+        return $foto['enviou'] ? 5 : 4;
     }
 
     /** Categoria do produto no iFood (cria na primeira vez). Produto sem categoria vai para "Outros". */

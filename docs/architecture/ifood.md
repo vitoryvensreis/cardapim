@@ -313,8 +313,8 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
 - **Meio a Meio publicado como pizza oficial** (`PizzaIfood`, tela Publicar): um produto = um item `PIZZA` com SIZE (um tamanho,
   `fractions` = mínimo a máximo de sabores), CRUST ("Tradicional"), EDGE (grupo de complementos com "borda" no nome) e TOPPING.
   Cada sabor leva o preço da pizza inteira; na regra "preço personalizado" o preço vai no tamanho. Loja com média vê um aviso com
-  exemplo. Outros grupos não existem na pizza do iFood: opcional avisa, obrigatório impede. A loja só pode ter **uma** categoria de
-  pizza: usa a existente (`IfoodApi::categoriaPizza`) ou deixa o iFood criar. Vai sempre o cadastro completo (PUT), com preço e
+  exemplo. Outros grupos não existem na pizza do iFood: opcional avisa, obrigatório impede. Pizza nova vai **sem
+  categoria** e o iFood cria a dela; atualização usa a categoria da própria pizza (`IfoodApi::categoriaDaPizza`), senão dá 409. Vai sempre o cadastro completo (PUT), com preço e
   pausa de cada sabor, só quando algo muda. Códigos únicos (`DZ-S<pizza>-<sabor>`, `DZ-B<pizza>-<borda>`), porque o iFood junta
   produtos com o mesmo código. Foto só da pizza, não de cada sabor. `tests/unit/ifood-pizza.php`.
 - Pizza no pedido (formato visto no pedido real #7732, 24/12/2026): cada tamanho e quantidade de sabores vem com um id de item que
