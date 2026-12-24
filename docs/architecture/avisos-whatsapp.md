@@ -16,7 +16,7 @@ Gerência > Integrações > WhatsApp) a cada etapa do pedido, sempre com o link 
 
 Textos em `Services/Pedidos/AvisosWhatsApp::mensagem()` (testados em `tests/unit/entrega.php`).
 O gerente liga/desliga cada etapa na seção **Avisos automáticos para os clientes** da tela do WhatsApp
-(`POST /{slug}/gerencia/integracoes/whatsapp/avisos`, com CSRF e log de auditoria). Sem configuração salva, todas ficam ligadas.
+(`POST /{slug}/gerencia/integracoes/whatsapp/avisos`, com CSRF e log de auditoria). Loja nova começa com menos etapas ([whatsapp-cuidados.md](whatsapp-cuidados.md)).
 A mesma tela mostra os **últimos avisos** (Enviado, Na fila, Não precisou, Não enviado e o motivo).
 
 ## Fila (transactional outbox)

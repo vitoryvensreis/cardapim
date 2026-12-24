@@ -243,6 +243,9 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                 <h2 id="titulo-avisos"><?= Icon::svg('bell') ?>Avisos automáticos para os clientes</h2>
                 <p>Quando o pedido do cardápio online muda de etapa, o cliente recebe uma mensagem deste WhatsApp, com o link para acompanhar. Escolha quais avisos mandar.</p>
             </div>
+            <?php foreach ($whatsapps as $w): if (($ate = \Cardapim\Services\Pedidos\AvisosWhatsApp::freio($w)) !== null): ?>
+                <div class="notice notice-warning"><?= Icon::svg('circle-exclamation-point') ?><div><p>Vários avisos seguidos falharam, então os envios pausaram até <?= $e(date('H:i', (int) strtotime($ate))) ?> para proteger o número. Confira se o WhatsApp funciona no celular da loja.</p></div></div>
+            <?php endif; endforeach; ?>
             <?php if (!$conectado): ?>
                 <p class="avisos-nota"><?= Icon::svg('info', 'icon-sm') ?>Os avisos só saem com o WhatsApp conectado. Se ele cair, os avisos esperam e são enviados quando voltar (por até 1 hora).</p>
             <?php endif; ?>
@@ -257,6 +260,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                         </label>
                     <?php endforeach; ?>
                 </fieldset>
+                <?= Campo::alternador('pronto_so_retirada', 'Na entrega, não mandar o aviso "Pronto"', 'O cliente já recebe "Saiu para entrega" em seguida. Menos mensagens, menos chance de o número ser bloqueado.', !empty($prontoSoRetirada)) ?>
                 <?php if (count($whatsapps) === 2): ?>
                     <?= Campo::selecao(['nome' => 'avisos_canal', 'rotulo' => 'Por qual número avisar', 'valor' => $avisosCanal, 'icone' => 'message-circle',
                         'dica' => 'Pedido fechado com o bot continua na mesma conversa. Pelo oficial, a Meta pode cobrar o aviso.'],
@@ -267,6 +271,7 @@ $celular = $plataforma ? 'celular da plataforma' : 'celular do restaurante';
                 </div>
             </form>
 
+            <p class="texto-suave">Quem responde PARAR deixa de receber mensagens automáticas da loja, inclusive do bot, até escrever VOLTAR.<?php if ($sairam > 0): ?> Até agora: <?= $sairam === 1 ? '1 cliente' : (int) $sairam . ' clientes' ?>.<?php endif; ?></p>
             <h3 class="avisos-titulo">Últimos avisos</h3>
             <?php if (($avisosRecentes ?? []) === []): ?>
                 <p class="texto-suave">Nenhum aviso ainda. Eles aparecem aqui assim que chegar o próximo pedido pelo cardápio online.</p>

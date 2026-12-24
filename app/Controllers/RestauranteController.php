@@ -106,7 +106,10 @@ final class RestauranteController
             return $restaurante;
         }
         try {
-            $config = (new \Cardapim\Services\Pedidos\CheckoutPublico(Database::connect()))->config($restaurante['id']);
+            $db = Database::connect();
+            $config = (new \Cardapim\Services\Pedidos\CheckoutPublico($db))->config($restaurante['id']);
+            $avisa = (new \Cardapim\Repositories\Gerencia\IntegracaoRepository($db))->whatsapps((int) $restaurante['id']) !== []
+                && \Cardapim\Services\Pedidos\AvisosWhatsApp::ligados($db, (int) $restaurante['id']) !== [];
         } catch (\Throwable $exception) {
             error_log('[Cardapim] Finalizar pedido indisponivel: ' . get_class($exception));
             return $this->erroTemporario();
@@ -118,6 +121,7 @@ final class RestauranteController
             'seo' => ['titulo' => $restaurante['nome'] . ' · Cardápio online', 'imagem' => $this->imagemDoLink($restaurante)],
             'restaurante' => $restaurante,
             'config' => $config,
+            'avisaWhatsApp' => $avisa,
             'voltar' => ['/' . $restaurante['slug'], 'Voltar ao cardápio'],
             'topoFixo' => true,
             'pageScripts' => ['js/checkout.js'],

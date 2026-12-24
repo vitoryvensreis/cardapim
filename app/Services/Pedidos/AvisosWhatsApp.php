@@ -13,6 +13,7 @@ use Cardapim\Repositories\Gerencia\IntegracaoRepository;
 use Cardapim\Services\Gerencia\Integracoes\BaseIntegracao;
 use Cardapim\Shared\Numero;
 use Cardapim\Services\WhatsApp\FilaWhatsApp;
+use Cardapim\Services\WhatsApp\SaidaWhatsApp;
 use Cardapim\Services\WhatsApp\WhatsAppOficial;
 use PDO;
 use PDOException;
@@ -38,6 +39,18 @@ final class AvisosWhatsApp
         'cancelado' => ['Cancelado', 'Avisa o cancelamento e o motivo.'],
     ];
 
+    /** Loja nova: menos mensagens por pedido, para o cliente nao se incomodar. A loja muda na tela. */
+    private const PADRAO = ['recebido', 'agendado', 'pronto', 'saiu_entrega', 'cancelado', self::SO_RETIRADA];
+    /** Opcao guardada junto dos eventos: na entrega, "Pronto" nao sai, porque logo vem "Saiu para entrega". */
+    private const SO_RETIRADA = 'pronto_so_retirada';
+
+    /** Pelo QR Code: segundos entre um aviso e outro e maximo por hora. O que passar espera na fila. */
+    private const INTERVALO_SEGUNDOS = 5;
+    private const MAX_POR_HORA = 300;
+    /** Freio: tantas falhas seguidas pausam os avisos daquele numero, em vez de insistir. */
+    private const FREIO_FALHAS = 5;
+    private const FREIO_MINUTOS = 30;
+
     private const ORDEM = ['aguardando_pagamento' => 0, 'recebido' => 1, 'agendado' => 1.5, 'em_preparo' => 2, 'pronto' => 3, 'saiu_entrega' => 4, 'concluido' => 5, 'cancelado' => 5];
     private const ESPERA_MINUTOS = [1, 3, 10, 30];
     private const MAX_TENTATIVAS = 5;
@@ -46,26 +59,30 @@ final class AvisosWhatsApp
     /** @var array<int,true> restaurantes com envio marcado para o fim desta requisicao */
     private static array $agendados = [];
 
-    /** Eventos ligados no restaurante (sem configuracao = todos). @return list<string> */
+    /** Eventos ligados no restaurante (sem configuracao = PADRAO). @return list<string> */
     public static function ligados(PDO $db, int $idRestaurante): array
     {
-        try {
-            $q = $db->prepare('SELECT eventos FROM restaurante_avisos_whatsapp WHERE id_restaurante = ?');
-            $q->execute([$idRestaurante]);
-            $v = $q->fetchColumn();
-        } catch (Throwable) {
-            $v = false;
-        }
-        if ($v === false) {
-            return array_keys(self::EVENTOS);
-        }
-        return array_values(array_intersect(array_keys(self::EVENTOS), explode(',', (string) $v)));
+        return array_values(array_intersect(array_keys(self::EVENTOS), self::escolha($db, $idRestaurante)));
+    }
+
+    public static function prontoSoRetirada(PDO $db, int $idRestaurante): bool
+    {
+        return in_array(self::SO_RETIRADA, self::escolha($db, $idRestaurante), true);
+    }
+
+    /** @return list<string> */
+    private static function escolha(PDO $db, int $idRestaurante): array
+    {
+        $q = $db->prepare('SELECT eventos FROM restaurante_avisos_whatsapp WHERE id_restaurante = ?');
+        $q->execute([$idRestaurante]);
+        $v = $q->fetchColumn();
+        return $v === false ? self::PADRAO : explode(',', (string) $v);
     }
 
     /** @param list<string> $eventos */
-    public static function salvarLigados(PDO $db, int $idRestaurante, array $eventos): void
+    public static function salvarLigados(PDO $db, int $idRestaurante, array $eventos, bool $prontoSoRetirada = false): void
     {
-        $lista = implode(',', array_values(array_intersect(array_keys(self::EVENTOS), $eventos)));
+        $lista = implode(',', [...array_intersect(array_keys(self::EVENTOS), $eventos), ...($prontoSoRetirada ? [self::SO_RETIRADA] : [])]);
         $agora = date('Y-m-d H:i:s');
         $u = $db->prepare('UPDATE restaurante_avisos_whatsapp SET eventos = ?, atualizado_em = ? WHERE id_restaurante = ?');
         $u->execute([$lista, $agora, $idRestaurante]);
@@ -96,7 +113,8 @@ final class AvisosWhatsApp
             if ($p === false || preg_match('/\A[0-9]{10,11}\z/', (string) $p['cliente_whatsapp']) !== 1) {
                 return false;
             }
-            if (!in_array($evento, self::ligados($db, $idRestaurante), true)) {
+            $escolha = self::escolha($db, $idRestaurante);
+            if (!in_array($evento, $escolha, true) || ($evento === 'pronto' && $p['tipo'] !== 'retirada' && in_array(self::SO_RETIRADA, $escolha, true))) {
                 return false;
             }
             // Cancelamento de pedido que nunca foi confirmado (Pix nao pago): o cliente ja viu na tela.
@@ -142,7 +160,7 @@ final class AvisosWhatsApp
                     return $loja . "\nRecebemos sua solicitação de agendamento " . $n . '. Aguarde nosso aceite. Acompanhe: ' . $link;
                 }
                 return $loja . "\n" . ($nome !== '' ? 'Olá, ' . $nome . '! ' : '') . 'Recebemos seu pedido ' . $n . '. Vamos avisar por aqui a cada etapa.'
-                    . "\n\nAcompanhe: " . $link;
+                    . "\n\nAcompanhe: " . $link . "\n\nPara não receber avisos, responda PARAR.";
             case 'agendado':
                 return $loja . "\nSua encomenda " . $n . ' foi confirmada para ' . date('d/m/Y H:i', (int) strtotime((string) $p['agendado_para'])) . '. Acompanhe: ' . $link;
             case 'em_preparo':
@@ -253,6 +271,15 @@ final class AvisosWhatsApp
                 self::fechar($db, (int) $a['id'], 'falhou', 'Envio interrompido; resultado incerto. Não repetido automaticamente.');
                 continue;
             }
+            $canal = ($a['origem'] === 'whatsapp' ? self::canalDaConversa($db, $idRestaurante, (string) $a['cliente_whatsapp'], $emUso) : null)
+                ?? (isset($emUso[$padrao]) ? $padrao : (string) array_key_first($emUso));
+            $integracao = $emUso[$canal] ?? null;
+            $esperar = $integracao === null ? null : self::esperar($db, $idRestaurante, $canal, $integracao);
+            if ($esperar !== null) {
+                // Segue na fila sem gastar tentativa, e sem segurar os avisos do outro numero da loja.
+                $db->prepare("UPDATE pedido_avisos SET proxima_tentativa_em = ? WHERE id = ? AND status = 'pendente'")->execute([$esperar, (int) $a['id']]);
+                continue;
+            }
             $tentativa = (int) $a['tentativas'] + 1;
             $espera = self::ESPERA_MINUTOS[min($tentativa - 1, count(self::ESPERA_MINUTOS) - 1)];
             // Reserva o aviso (duas telas ao mesmo tempo nao mandam duas vezes).
@@ -269,9 +296,6 @@ final class AvisosWhatsApp
                 self::fechar($db, (int) $a['id'], 'ignorado', 'O pedido já passou desta etapa.');
                 continue;
             }
-            $canal = ($a['origem'] === 'whatsapp' ? self::canalDaConversa($db, $idRestaurante, (string) $a['cliente_whatsapp'], $emUso) : null)
-                ?? (isset($emUso[$padrao]) ? $padrao : (string) array_key_first($emUso));
-            $integracao = $emUso[$canal] ?? null;
             $sessao = $integracao['dados']['sessao'] ?? null;
             $token = $integracao === null ? null : ($repo->credenciais($idRestaurante, $canal)['token'] ?? null);
             $envio = $api ?? WhatsAppProvedores::daIntegracao($integracao['dados'] ?? []);
@@ -280,8 +304,12 @@ final class AvisosWhatsApp
                 self::falhou($db, (int) $a['id'], $tentativa, 'O WhatsApp do restaurante está desconectado.');
                 continue;
             }
+            if (SaidaWhatsApp::telefoneSaiu($db, $idRestaurante, (string) $a['cliente_whatsapp'])) {
+                self::fechar($db, (int) $a['id'], 'ignorado', 'O cliente pediu para não receber mensagens.');
+                continue;
+            }
             // Persiste a intenção antes da chamada externa. Uma queda não deve causar reenvio cego.
-            $db->prepare("UPDATE pedido_avisos SET ultimo_erro = ? WHERE id = ?")->execute([self::RESERVA_ENVIO, (int) $a['id']]);
+            $db->prepare("UPDATE pedido_avisos SET ultimo_erro = ?, canal = ? WHERE id = ?")->execute([self::RESERVA_ENVIO, $canal, (int) $a['id']]);
             try {
                 if ($envio instanceof MetaOficialApi) {
                     WhatsAppOficial::enviarAviso($db, $idRestaurante, $envio, $sessao, $token, $a);
@@ -300,8 +328,53 @@ final class AvisosWhatsApp
                 self::fechar($db, (int) $a['id'], 'falhou', 'Falha inesperada; resultado do envio incerto. Não repetido automaticamente.');
                 error_log('[Cardapim] Aviso de WhatsApp: ' . get_class($erro));
             }
+            $emUso = self::frear($db, $idRestaurante, $canal, $emUso);
         }
         return $enviados;
+    }
+
+    /** Quando tentar de novo: freio puxado ou, pelo QR Code com a fila propria rodando, ritmo de envio. null = pode enviar. @param array<string,mixed> $integracao */
+    private static function esperar(PDO $db, int $loja, string $canal, array $integracao): ?string
+    {
+        if (($freio = self::freio($integracao)) !== null) {
+            return $freio;
+        }
+        if ($canal !== 'whatsapp' || !FilaWhatsApp::vivo($loja)) {
+            return null; // sem a fila propria nao ha quem volte em segundos: segue como antes
+        }
+        $q = $db->prepare("SELECT MAX(enviado_em), COUNT(*) FROM pedido_avisos WHERE id_restaurante = ? AND canal = ? AND status = 'enviado' AND criado_em >= ? AND enviado_em >= ?");
+        $q->execute([$loja, $canal, date('Y-m-d H:i:s', time() - 6 * 3600), date('Y-m-d H:i:s', time() - 3600)]);
+        [$ultimo, $total] = $q->fetch(PDO::FETCH_NUM);
+        if ((int) $total >= self::MAX_POR_HORA) {
+            return date('Y-m-d H:i:s', time() + 60);
+        }
+        $livre = $ultimo === null ? 0 : (int) strtotime((string) $ultimo) + self::INTERVALO_SEGUNDOS;
+        return $livre > time() ? date('Y-m-d H:i:s', $livre) : null;
+    }
+
+    /** Hora em que os avisos deste numero voltam; null = nao estao pausados. @param array<string,mixed> $integracao */
+    public static function freio(array $integracao): ?string
+    {
+        $ate = $integracao['dados']['avisos_pausados_ate'] ?? null;
+        return is_string($ate) && $ate > date('Y-m-d H:i:s') ? $ate : null;
+    }
+
+    /** Pausa o numero quando os ultimos avisos falharam em seguida. @param array<string,array<string,mixed>> $emUso @return array<string,array<string,mixed>> */
+    private static function frear(PDO $db, int $loja, string $canal, array $emUso): array
+    {
+        $q = $db->prepare("SELECT status FROM pedido_avisos WHERE id_restaurante = ? AND canal = ? AND status IN ('enviado', 'falhou') AND criado_em >= ? ORDER BY id DESC LIMIT " . self::FREIO_FALHAS);
+        $q->execute([$loja, $canal, date('Y-m-d H:i:s', time() - 2 * 3600)]);
+        $ultimos = $q->fetchAll(PDO::FETCH_COLUMN);
+        if (count($ultimos) < self::FREIO_FALHAS || in_array('enviado', $ultimos, true)) {
+            return $emUso;
+        }
+        $repo = new IntegracaoRepository($db);
+        $dados = $repo->buscar($loja, $canal)['dados'];
+        $dados['avisos_pausados_ate'] = date('Y-m-d H:i:s', time() + self::FREIO_MINUTOS * 60);
+        $repo->salvar($loja, $canal, ['dados' => $dados]);
+        error_log('[Deliveryzim] Avisos da loja ' . $loja . ' pausados: falhas seguidas (' . $canal . ').');
+        $emUso[$canal]['dados'] = $dados;
+        return $emUso;
     }
 
     /** Ultimos avisos do restaurante (tela do gerente). @return list<array<string,mixed>> */

@@ -180,7 +180,7 @@ final class IntegracoesController extends BaseGerencia
         }
         $escolhidos = array_values(array_filter((array) ($_POST['avisos'] ?? []), 'is_string'));
         $antes = AvisosWhatsApp::ligados($this->db, (int) $this->restaurante['id']);
-        AvisosWhatsApp::salvarLigados($this->db, (int) $this->restaurante['id'], $escolhidos);
+        AvisosWhatsApp::salvarLigados($this->db, (int) $this->restaurante['id'], $escolhidos, $this->post('pronto_so_retirada') === '1');
         AvisosWhatsApp::salvarCanal($this->db, (int) $this->restaurante['id'], $this->post('avisos_canal'));
         $depois = AvisosWhatsApp::ligados($this->db, (int) $this->restaurante['id']);
         $nomes = static fn (array $l): string => $l === [] ? 'nenhum' : implode(', ', array_map(static fn (string $e): string => AvisosWhatsApp::EVENTOS[$e][0], $l));
@@ -235,6 +235,8 @@ final class IntegracoesController extends BaseGerencia
             'qrPermitido' => $this->qrPermitido(),
             'whatsapps' => (new IntegracaoRepository($this->db))->whatsapps((int) $this->restaurante['id']),
             'avisosCanal' => AvisosWhatsApp::canal($this->db, (int) $this->restaurante['id']),
+            'prontoSoRetirada' => AvisosWhatsApp::prontoSoRetirada($this->db, (int) $this->restaurante['id']),
+            'sairam' => \Cardapim\Services\WhatsApp\SaidaWhatsApp::total($this->db, (int) $this->restaurante['id']),
             'avisosLigados' => AvisosWhatsApp::ligados($this->db, (int) $this->restaurante['id']),
             'avisosRecentes' => AvisosWhatsApp::recentes($this->db, (int) $this->restaurante['id']),
             'saudacao' => SaudacaoWhatsApp::configuracao($this->db, (int) $this->restaurante['id']),

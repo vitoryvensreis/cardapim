@@ -86,6 +86,9 @@ final class VisaoGeralService
             if ($w['status'] === 'erro') {
                 return $w['ultimo_erro'] ?? 'O WhatsApp da loja está desconectado.';
             }
+            if (($ate = \Cardapim\Services\Pedidos\AvisosWhatsApp::freio($w)) !== null) {
+                return 'Vários avisos falharam e os envios pausaram até ' . date('H:i', (int) strtotime($ate)) . '. Confira se o WhatsApp funciona no celular.';
+            }
         }
         return null;
     }

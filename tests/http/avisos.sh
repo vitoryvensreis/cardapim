@@ -71,7 +71,9 @@ curl -s -b "$gj" "$g/integracoes/whatsapp/estado" -o "$tmp/estado.json"
 esperar "WhatsApp do restaurante conectado" "$(json "$tmp/estado.json" estado)" "conectado"
 curl -s -b "$gj" "$g/integracoes/whatsapp" -o "$tmp/wpp.html"
 contem "tela mostra os avisos automaticos" "$tmp/wpp.html" 'Avisos automáticos para os clientes'
-contem "todos os avisos ligados por padrao" "$tmp/wpp.html" 'value="saiu_entrega" checked'
+contem "loja nova avisa a saida para entrega" "$tmp/wpp.html" 'value="saiu_entrega" checked'
+nao_contem "loja nova manda menos avisos" "$tmp/wpp.html" 'value="em_preparo" checked'
+enviar "$gj" "$g/integracoes/whatsapp/avisos" "$g/integracoes/whatsapp" avisos[]=recebido avisos[]=agendado avisos[]=em_preparo avisos[]=pronto avisos[]=saiu_entrega avisos[]=concluido avisos[]=cancelado >/dev/null
 esperar "codigo de conexao exige a sessao (CSRF)" "$(curl -s -o /dev/null -b "$gj" -w '%{http_code}' -d telefone=85988811631 "$g/integracoes/whatsapp/codigo")" "401"
 esperar "codigo de conexao: sessao ja conectada recusa com aviso" "$(enviar "$gj" "$g/integracoes/whatsapp/codigo" "$g/integracoes/whatsapp" telefone=85988811631 | cut -d' ' -f1)" "422"
 contem "codigo de conexao: orienta gerar novo QR Code" "$tmp/resp.html" 'QR Code'
