@@ -62,7 +62,7 @@ $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']),
                         <ul class="ifood-itens">
                             <?php foreach ($cat['produtos'] as $p): [$classe, $icone, $rotulo] = $situacoes[$p['situacao']] ?? $situacoes['nao']; ?>
                                 <li class="ifood-publicar-item">
-                                    <input type="checkbox" id="pub-<?= (int) $p['id'] ?>" name="produtos[]" value="<?= (int) $p['id'] ?>"<?= $p['por_unidade'] && empty($p['meio']) ? '' : ' disabled' ?>>
+                                    <input type="checkbox" id="pub-<?= (int) $p['id'] ?>" name="produtos[]" value="<?= (int) $p['id'] ?>"<?= $p['por_unidade'] && ($p['traducao']['situacao'] ?? '') !== 'nao' ? '' : ' disabled' ?>>
                                     <?php if ($p['imagem']): ?>
                                         <img src="<?= $e(MidiaUrl::publica((string) $p['imagem'])) ?>" alt="" width="56" height="56" loading="lazy">
                                     <?php else: ?>
@@ -70,7 +70,7 @@ $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']),
                                     <?php endif; ?>
                                     <label for="pub-<?= (int) $p['id'] ?>">
                                         <strong><?= $e($p['nome']) ?></strong>
-                                        <small><?= $e($p['preco']) ?><?= $p['por_unidade'] && empty($p['meio']) && $p['preco_ifood'] !== $p['preco'] ? ' · No iFood: ' . $e($p['preco_ifood']) : '' ?><?= $p['grupos'] !== [] ? ' · Complementos: ' . $e(implode(', ', $p['grupos'])) : '' ?></small>
+                                        <small><?= $e(!empty($p['meio']) ? ($p['faixa_pizza'] !== '' ? 'Pizza · ' . $p['faixa_pizza'] : 'Pizza') : $p['preco']) ?><?= $p['por_unidade'] && empty($p['meio']) && $p['preco_ifood'] !== $p['preco'] ? ' · No iFood: ' . $e($p['preco_ifood']) : '' ?><?= $p['grupos'] !== [] ? ' · Complementos: ' . $e(implode(', ', $p['grupos'])) : '' ?></small>
                                         <?php $tr = $p['traducao'] ?? ['situacao' => 'pronto', 'motivos' => []]; ?>
                                         <small class="ifood-traducao is-<?= $e($tr['situacao']) ?>"><?= Icon::svg(['pronto' => 'circle-check', 'ajuste' => 'circle-exclamation-point', 'nao' => 'circle-x'][$tr['situacao']] ?? 'info', 'icon-sm') ?><?= ['pronto' => 'Pronto para o iFood', 'ajuste' => 'Vai com ajuste', 'nao' => 'Não dá para publicar por aqui'][$tr['situacao']] ?? '' ?></small>
                                         <?php foreach ($tr['motivos'] as $motivo): ?><small<?= $tr['situacao'] === 'nao' ? ' class="texto-alerta"' : '' ?>><?= $e($motivo) ?></small><?php endforeach; ?>

@@ -315,7 +315,7 @@ $linhaFicha = static function (string $idInsumo, string $qtd, string $flag = '1'
                         </label>
                     </fieldset>
                     <?php if (isset($erros['meio_regra'])): ?><p class="field-msg ficha-erro" role="alert"><?= $e($erros['meio_regra']) ?></p><?php endif; ?>
-                    <p class="meio-aviso"><?= Icon::svg('info', 'icon-sm') ?><span>Produto Meio a Meio <strong>não é publicado no iFood</strong> por aqui. Monte a pizza direto no Portal do Parceiro do iFood: os pedidos chegam aqui e baixam o estoque dos sabores.</span></p>
+                    <p class="meio-aviso"><?= Icon::svg('info', 'icon-sm') ?><span>Vende pelo iFood? Este produto vai como <strong>pizza do iFood</strong>, em Integrações, iFood, Publicar. Lá o preço é sempre o do sabor mais caro.</span></p>
                 </div>
             </section>
         <?php endif; ?>

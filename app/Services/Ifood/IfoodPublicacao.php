@@ -22,6 +22,7 @@ use PDO;
  * - preco do item e do complemento mudam SO por PATCH (/items/price, /options/price);
  * - pausa do complemento por PATCH (/options/status); a do item segue pelo estoque (IfoodCatalogo);
  * - nome, descricao, foto e grupos mudam pelo cadastro do item (PUT /items), com o preco do ultimo envio.
+ * Meio a Meio vai como pizza oficial (PizzaIfood), sempre pelo cadastro completo.
  * Tudo que falha fica com o motivo na tela e e tentado de novo pela rotina bin/ifood.php (espera crescente).
  */
 final class IfoodPublicacao
@@ -29,9 +30,6 @@ final class IfoodPublicacao
     private readonly IfoodVinculoRepository $vinculos;
     /** @var array<int,float>|null preco proprio por produto (lido uma vez por envio) */
     private ?array $proprios = null;
-
-    /** Produto Meio a Meio nao vai para o iFood por aqui (o modelo de pizza do iFood e outro). */
-    public const AVISO_MEIO = 'produto Meio a Meio não é publicado no iFood por aqui. Monte a pizza direto no Portal do Parceiro do iFood: os pedidos chegam aqui e baixam o estoque dos sabores.';
 
     public function __construct(private readonly PDO $db, private readonly int $idRestaurante)
     {
@@ -65,6 +63,7 @@ final class IfoodPublicacao
                 'id' => $id, 'nome' => $p['nome'], 'preco' => Numero::reais($p['preco']),
                 'preco_ifood' => Numero::reais(number_format(PrecoIfood::item((float) $p['preco'], $regraPreco, $proprios[$id] ?? null), 2, '.', '')),
                 'preco_regra' => number_format(PrecoIfood::item((float) $p['preco'], $regraPreco), 2, ',', ''),
+                'faixa_pizza' => isset($meios[$id]) ? PizzaIfood::faixa($grupos[$id] ?? [], $regraPreco, (float) $p['preco']) : '',
                 'preco_proprio' => isset($proprios[$id]) ? number_format($proprios[$id], 2, ',', '') : '',
                 'imagem' => $p['imagem_path'],
                 'por_unidade' => $p['unidade_venda'] === 'un',
@@ -92,12 +91,7 @@ final class IfoodPublicacao
             return $saida;
         }
         $token = $conta->token();
-        $meios = $this->meios(array_keys($produtos));
         foreach ($produtos as $id => $p) {
-            if (isset($meios[$id])) {
-                $saida['erros'][] = $p['nome'] . ': ' . self::AVISO_MEIO;
-                continue;
-            }
             if ($p['unidade_venda'] !== 'un') {
                 $saida['erros'][] = $p['nome'] . ': produto vendido por quilo ou litro ainda não pode ser publicado no iFood por aqui.';
                 continue;
@@ -170,7 +164,7 @@ final class IfoodPublicacao
     private function publicarProduto(IfoodConta $conta, string $token, array $p, bool $forcar): int
     {
         if ($this->meios([(int) $p['id']]) !== []) {
-            throw new IntegracaoErro(self::AVISO_MEIO, 422);
+            return $this->publicarPizza($conta, $token, $p, $forcar);
         }
         $api = $conta->api();
         $loja = (string) $conta->loja();
@@ -313,6 +307,49 @@ final class IfoodPublicacao
             }
         }
         return $chamadas;
+    }
+
+    /**
+     * Meio a Meio vira o item PIZZA do iFood (PizzaIfood). O cadastro vai sempre completo no PUT, com preco e pausa de cada
+     * sabor e borda; so reenvia quando algo mudou (hash). Os ids dos sabores saem do id do item: reenviar nunca duplica.
+     * @param array<string,mixed> $p
+     * @return int chamadas feitas ao iFood (0 = nada mudou)
+     */
+    private function publicarPizza(IfoodConta $conta, string $token, array $p, bool $forcar): int
+    {
+        $api = $conta->api();
+        $loja = (string) $conta->loja();
+        $id = (int) $p['id'];
+        $grupos = Complementos::carregar($this->db, $this->idRestaurante, [$id])[$id] ?? [];
+        $avaliacao = PizzaIfood::avaliar($grupos);
+        if ($avaliacao['situacao'] === 'nao') {
+            throw new IntegracaoErro($avaliacao['motivos'][0], 422);
+        }
+        $disp = (new DisponibilidadeProdutos($this->db))->verificar($this->idRestaurante, [$id])[$id] ?? ['disponivel' => false];
+        $status = $disp['disponivel'] ? 'AVAILABLE' : 'UNAVAILABLE';
+        $item = $this->vinculos->buscar('item', $id);
+        if ($item === null) {
+            $this->vinculos->salvar('item', $id, ['ifood_id' => IfoodApi::uuid(), 'ifood_produto_id' => IfoodApi::uuid(), 'status' => 'pendente']);
+            $item = (array) $this->vinculos->buscar('item', $id);
+        }
+        $codigo = $p['codigo'] !== null && $p['codigo'] !== '' ? (string) $p['codigo'] : 'DZ-P' . $id;
+        $montar = static fn (?string $foto): array => PizzaIfood::montar($p, $grupos, $conta->regraPreco(), (string) $item['ifood_id'], (string) $item['ifood_produto_id'], $codigo, $foto);
+        // A foto entra no hash pelo caminho daqui: o do iFood so existe depois do envio.
+        $hash = sha1((string) json_encode($montar($p['imagem_path'])));
+        if (!$forcar && $item['hash_cadastro'] === $hash && $item['status'] === 'publicado') {
+            return 0;
+        }
+        $foto = $this->imagem($api, $token, $loja, 'item', $id, $p['imagem_path'], $item);
+        // A loja so pode ter UMA categoria de pizza: usa a que ja existe; sem nenhuma, o iFood cria sozinho.
+        $categoria = $api->categoriaPizza($token, $loja);
+        $api->salvarItem($token, $loja, ['item' => array_filter([
+            'id' => $item['ifood_id'], 'type' => 'PIZZA', 'categoryId' => $categoria, 'productId' => $item['ifood_produto_id'], 'status' => $status,
+            'price' => self::preco(0.0), 'externalCode' => $codigo, 'index' => (int) ($p['ordem'] ?? 0),
+        ], static fn ($v): bool => $v !== null)] + $montar($foto['caminho']));
+        $this->vinculos->salvar('item', $id, ['hash_cadastro' => $hash, 'status' => 'publicado', 'ultimo_erro' => null, 'tentativas' => 0, 'proxima_em' => null,
+            'publicado_em' => date('Y-m-d H:i:s'), 'enviado_preco' => '0.00', 'enviado_status' => $status]);
+        $this->ligarAoEstoque($item, $p, $codigo, 0.0, $status);
+        return $foto['enviou'] ? 3 : 2;
     }
 
     /** Categoria do produto no iFood (cria na primeira vez). Produto sem categoria vai para "Outros". */

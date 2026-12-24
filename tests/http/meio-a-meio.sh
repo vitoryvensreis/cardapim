@@ -65,7 +65,7 @@ curl -s -b "$gj" "$g/estoque/produtos/$meio" -o "$tmp/ficha.html"
 contem "ficha mostra o Meio a Meio ligado" "$tmp/ficha.html" 'name="meio_ativo" value="1" data-meio-ativo checked'
 contem "ficha guarda os sabores" "$tmp/ficha.html" "name=\"meio_sabores\[\]\" value=\"$p2\" checked"
 contem "ficha guarda a regra" "$tmp/ficha.html" 'name="meio_regra" value="fracionado" checked'
-contem "ficha avisa que nao vai para o iFood" "$tmp/ficha.html" 'não é publicado no iFood'
+contem "ficha explica a pizza no iFood" "$tmp/ficha.html" 'pizza do iFood'
 
 echo "Garcom lanca o Meio a Meio"
 curl -s -b "$wj" "$w/comandas/$comanda" -o "$tmp/com.html"

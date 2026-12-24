@@ -303,6 +303,13 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
 - Preço próprio do produto no iFood: campo na tela Publicar (`POST /integracoes/ifood/publicar/precos`; o botão Publicar também
   salva o que foi digitado). Tabela `ifood_precos` (migration `20261229100000_ifood_precos.php`, só cria a tabela). Vale mais que
   a regra, vai sem arredondar e fica fixo até o gerente mudar; em branco, segue a regra. Complementos seguem só a regra.
+- **Meio a Meio publicado como pizza oficial** (`PizzaIfood`, tela Publicar): um produto = um item `PIZZA` com SIZE (um tamanho,
+  `fractions` = mínimo a máximo de sabores), CRUST ("Tradicional"), EDGE (grupo de complementos com "borda" no nome) e TOPPING.
+  Cada sabor leva o preço da pizza inteira; na regra "preço personalizado" o preço vai no tamanho. Loja com média vê um aviso com
+  exemplo. Outros grupos não existem na pizza do iFood: opcional avisa, obrigatório impede. A loja só pode ter **uma** categoria de
+  pizza: usa a existente (`IfoodApi::categoriaPizza`) ou deixa o iFood criar. Vai sempre o cadastro completo (PUT), com preço e
+  pausa de cada sabor, só quando algo muda. Códigos únicos (`DZ-S<pizza>-<sabor>`, `DZ-B<pizza>-<borda>`), porque o iFood junta
+  produtos com o mesmo código. Foto só da pizza, não de cada sabor. `tests/unit/ifood-pizza.php`.
 - Pizza no pedido (formato visto no pedido real #7732, 24/12/2026): cada tamanho e quantidade de sabores vem com um id de item que
   não está no cardápio; as opções são "Massa X + Borda Y" (uma só) e "1/2 Sabor" (sabor repetido = duas linhas). Sem ligação por id,
   código ou nome, `ImportarPedidoIfood::meioPelosSabores` acha o Meio a Meio pelos sabores; com vários possíveis decide pelo nome

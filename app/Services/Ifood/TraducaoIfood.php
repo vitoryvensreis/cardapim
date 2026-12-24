@@ -22,7 +22,11 @@ final class TraducaoIfood
     public static function avaliar(array $p, bool $meio, ?array $combo, array $grupos): array
     {
         if ($meio) {
-            return ['situacao' => 'nao', 'motivos' => ['Meio a Meio: monte a pizza no Portal do Parceiro do iFood. Os pedidos chegam aqui e baixam o estoque de cada sabor.']];
+            $r = PizzaIfood::avaliar($grupos);
+            if ($r['situacao'] !== 'nao' && empty($p['imagem_path'])) {
+                $r = ['situacao' => 'ajuste', 'motivos' => [...$r['motivos'], 'Sem foto: o iFood recomenda foto em todos os itens.']];
+            }
+            return $r;
         }
         if (($p['unidade_venda'] ?? 'un') !== 'un') {
             return ['situacao' => 'nao', 'motivos' => ['Vendido por quilo ou litro: o iFood de restaurante vende por unidade. Monte no Portal; o pedido já é reconhecido aqui.']];

@@ -120,6 +120,7 @@ jobs:
           php tests/unit/ifood-preco.php
           php tests/unit/ifood-negociacao.php
           php tests/unit/ifood-traducao.php
+          php tests/unit/ifood-pizza.php
           php tests/unit/ifood-pausas.php
           php tests/unit/ifood-fuso-pausas.php
           php tests/unit/smtp.php
