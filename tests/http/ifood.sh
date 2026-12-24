@@ -731,6 +731,7 @@ contem "catalogo vazio nao guarda linhas antigas" "$tmp/pagina.html" 'Nenhum ite
 curl -s -o /dev/null -H 'Content-Type: application/json' -d '{"modo":"normal"}' "$fake/_teste/catalogo"
 pagina "$gj" "$g/integracoes/ifood/cardapio" >/dev/null
 contem "itens remotos restaurados apos nova consulta" "$tmp/pagina.html" '<span>Itens no cardápio do iFood</span><strong>4</strong>'
+contem "pizzas publicadas voltam ligadas aos produtos" "$tmp/pagina.html" '2 de 4'
 
 enviar "$gj" "$g/integracoes/ifood" "$g/integracoes/ifood/desconectar" >/dev/null
 if (( falhas > 0 )); then

@@ -37,10 +37,17 @@ final class IfoodCatalogo
         }
 
         $novos = 0;
+        $publicados = $this->publicadosDaqui();
         $this->db->beginTransaction();
         try {
             foreach ($vistos as $item) {
-                $novos += $this->guardar($item['id'], $item['nome'], $item['codigo'], $item['produto'], $item['categoria'], $item['preco'], $item['status']) ? 1 : 0;
+                if ($this->guardar($item['id'], $item['nome'], $item['codigo'], $item['produto'], $item['categoria'], $item['preco'], $item['status'])) {
+                    $novos++;
+                    if (isset($publicados[$item['id']])) {
+                        $this->db->prepare("UPDATE ifood_itens SET id_produto = ?, vinculo = 'automatico' WHERE id_restaurante = ? AND ifood_item_id = ? AND id_produto IS NULL")
+                            ->execute([$publicados[$item['id']], $this->idRestaurante, $item['id']]);
+                    }
+                }
             }
 
             // ifood_itens e cache de catalogo, nao historico de pedidos: itens que
@@ -65,6 +72,22 @@ final class IfoodCatalogo
             throw $erro;
         }
         return ['total' => count($vistos), 'novos' => $novos, 'ligados' => $ligados];
+    }
+
+    /**
+     * Itens publicados por aqui: id no iFood => produto. O iFood demora ate alguns minutos para listar um item novo; se a tela
+     * for aberta antes, a linha some do cache e volta depois. Com isto ela volta ja ligada ao produto certo.
+     * @return array<string,int>
+     */
+    private function publicadosDaqui(): array
+    {
+        if (!IfoodPublicacao::disponivel($this->db)) {
+            return [];
+        }
+        $q = $this->db->prepare("SELECT v.ifood_id, p.id FROM ifood_catalogo_vinculos v JOIN produtos p ON p.id = v.id_local AND p.id_restaurante = v.id_restaurante
+            WHERE v.id_restaurante = ? AND v.tipo = 'item'");
+        $q->execute([$this->idRestaurante]);
+        return array_map('intval', $q->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 
     /** Grava ou atualiza um item do iFood. true = item novo. Se o iFood mostra outra situacao, envia de novo na proxima rodada. */
