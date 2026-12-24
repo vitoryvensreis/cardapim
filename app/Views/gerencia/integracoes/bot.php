@@ -26,6 +26,7 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
             <li><strong>Se o cliente preferir conversar,</strong> ele tira dúvidas, monta o pedido, pede o endereço e o pagamento e mostra o total com a entrega.</li>
             <li><strong>O cliente confirma o resumo</strong> e o pedido chega no caixa como sempre. Se algo falhar, ele recebe o link com a sacola pronta.</li>
             <li><strong>Pix pelo Asaas ligado?</strong> O bot pede o CPF, manda o QR Code e o código copia e cola na conversa, e avisa quando o pagamento cair.</li>
+            <li><strong>Mandaram áudio?</strong> Ele ouve, repete o que entendeu e segue o pedido. Se não entender, pede para escrever.</li>
             <li><strong>Loja fechada?</strong> Ele manda uma única mensagem avisando quando abre e só volta a responder no horário do Perfil.</li>
             <li><strong>Alguém da loja respondeu pelo celular?</strong> O bot sai da conversa por <?= BotWhatsApp::PAUSA_MINUTOS ?> minutos.</li>
         </ol>
@@ -89,6 +90,7 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
                 <?php endif; ?>
                 <?= Campo::selecao(['nome' => 'espera_max', 'rotulo' => 'Tempo para ver e responder', 'valor' => (string) $bot['espera_max'], 'icone' => 'clock',
                     'dica' => 'Varia a cada mensagem, até esse máximo. Com a conversa em andamento, responde em até 25 segundos para não perder a venda.'], BotWhatsApp::ESPERAS) ?>
+                <?= Campo::alternador('ouvir_audio', 'Ouvir áudios', 'O bot transforma o áudio em texto e responde. O áudio não fica guardado. Se não entender, pede para o cliente escrever.', $bot['ouvir_audio']) ?>
                 <?= Campo::areaTexto(['nome' => 'informacoes', 'rotulo' => 'Informações da loja', 'valor' => (string) $bot['informacoes'], 'opcional' => true, 'attrs' => ['maxlength' => 4000, 'rows' => 7], 'dica' => 'Uma por linha. Ex.: Temos estacionamento grátis. Aceitamos reservas para mais de 10 pessoas. Não coloque preços: eles vêm do cardápio.']) ?>
                 <?= Campo::areaTexto(['nome' => 'ignorar', 'rotulo' => 'Contatos que o bot não atende', 'valor' => (string) $bot['ignorar'], 'opcional' => true, 'attrs' => ['maxlength' => 4000, 'rows' => 4], 'dica' => 'Um número com DDD por linha: fornecedores, equipe e contatos pessoais.']) ?>
                 <div class="bloco-rodape"><button class="btn btn-primary" type="submit" data-submit-label="Salvando..."><?= Icon::svg('save', 'icon-sm') ?>Salvar informações</button></div>

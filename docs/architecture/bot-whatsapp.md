@@ -73,8 +73,18 @@ Gemini primeiro e Groq de reserva, pela chamada compatível com OpenAI. Chaves c
 
 `/{loja}#pedido=ID-QTD[-pPORCAO][-cOPCAO.QTD][-oOBSERVACAO]_...` Vai depois do `#`, então não chega aos logs. `cardapio.js` confere tudo com o cardápio atual e avisa se algum item ficou de fora; o servidor valida de novo no pedido.
 
+## Áudio
+
+1. O webhook grava só a **referência** do áudio em `bot_mensagens.audio` (nunca o arquivo) e a mensagem entra como `[áudio]`.
+2. O worker transcreve logo que chega, antes da hora de responder: no WAHA o arquivo dura 3 minutos (`WHATSAPP_FILES_LIFETIME`, padrão 180 s; não colocar 0).
+3. `IaConversa::transcrever` manda para a Groq (`whisper-large-v3`; se falhar, `whisper-large-v3-turbo`), em português e com os nomes do cardápio como vocabulário. Exige a chave da Groq em Painel > Integrações > Bot.
+4. O texto entra no lugar de `[áudio]` com `modelo = 'audio'`; a IA é avisada de que pode ter erro e repete o que entendeu.
+5. O áudio só passa pela memória. Na Meta é apagado na hora (`DELETE /{media_id}`); no WAHA não há esse comando e o servidor apaga sozinho.
+
+Não transcreveu (barulho, silêncio, mais de 2 minutos, mais de 30 áudios por hora no contato, Groq fora do ar ou `ouvir_audio` desligado): o bot pede para escrever. CPF falado nunca é usado: o bot pede para digitar.
+
 ## Ainda não faz
 
-Ler comprovante de Pix, ouvir áudio, alterar ou cancelar pedido já feito e fechar encomenda agendada.
+Ler comprovante de Pix, alterar ou cancelar pedido já feito e fechar encomenda agendada.
 
-Testes: `tests/integration/bot-whatsapp.php`, `tests/integration/bot-produtos-pix.php` e a seção "Bot do WhatsApp" de `tests/http/avisos.sh`.
+Testes: `tests/integration/bot-whatsapp.php`, `tests/integration/bot-produtos-pix.php`, `tests/integration/bot-audio.php` e a seção "Bot do WhatsApp" de `tests/http/avisos.sh`.

@@ -71,6 +71,51 @@ class IaConversa
             ->execute([self::CHAVE, $valor, 'IA do bot do WhatsApp (cifrada)']);
     }
 
+    /** Modelos de transcricao da Groq: o mais preciso e, se ele falhar ou estiver no limite, o rapido. */
+    private const TRANSCRICAO = ['whisper-large-v3', 'whisper-large-v3-turbo'];
+
+    /**
+     * Audio em texto (portugues). $vocabulario: nomes dos produtos, para a IA acertar a grafia. '' = nao deu para entender.
+     * @return array{texto:string, segundos:float}
+     * @throws IntegracaoErro sem chave da Groq ou nenhum modelo respondeu
+     */
+    public function transcrever(string $audio, string $vocabulario = ''): array
+    {
+        $chave = $this->contas['groq']['chave'] ?? throw new IntegracaoErro('Transcrição de áudio sem chave da Groq.');
+        $url = rtrim(Config::get('BOT_IA_URL_GROQ', self::PROVEDORES['groq'][1]), '/') . '/audio/transcriptions';
+        $status = 0;
+        foreach (self::TRANSCRICAO as $modelo) {
+            try {
+                $r = $this->http->arquivo($url, ['model' => $modelo, 'language' => 'pt', 'temperature' => '0', 'response_format' => 'verbose_json'] + ($vocabulario !== '' ? ['prompt' => $vocabulario] : []),
+                    ['campo' => 'file', 'nome' => 'audio.ogg', 'tipo' => 'audio/ogg', 'dados' => $audio], ['Authorization' => 'Bearer ' . $chave]);
+            } catch (ErroHttp) {
+                continue;
+            }
+            $d = $r->json();
+            $status = $r->status;
+            if ($r->ok() && is_string($d['text'] ?? null)) {
+                return ['texto' => self::falaClara($d), 'segundos' => (float) ($d['duration'] ?? 0)];
+            }
+        }
+        throw new IntegracaoErro('Transcrição de áudio: a Groq não respondeu (código ' . $status . ').');
+    }
+
+    /** Em silencio ou barulho o modelo inventa frases: so fica o trecho com fala de verdade. @param array<string,mixed> $d */
+    private static function falaClara(array $d): string
+    {
+        $trechos = is_array($d['segments'] ?? null) ? array_filter($d['segments'], 'is_array') : [];
+        if ($trechos === []) {
+            return trim((string) $d['text']);
+        }
+        $texto = '';
+        foreach ($trechos as $t) {
+            if ((float) ($t['no_speech_prob'] ?? 0) < 0.6 && (float) ($t['avg_logprob'] ?? 0) > -1.0 && (float) ($t['compression_ratio'] ?? 1) < 2.6) {
+                $texto .= ' ' . trim((string) ($t['text'] ?? ''));
+            }
+        }
+        return trim($texto);
+    }
+
     /** @return list<string> provedores com chave, na ordem de uso */
     public function provedores(): array
     {

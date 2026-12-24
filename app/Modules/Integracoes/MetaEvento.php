@@ -124,7 +124,7 @@ final class MetaEvento
         };
         $midia = ['audio' => 'audio/ogg', 'image' => 'image/jpeg', 'video' => 'video/mp4', 'document' => 'application/pdf', 'sticker' => 'sticker'][$tipo] ?? null;
         return ['body' => is_string($texto) ? $texto : '', 'hasMedia' => $midia !== null]
-            + ($midia !== null ? ['media' => ['mimetype' => $midia]] : [])
+            + ($midia !== null ? ['media' => ['mimetype' => $midia] + ($tipo === 'audio' && is_string($c['id'] ?? null) ? ['midia' => $c['id']] : [])] : [])
             + ($tipo === 'location' ? ['location' => $c] : []);
     }
 

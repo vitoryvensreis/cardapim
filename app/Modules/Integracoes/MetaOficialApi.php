@@ -85,12 +85,9 @@ final class MetaOficialApi implements ConversaWhatsApp
             throw new IntegracaoErro('O WhatsApp oficial da loja não está conectado.');
         }
         $tipo = str_starts_with($imagem, "\x89PNG") ? 'image/png' : 'image/jpeg';
-        $limite = 'dz' . bin2hex(random_bytes(12));
-        $campo = static fn (string $nome, string $valor): string => "--$limite\r\nContent-Disposition: form-data; name=\"$nome\"\r\n\r\n$valor\r\n";
-        $corpo = $campo('messaging_product', 'whatsapp') . $campo('type', $tipo)
-            . "--$limite\r\nContent-Disposition: form-data; name=\"file\"; filename=\"pix." . ($tipo === 'image/png' ? 'png' : 'jpg') . "\"\r\nContent-Type: $tipo\r\n\r\n" . $imagem . "\r\n--$limite--\r\n";
         try {
-            $r = $this->http->enviar('POST', self::BASE . $this->phoneId . '/media', ['Authorization' => 'Bearer ' . $token, 'Content-Type' => 'multipart/form-data; boundary=' . $limite], $corpo);
+            $r = $this->http->arquivo(self::BASE . $this->phoneId . '/media', ['messaging_product' => 'whatsapp', 'type' => $tipo],
+                ['campo' => 'file', 'nome' => $tipo === 'image/png' ? 'pix.png' : 'pix.jpg', 'tipo' => $tipo, 'dados' => $imagem], ['Authorization' => 'Bearer ' . $token]);
         } catch (ErroHttp $e) {
             throw new IntegracaoErro('A Meta não recebeu a imagem.', 0, $e);
         }
@@ -99,6 +96,44 @@ final class MetaOficialApi implements ConversaWhatsApp
             throw new IntegracaoErro('A Meta não aceitou a imagem (código ' . $r->status . ').');
         }
         $this->enviar($token, $destino + ['type' => 'image', 'image' => ['id' => $id, 'caption' => mb_substr($legenda, 0, 1024)]]);
+    }
+
+    public function baixarAudio(string $sessao, string $chat, array $audio): string
+    {
+        $id = self::midia($audio);
+        try {
+            $url = $this->http->enviar('GET', self::BASE . $id . '?phone_number_id=' . $this->phoneId, ['Authorization' => 'Bearer ' . $this->token])->json()['url'] ?? null;
+            // O token so vai para o endereco de arquivos da propria Meta.
+            if (!is_string($url) || parse_url($url, PHP_URL_SCHEME) !== 'https' || preg_match('/\A([a-z0-9-]+\.)*fbsbx\.com\z/', strtolower((string) parse_url($url, PHP_URL_HOST))) !== 1) {
+                throw new IntegracaoErro('A Meta não informou onde está o áudio.');
+            }
+            $r = $this->http->enviar('GET', $url, ['Authorization' => 'Bearer ' . $this->token, 'Accept' => '*/*']);
+        } catch (ErroHttp $e) {
+            throw new IntegracaoErro('A Meta não entregou o áudio.', 0, $e);
+        }
+        if (!$r->ok() || $r->corpo === '') {
+            throw new IntegracaoErro('A Meta não entregou o áudio (código ' . $r->status . ').');
+        }
+        return $r->corpo;
+    }
+
+    public function apagarAudio(string $sessao, array $audio): void
+    {
+        try {
+            $r = $this->http->enviar('DELETE', self::BASE . self::midia($audio) . '?phone_number_id=' . $this->phoneId, ['Authorization' => 'Bearer ' . $this->token]);
+            if (!$r->ok()) {
+                error_log('[Deliveryzim] Audio nao apagado na Meta (codigo ' . $r->status . '); ela apaga sozinha em 7 dias.');
+            }
+        } catch (ErroHttp|IntegracaoErro) {
+            error_log('[Deliveryzim] Audio nao apagado na Meta; ela apaga sozinha em 7 dias.');
+        }
+    }
+
+    /** @param array<string,mixed> $audio */
+    private static function midia(array $audio): string
+    {
+        $id = (string) ($audio['midia'] ?? '');
+        return preg_match('/\A[0-9]{5,40}\z/', $id) === 1 ? $id : throw new IntegracaoErro('Áudio sem código da Meta.');
     }
 
     /** Modelo aprovado (unico jeito de falar fora das 24 horas). @param list<string> $valores na ordem de {{1}}, {{2}}... */

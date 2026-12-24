@@ -67,6 +67,8 @@ final class Esquema
         'meta_oficial' => ['meta_janelas', 'ultima_em'],
         // Bot do WhatsApp (ultima coluna criada).
         'bot_whatsapp' => ['restaurante_bot', 'espera_max'],
+        // Bot ouve audio (coluna criada no fim da migracao).
+        'bot_audio' => ['restaurante_bot', 'ouvir_audio'],
         // WhatsApp por QR Code ligado ou desligado por loja.
         'whatsapp_qr' => ['restaurantes', 'whatsapp_qr'],
         'meta_otp_status' => ['meta_otp_envios', 'atualizado_em'],
