@@ -165,6 +165,28 @@ try {
     $r = $imp->importar($real('7', 'Sanduíche CI', [$op('Frango', 'Adicionais', '')], 20.0), false);
     $exigir($produtoGravado($r['id']) === null && count($avisos($r['id'])) === 1 && str_contains($avisos($r['id'])[0], 'Sem produto ligado'), 'lanche continua sem ligacao, com o aviso de sempre');
 
+    // 7b) Pedidos reais #8339 e #8106 (24/12/2026): em pedido de teste TODO item se chama "PEDIDO DE TESTE - NAO ENTREGAR".
+    //     A pizza inteira que chega depois de um combo nao pode ser confundida com ele.
+    $prod->execute([$rest, 'Combo CI', '40.00', 0]);
+    $combo = $id();
+    $db->prepare('INSERT INTO combos (id_produto, id_restaurante, maximo) VALUES (?, ?, NULL)')->execute([$combo, $rest]);
+    $db->prepare('INSERT INTO combo_itens (id_combo, id_produto, id_restaurante, quantidade) VALUES (?, ?, ?, 1)')->execute([$combo, $frango, $rest]);
+    $db->prepare('INSERT INTO ifood_itens (id_restaurante, ifood_item_id, nome, id_produto, vinculo, visto_em, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$rest, 'ci-combo', 'Combo CI', $combo, 'manual', $agora, $agora, $agora]);
+    $antes = $saldo($insFrango);
+    $pc = $real('7b', 'PEDIDO DE TESTE - NÃO ENTREGAR', [], 40.0);
+    $pc['items'][0]['id'] = 'ci-combo';
+    $r = $imp->importar($pc, false);
+    $estoque($insFrango, number_format((float) $antes - 0.3, 3, '.', ''), 'combo de teste baixa o item incluso');
+    $r = $imp->importar($real('7c', 'PEDIDO DE TESTE - NÃO ENTREGAR', [$massa, $op('Frango', 'Escolha um sabor', '', 'DZ-S' . $meio . '-' . $frango)], 34.0), false);
+    $exigir($produtoGravado($r['id']) === $meio && $avisos($r['id']) === [], 'pizza inteira de teste depois do combo: reconhecida como pizza');
+    $estoque($insFrango, number_format((float) $antes - 0.6, 3, '.', ''), 'pizza inteira baixa o sabor inteiro');
+    // Combo com escolha que nao existe aqui: entra numa linha so e avisa que os itens nao baixaram.
+    $pc = $real('7d', 'Combo CI', [$op('Molho estranho', 'Molhos', '', 'X-1')], 40.0);
+    $pc['items'][0]['id'] = 'ci-combo';
+    $r = $imp->importar($pc, false);
+    $exigir(str_contains(implode(' ', $avisos($r['id'])), 'Combo não separado'), 'combo com escolha desconhecida avisa');
+
     // 8) Dois Meio a Meio com os mesmos sabores (um por tamanho): decide pelo nome; na duvida, nao adivinha.
     $prod->execute([$rest, 'Pizza Meio a Meio Grande', '0.00', 0]);
     $meioG = $id();
@@ -186,7 +208,7 @@ try {
         }
     }
     foreach (['pedidos', 'ifood_itens', 'produto_complemento_grupos', 'complemento_insumos', 'complemento_opcoes', 'complemento_grupos', 'complementos',
-        'produto_meio_sabores', 'produto_meio_a_meio', 'produto_insumos', 'produtos', 'insumos'] as $tabela) {
+        'combo_itens', 'combos', 'produto_meio_sabores', 'produto_meio_a_meio', 'produto_insumos', 'produtos', 'insumos'] as $tabela) {
         try {
             $db->prepare("DELETE FROM $tabela WHERE id_restaurante = ?")->execute([$rest]);
         } catch (PDOException) {
