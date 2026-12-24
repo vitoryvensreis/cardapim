@@ -32,7 +32,7 @@ final class ExclusaoRestauranteRepository
         'produto_porcoes', 'produtos', 'restaurante_areas_entrega', 'restaurante_avisos_whatsapp', 'restaurante_bot', 'restaurante_cupom_aparencia',
         'restaurante_entrega_pagamento', 'restaurante_fidelidade', 'restaurante_fiscal', 'restaurante_garcom_permissoes',
         'restaurante_horarios', 'restaurante_impressao_config', 'restaurante_popup', 'restaurante_taxas_pagamento',
-        'restaurante_whatsapp_saudacao', 'suporte_chamados', 'suporte_mensagens', 'user', 'whatsapp_saudacao_diaria',
+        'restaurante_whatsapp_saudacao', 'suporte_chamados', 'suporte_mensagens', 'user', 'whatsapp_saidas', 'whatsapp_saudacao_diaria',
     ];
 
     /**

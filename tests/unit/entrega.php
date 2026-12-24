@@ -222,7 +222,7 @@ $ped = ['restaurante_nome' => 'Bar do Zé', 'numero' => 42, 'cliente_nome' => 'M
     'pagamento_status' => 'pendente', 'forma_pagamento' => 'dinheiro', 'troco_para' => '100.00', 'total' => '58.90', 'motivo_cancelamento' => null];
 $link = 'https://cardapim.test/bar-do-ze/pedido/9';
 $m = AvisosWhatsApp::mensagem($ped, 'recebido', $link);
-$ok(str_starts_with($m, "*Bar do Zé*\nOlá, Maria! Recebemos seu pedido *#42*.") && str_ends_with($m, 'Acompanhe: ' . $link), 'aviso recebido com saudacao e link');
+$ok(str_starts_with($m, "*Bar do Zé*\nOlá, Maria! Recebemos seu pedido *#42*.") && str_contains($m, 'Acompanhe: ' . $link) && str_ends_with($m, 'responda PARAR.'), 'aviso recebido com saudacao, link e como sair');
 $m = AvisosWhatsApp::mensagem($ped, 'saiu_entrega', $link);
 $ok(str_contains($m, 'saiu para entrega com Carlos.'), 'aviso saiu com primeiro nome do motoqueiro');
 $ok(str_contains($m, 'Pagamento na entrega: R$ 58,90 (dinheiro, troco para R$ 100,00).'), 'aviso saiu com valor e troco');

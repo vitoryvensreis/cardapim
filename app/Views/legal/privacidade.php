@@ -34,6 +34,7 @@ $legalLead = 'Quais dados o ' . marca() . ' usa, para quê, com quem compartilha
                 <li><strong>Entregadores:</strong> dados da conta e a última localização enviada durante uma entrega, usada para o cliente acompanhar o pedido. Essa localização é apagada quando o entregador encerra o turno.</li>
                 <li><strong>Pedidos recebidos do iFood:</strong> os dados que o iFood envia para preparar e entregar o pedido.</li>
                 <li><strong>Conversas com o atendimento virtual:</strong> nas lojas que ativam o bot do WhatsApp, o número e o texto das mensagens trocadas com a loja.</li>
+                <li><strong>Pedidos para não receber mensagens:</strong> o número de quem respondeu PARAR ao WhatsApp de uma loja, guardado só para respeitar essa escolha até a pessoa escrever VOLTAR.</li>
                 <li><strong>Atendimento:</strong> mensagens enviadas ao suporte e e-mails trocados com você.</li>
             </ul>
         </section>

@@ -35,6 +35,9 @@ try {
     if (($c['eventos'] ?? '') !== 'varchar(120)') {
         throw new RuntimeException('Tabela restaurante_avisos_whatsapp incorreta ou ausente.');
     }
+    if (($a['canal'] ?? '') !== 'varchar(20)' || !isset($colunas('whatsapp_saidas')['contato'])) {
+        throw new RuntimeException('Falta pedido_avisos.canal ou a tabela whatsapp_saidas.');
+    }
     echo "Avisos confirmados: fila pedido_avisos (sem repetir) e restaurante_avisos_whatsapp.\n";
 } catch (Throwable $exception) {
     fwrite(STDERR, 'Falha na verificacao dos avisos: ' . get_class($exception) . ': ' . $exception->getMessage() . "\n");

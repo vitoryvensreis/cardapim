@@ -236,6 +236,7 @@ $json = json_encode([
                     <span data-ck-enviar-texto>Fazer pedido</span><span class="ck-enviar-total" data-ck-enviar-total></span>
                 </button>
                 <p class="ck-seguro"><?= Icon::svg('shield-check', 'icon-sm') ?>Os valores são conferidos pelo restaurante na hora do pedido.</p>
+                <?php if (!empty($avisaWhatsApp)): ?><p class="ck-seguro"><?= Icon::svg('message-circle', 'icon-sm') ?>Ao fazer o pedido, você aceita receber os avisos dele pelo WhatsApp da loja. Para sair, responda PARAR.</p><?php endif; ?>
             </div>
         </aside>
 

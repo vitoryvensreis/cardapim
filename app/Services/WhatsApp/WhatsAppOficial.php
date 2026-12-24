@@ -33,7 +33,7 @@ final class WhatsAppOficial
 
     /** Modelos dos avisos: evento => [texto, exemplos]. {{1}} loja, {{2}} numero do pedido, {{3}} link. Mudou o texto? Mude o PREFIXO. */
     public const MODELOS = [
-        'recebido' => ['Olá! Aqui é da loja {{1}}. Recebemos o seu pedido {{2}}. Acompanhe cada etapa por este link: {{3}} . Se precisar, responda esta mensagem.', []],
+        'recebido' => ['Olá! Aqui é da loja {{1}}. Recebemos o seu pedido {{2}}. Acompanhe cada etapa por este link: {{3}} . Para não receber avisos, responda PARAR.', []],
         'agendado' => ['Olá! Aqui é da loja {{1}}. Sua encomenda {{2}} foi confirmada para {{4}}. Acompanhe por este link: {{3}} . Se precisar, responda esta mensagem.', ['24/12/2026 19:00']],
         'em_preparo' => ['Olá! Aqui é da loja {{1}}. Seu pedido {{2}} já está sendo preparado. Acompanhe por este link: {{3}} . Se precisar, responda esta mensagem.', []],
         'pronto' => ['Olá! Aqui é da loja {{1}}. Seu pedido {{2}} está pronto. Veja os detalhes por este link: {{3}} . Se precisar, responda esta mensagem.', []],
@@ -112,7 +112,7 @@ final class WhatsAppOficial
                 if (!$m['payload']['fromMe']) {
                     self::abrirJanela($db, $loja, (string) $m['payload']['from'], $m['payload']['timestamp']);
                 }
-                if (BotWhatsApp::receber($db, $loja, $m['payload'], null, self::CANAL)) {
+                if (SaidaWhatsApp::receber($db, $loja, ['sessao' => $m['session']] + $m['payload']) || BotWhatsApp::receber($db, $loja, $m['payload'], null, self::CANAL)) {
                     continue;
                 }
                 $evento = EventoWaha::paraSaudacao($m);

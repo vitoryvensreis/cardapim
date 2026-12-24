@@ -13,6 +13,7 @@ use Cardapim\Services\Pedidos\SaudacaoWhatsApp;
 use Cardapim\Services\WhatsApp\BotWhatsApp;
 use Cardapim\Services\WhatsApp\DiagnosticoSaudacao;
 use Cardapim\Services\WhatsApp\EventoWaha;
+use Cardapim\Services\WhatsApp\SaidaWhatsApp;
 use Cardapim\Services\WhatsApp\TesteWhatsApp;
 use Throwable;
 
@@ -63,7 +64,7 @@ final class WahaWebhookController
                 DiagnosticoSaudacao::registrar($sessao, 'token_recusado');
                 return Response::json(['erro' => 'Não autorizado'], 401);
             }
-            if (BotWhatsApp::receber($db, $id, $payload['payload']) || $daLoja) {
+            if ((!$daLoja && SaidaWhatsApp::receber($db, $id, ['sessao' => $sessao] + $payload['payload'])) || BotWhatsApp::receber($db, $id, $payload['payload']) || $daLoja) {
                 return Response::json(['ok' => true], 200);
             }
             // Mensagens de teste antigas em trânsito não geram boas-vindas.
