@@ -314,7 +314,9 @@ $ok(str_contains($ia->recebido[0][1][0]['content'], 'Rua das Flores, 120') && st
 $db->exec("UPDATE restaurante_areas_entrega SET taxa = 9.00 WHERE id = $area");
 $falar('pode', [[['confirmar_pedido', []]]]);
 $ok(count($pedidos()) === 1 && str_contains($ultimo(), 'O valor do pedido mudou') && str_contains($ultimo(), 'Entrega: R$ 9,00'), 'total diferente do aprovado nao cria pedido');
-$falar('ok, e aceitam vale?', [[['confirmar_pedido', []]]]);
+$falar('ok, e aceitam vale?', [[['confirmar_pedido', []]], 'Vale não. Posso confirmar o pedido?']);
+$ok(count($pedidos()) === 1, 'pergunta junto do ok nao confirma');
+$falar('ok', []);
 $ok(count($pedidos()) === 2, 'confirmado o valor novo, cria');
 
 /* Falhas e limite: link com a sacola pronta */
@@ -343,10 +345,13 @@ $falar('e agora?', []);
 $ok(str_contains($ultimo(), '#pedido=' . $produto['id'] . '-2'), 'IA fora do ar com sacola: link da sacola');
 $sem = new BotAtendente($db, $perfil, $cfg, null, new IaRoteiro([[$sacola2], [['fechar_pedido', $fechar]]]));
 $ok(str_contains($sem->responder([['autor' => 'cliente', 'texto' => 'oi']], [])['texto'], '#pedido='), 'numero desconhecido finaliza pelo link');
-foreach (['Pode sim', 'sim!', 'ss', 'Isso mesmo, pode mandar', 'ok 👍', '👍', 'Confirmado', 'não precisa de troco, pode mandar', 'só isso, pode fechar', 'tá certo', 'Não quero mais nada pode finalizar'] as $t) {
+foreach (['Pode sim', 'sim!', 'ss', 'Isso mesmo, pode mandar', 'ok 👍', '👍', 'Confirmado', 'não precisa de troco, pode mandar', 'só isso, pode fechar', 'tá certo', 'Não quero mais nada pode finalizar', 'sim por favor', 'sim obrigado', 'bora', 'quero sim', 'claro que sim', 'Simm', 'pode ser', 'pode mandar o pedido', 'ok pode confirmar', 'fechado', 'tá bom', 'certinho', 'confirma pra mim'] as $t) {
     $ok(BotAtendente::aceitou($t), 'aceite: ' . $t);
 }
-foreach (['não', 'sim, mas tira a cebola', 'pode trocar por coca zero?', 'espera', 'ok, adiciona uma coca', 'quanto fica?', 'talvez', 'pode ser outra forma', 'não pode', 'cancela', 'pode deixar pra lá', 'acho que sim', ''] as $t) {
+foreach (['não', 'sim, mas tira a cebola', 'pode trocar por coca zero?', 'espera', 'ok, adiciona uma coca', 'quanto fica?', 'talvez', 'pode ser outra forma', 'não pode', 'cancela', 'pode deixar pra lá', 'acho que sim', '',
+    'manda uma coca também', 'manda mais uma pizza', 'ok vou pensar', 'blz vou falar com minha mulher', 'isso tá caro', 'fecha que horas', 'certo e a borda recheada', 'sim quero uma coca também', 'tá certo só falta a coca',
+    'isso aí é de queijo né', 'confirma o endereço pra mim', 'ok só um momento', 'beleza já te falo', 'pode ser no cartão', 'pode ser meia calabresa', 'manda no pix', 'ok mais uma coca', 'sim é uma coca', 'pode pôr catupiry',
+    'fecha com cartão', 'ok meu número é 45', 'manda pra rua 3', 'quero', 'tudo bem e você', 'boa noite'] as $t) {
     $ok(!BotAtendente::aceitou($t), 'nao aceite: ' . $t);
 }
 

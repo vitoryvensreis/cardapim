@@ -73,6 +73,8 @@ final class Esquema
         'calculo_distancia' => ['restaurante_entrega_pagamento', 'calculo_distancia'],
         // Programa de influenciadores (ultima tabela criada).
         'influenciadores' => ['influenciador_saques', 'mes_ativo'],
+        // "Manter conectado": codigo anterior tolerado por segundos e a tabela dos parceiros (criada por ultimo).
+        'lembrado_anterior' => ['influenciador_sessoes_lembradas', 'trocado_em'],
         'fiscal_restaurante' => ['restaurante_fiscal', 'dados'],
         'fiscal_produtos' => ['fiscal_produtos', 'dados'],
         'fiscal_visibilidade' => ['fiscal_visibilidade', 'visivel'],

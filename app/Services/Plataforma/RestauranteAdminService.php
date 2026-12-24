@@ -114,7 +114,7 @@ final class RestauranteAdminService
         }
         $this->repo->definirStatus($id, $novo);
         if ($novo !== 'ativo') {
-            $lembrados = new LoginLembrado($this->db);
+            $lembrados = LoginLembrado::equipe($this->db);
             foreach ($this->repo->idsContas($id) as $idUser) {
                 $lembrados->revogarTodos($idUser);
             }

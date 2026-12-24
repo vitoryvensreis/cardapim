@@ -204,7 +204,7 @@ final class Autenticacao
         $lembrado = false;
         if ($lembrar) {
             try {
-                (new LoginLembrado($db))->criar($usuario->id, $ip, $navegador);
+                LoginLembrado::equipe($db)->criar($usuario->id, $ip, $navegador);
                 $lembrado = true;
             } catch (Throwable $exception) {
                 // O login continua valido; so o "manter conectado" deixa de valer neste acesso.
@@ -254,16 +254,16 @@ final class Autenticacao
         $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
         try {
             $db = Database::connect();
-            $lembrado = new LoginLembrado($db);
+            $lembrado = LoginLembrado::equipe($db);
             $resultado = $lembrado->validar($cookie);
             $logs = new LogUserRepository($db);
             if ($resultado['status'] === 'suspeito') {
-                LoginLembrado::limparCookie();
-                self::log($logs, 'Alerta de segurança', 'Cookie de "manter conectado" inválido (possível cópia). Todos os acessos lembrados desta conta foram encerrados.', $resultado['id_user'], $ip);
+                $lembrado->apagarCookie();
+                self::log($logs, 'Alerta de segurança', 'Cookie de "manter conectado" inválido (possível cópia). O acesso lembrado deste aparelho foi encerrado.', $resultado['id_user'], $ip);
                 return null;
             }
             if ($resultado['status'] !== 'ok') {
-                LoginLembrado::limparCookie();
+                $lembrado->apagarCookie();
                 return null;
             }
             $usuarios = new UsuarioRepository($db);
@@ -271,7 +271,7 @@ final class Autenticacao
             $usuario = $row !== null ? UsuarioLogado::deLinha($row) : null;
             if ($usuario === null || !Autorizacao::contaLiberada($usuario)) {
                 $lembrado->revogarTodos($resultado['id_user']);
-                LoginLembrado::limparCookie();
+                $lembrado->apagarCookie();
                 return null;
             }
             Session::renovarId();
@@ -301,7 +301,7 @@ final class Autenticacao
         $cookie = $_COOKIE[LoginLembrado::COOKIE] ?? null;
         if (is_string($cookie) && $cookie !== '') {
             try {
-                (new LoginLembrado(Database::connect()))->remover($cookie);
+                LoginLembrado::equipe(Database::connect())->remover($cookie);
             } catch (Throwable) {
                 LoginLembrado::limparCookie();
             }

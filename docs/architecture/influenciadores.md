@@ -24,11 +24,13 @@ restaurante recebe uma fatura no Asaas da plataforma; quando paga, o saldo liber
 
 - Base da comissao: itens com desconto. Entrega, servico e taxa de pagamento ficam fora. iFood nao participa.
 - A comissao usada e a que valia quando o cupom entrou no pedido (`influenciador_valores`).
-- Diminuir a comissao ou o teto vira proposta: o cupom para ate o influenciador aceitar.
+- Diminuir a comissao ou o teto vira proposta: o cupom para ate o influenciador aceitar. Salvar de novo continua sendo proposta.
+- Parceria pausada pelo adm: a loja nao altera nem retoma.
 - O cupom da parceria e uma linha normal de `cupons`; a tela Cupons nao deixa editar. `Programa::recusaCupom` confere programa,
   parceria, conta, onde vale, teto do mes e uso proprio a cada uso.
 - Fatura menor que R$ 5,00 soma no mes seguinte. Tarifa do Asaas (consultada em `/myAccount/fees`, cache de 12 h) entra na fatura.
-- Fatura vencida alem da tolerancia para so o programa daquele restaurante. Pagou, volta sozinho.
+- Fatura vencida alem da tolerancia, ou paga e depois estornada, para so o programa daquele restaurante. Pagou, volta sozinho.
+- "Manter conectado" do parceiro: 30 dias, tabela `influenciador_sessoes_lembradas`, mesma classe da equipe (`LoginLembrado`).
 - Saque: um por mes, saldo inteiro, codigo por e-mail. Trocar a chave Pix segura os saques por 48 horas.
 - Restaurante com comissoes no extrato nao pode ser excluido.
 

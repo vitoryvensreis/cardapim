@@ -110,8 +110,7 @@ final class BotAtendente
     {
         $this->respostaAoResumo = self::respostaAoResumo($historico);
         // "Sim" simples ao resumo: confirma direto, sem depender da IA (que as vezes repete o resumo).
-        if ($fechamento !== null && $this->respostaAoResumo !== null && mb_strlen($this->respostaAoResumo) <= 80
-            && !str_contains($this->respostaAoResumo, '?') && self::aceitou($this->respostaAoResumo)) {
+        if ($fechamento !== null && $this->respostaAoResumo !== null && self::aceitou($this->respostaAoResumo)) {
             $this->estado = ['sacola' => $sacola, 'fechamento' => $fechamento] + self::ESTADO;
             $this->confirmarPedido();
             if ($this->estado['resposta'] !== null) {
@@ -827,19 +826,25 @@ DADOS DA LOJA
         return null;
     }
 
-    /** "Sim" claro ao resumo. Resposta com pedido de mudanca ("sim, mas tira a cebola") nao confirma. */
+    /**
+     * "Sim" claro ao resumo: a mensagem inteira precisa ser um aceite. Qualquer palavra a mais ("manda uma coca tambem",
+     * "isso ta caro", "ok vou pensar") volta para a conversa: perguntar de novo custa pouco, pedido errado custa caro.
+     */
     public static function aceitou(string $resposta): bool
     {
+        if (str_contains($resposta, '?')) {
+            return false;
+        }
         if (preg_match('/[\x{1F44D}\x{1F44C}\x{2705}]/u', $resposta) === 1) {
             $resposta .= ' ok';
         }
         $t = ' ' . trim((string) preg_replace('/[^a-z0-9]+/', ' ', self::normalizar($resposta))) . ' ';
-        // Negativas que nao mudam o pedido.
-        $t = (string) preg_replace('/ (nao (precisa|quero)( de)?( mais)?( troco| nada)?|sem (troco|problemas?)|(so|e so|era so) isso( mesmo)?|mais nada) /', ' ', $t);
-        if (preg_match('/ (nao|nem|mas|porem|so que|troc\w*|tir[ae]\w*|mud\w*|cancel\w*|esper\w*|perai|pera|calma|adicion\w*|acrescent\w*|coloc\w*|bot[ae]|inclu\w*|sem|errad\w*|outr[ao]s?|em vez|quanto|qual|depois|desist\w*|deix\w*|pra la|amanha|aguard\w*|minut\w*|acho|talvez|vou ver) /', $t) === 1) {
-            return false;
-        }
-        return preg_match('/ (s+|sim+|si|pode|podem|ok|okay|isso|blz|beleza|confirm\w*|cert[oa]|corret[oa]|fecha\w*|manda\w*|envia\w*|bora|perfeito|claro|positivo|uhum|aham|certeza|finaliz\w*|show|joia|otimo|tudo bem|ta bom) /', $t) === 1;
+        // Negativas e complementos que nao mudam o pedido.
+        $t = (string) preg_replace('/ (nao (precisa|quero)( de)?( mais)?( troco| nada)?|sem (troco|problemas?)|(so|e so|era so) isso( mesmo)?|mais nada|(eu )?(quero|claro) que sim|com certeza|por (favor|gentileza)) /', ' ok ', $t);
+        $aceite = 's+|sim+|si|pode|podem|ok+|okay|isso|blz|beleza|confirm(o|a|ad[oa]|ar|e|ei|amos)|cert(o|a|inho)|corret[oa]|fecha(r|d[oa])?|mand(a|ar|e)|envi(a|ar|e)|bora|perfeito|claro|positivo|uhum|aham|certeza|finaliz(a|ar|e)|show|joia|otimo|bom';
+        $neutras = 'ser|ta|tah|esta|tudo|bem|mesmo|sim+|ai|ae|ja|entao|e|o|a|meu|pedido|pra|para|mim|pro|obrigad[oa]|obg|valeu|vlw|brigad[oa]|amig[oa]|moc[oa]|querid[oa]|pfv|pf|quero|vamos|agora|dia|tarde|noite|boa';
+        return preg_match('/\A( (' . $aceite . '|' . $neutras . '))+ \z/', (string) preg_replace('/ +/', ' ', $t)) === 1
+            && preg_match('/ (' . $aceite . ') /', $t) === 1;
     }
 
     /** So pedidos deste numero, nesta loja, das ultimas 24 horas. @return array<string,mixed> */

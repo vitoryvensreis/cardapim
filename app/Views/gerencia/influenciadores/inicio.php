@@ -41,10 +41,10 @@ $aberta = array_values(array_filter($faturas, static fn (array $f): bool => $f['
         </header>
     <?php endif; ?>
 
-    <?php if ($programa['fatura_atrasada'] !== null || $aberta !== null): $f = $programa['fatura_atrasada'] ?? $aberta; $atrasada = $programa['fatura_atrasada'] !== null; ?>
+    <?php if ($programa['fatura_atrasada'] !== null || $aberta !== null): $f = $programa['fatura_atrasada'] ?? $aberta; $atrasada = $programa['fatura_atrasada'] !== null; $estorno = ($f['status'] ?? '') === 'estornada'; ?>
         <div class="notice <?= $atrasada ? 'notice-warning' : 'notice-info' ?>" role="<?= $atrasada ? 'alert' : 'status' ?>"><?= Icon::svg($atrasada ? 'triangle-exclamation-point' : 'receipt') ?>
-            <div><strong><?= $atrasada ? 'Os cupons estão parados: a fatura venceu' : 'Fatura em aberto' ?></strong><p><?= $e(Numero::reais((string) $f['total'])) ?>, vencimento em <?= date('d/m/Y', (int) strtotime((string) $f['vencimento'])) ?>.<?= $atrasada ? ' Pagou, volta sozinho. O resto do sistema continua normal.' : '' ?></p>
-            <?php if (!empty($f['link'])): ?><a class="btn btn-primary btn-sm" href="<?= $e((string) $f['link']) ?>" target="_blank" rel="noopener noreferrer">Pagar agora</a><?php endif; ?></div></div>
+            <div><strong><?= $atrasada ? ($estorno ? 'Os cupons estão parados: o pagamento da fatura foi estornado' : 'Os cupons estão parados: a fatura venceu') : 'Fatura em aberto' ?></strong><p><?= $e(Numero::reais((string) $f['total'])) ?>, vencimento em <?= date('d/m/Y', (int) strtotime((string) $f['vencimento'])) ?>.<?= $estorno ? ' Fale com o suporte para acertar. O resto do sistema continua normal.' : ($atrasada ? ' Pagou, volta sozinho. O resto do sistema continua normal.' : '') ?></p>
+            <?php if (!empty($f['link']) && !$estorno): ?><a class="btn btn-primary btn-sm" href="<?= $e((string) $f['link']) ?>" target="_blank" rel="noopener noreferrer">Pagar agora</a><?php endif; ?></div></div>
     <?php endif; ?>
 
     <?php if ($ligado): ?>

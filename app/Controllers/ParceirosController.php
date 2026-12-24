@@ -93,14 +93,14 @@ final class ParceirosController
         if (!$this->csrf()) {
             return $this->formulario('entrar', 'Entrar', Resultado::falha('Sua sessão expirou. Tente de novo.'), 419);
         }
-        $r = $this->contas->entrar($this->post('identificacao'), is_string($_POST['senha'] ?? null) ? $_POST['senha'] : '', $this->ip());
+        $r = $this->contas->entrar($this->post('identificacao'), is_string($_POST['senha'] ?? null) ? $_POST['senha'] : '', $this->ip(), $this->post('lembrar') === '1');
         return $r->ok ? $this->ir('/inicio') : $this->formulario('entrar', 'Entrar', $r, 401);
     }
 
     public function sair(): Response
     {
         if ($this->csrf()) {
-            Conta::sair();
+            $this->contas->sair();
         }
         return $this->ir('/entrar', Resultado::sucesso('Você saiu da sua conta.'));
     }

@@ -26,7 +26,11 @@ $legalLead = 'Quais cookies e registros no navegador o ' . marca() . ' usa, para
                 </div>
                 <div class="legal-item">
                     <h3><code>cardapim_lembrar</code><span class="legal-tag">Necessário</span></h3>
-                    <p>Só é criado se você marcar "Lembrar de mim" no login. Mantém o acesso no aparelho por até 30 dias.</p>
+                    <p>Só é criado se você marcar "Manter conectado" no login. Mantém o acesso no aparelho por até 30 dias.</p>
+                </div>
+                <div class="legal-item">
+                    <h3><code>cardapim_parceiro_lembrar</code><span class="legal-tag">Necessário</span></h3>
+                    <p>O mesmo, no site dos parceiros (influenciadores): só é criado se você marcar "Manter conectado". Dura até 30 dias.</p>
                 </div>
                 <div class="legal-item">
                     <h3><code>cardapim_cliente</code><span class="legal-tag">Necessário</span></h3>
