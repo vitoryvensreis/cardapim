@@ -89,7 +89,10 @@ $filtros = ['todos' => 'Todos', 'a-venda' => 'À venda', 'indisponiveis' => 'For
                             <?php elseif ($d['porcoes'] === null): ?>
                                  <span class="texto-suave">Sem limite</span>
                              <?php elseif (!empty($p['id_insumo_proprio'])): ?>
-                                Restam <?= $e(\Cardapim\Modules\Inventory\QuantidadeVenda::quanto((int) ($d['restante'] ?? (int) $d['porcoes'] * 1000), (string) ($d['unidade'] ?? 'un'))) ?>
+                                <?php // Meio a Meio tira fracao do sabor: "Restam 9,5", nao 9.
+                                $restante = (int) ($d['restante'] ?? (int) $d['porcoes'] * 1000); ?>
+                                Restam <?= $e(($d['unidade'] ?? 'un') === 'un' && $restante % 1000 !== 0 ? str_replace(' un', '', \Cardapim\Modules\Inventory\UnidadeMedida::Unidade->formatar($restante))
+                                    : \Cardapim\Modules\Inventory\QuantidadeVenda::quanto($restante, (string) ($d['unidade'] ?? 'un'))) ?>
                             <?php else: ?>
                                 Dá para vender <?= $e(\Cardapim\Modules\Inventory\QuantidadeVenda::quanto((int) ($d['restante'] ?? (int) $d['porcoes'] * 1000), (string) ($d['unidade'] ?? 'un'))) ?>
                             <?php endif; ?>

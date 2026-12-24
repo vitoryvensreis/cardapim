@@ -42,10 +42,12 @@ final class ImportarPedidoIfood
         }
         $catalogo = new IfoodCatalogo($this->db, $this->idRestaurante);
         foreach ($p['itens'] as &$item) {
-            if ($item['ifood_item_id'] !== null) {
+            // Pedido de teste: o iFood troca o nome de TODOS os itens. Esse nome nao identifica nada e nao pode ir para o cardapio.
+            $nomeDeTeste = str_starts_with(TextoLocal::chave($item['nome_ifood']), 'pedido de teste');
+            if ($item['ifood_item_id'] !== null && !$nomeDeTeste) {
                 $catalogo->guardar($item['ifood_item_id'], $item['nome_ifood'] !== '' ? $item['nome_ifood'] : $item['nome'], $item['codigo_externo']);
             }
-            $item['id_produto'] = $catalogo->produtoDoItem($item['ifood_item_id'], $item['codigo_externo'], $item['nome_ifood'])
+            $item['id_produto'] = $catalogo->produtoDoItem($item['ifood_item_id'], $item['codigo_externo'], $nomeDeTeste ? '' : $item['nome_ifood'])
                 ?? $this->meioPelosSabores($item);
         }
         unset($item);
@@ -166,6 +168,7 @@ final class ImportarPedidoIfood
             $baixar = [];
             $extrasCombo = []; // ficha de opcoes de combo e de complementos (insumo => milesimos)
             $naoLigados = [];  // sabores e complementos que vieram do iFood sem ligacao (o estoque deles nao baixou)
+            $combosInteiros = []; // combos que entraram numa linha so (os itens deles nao baixaram)
             $idsProdutos = array_values(array_unique(array_filter(array_column($p['itens'], 'id_produto'))));
             $unidades = $this->unidadesVenda($idsProdutos);
             $combos = Combo::carregar($this->db, $this->idRestaurante, $idsProdutos);
@@ -197,7 +200,9 @@ final class ImportarPedidoIfood
                     $i['observacao'], PedidoIfood::decimal($totalItem), $agora]);
                 if ($i['id_produto'] !== null) {
                     $baixar[$i['id_produto']] = ($baixar[$i['id_produto']] ?? 0) + $baixa;
-                    if ($unidade === 'un' && !isset($combos[$i['id_produto']])) {
+                    if (isset($combos[$i['id_produto']])) {
+                        $combosInteiros[] = ($i['nome_ifood'] ?? '') !== '' ? (string) $i['nome_ifood'] : (string) $i['nome'];
+                    } elseif ($unidade === 'un') {
                         $this->baixasDasOpcoes($i, $meios[$i['id_produto']] ?? null, $grupos[$i['id_produto']] ?? [], $baixar, $extrasCombo, $naoLigados);
                     }
                 }
@@ -226,6 +231,9 @@ final class ImportarPedidoIfood
             if ($naoLigados !== []) {
                 $dados['avisos'][] = 'Escolha sem ligação (o estoque dela não baixou): ' . implode(', ', array_values(array_unique($naoLigados)))
                     . '. Confira o código PDV no cardápio do iFood.';
+            }
+            if ($combosInteiros !== []) {
+                $dados['avisos'][] = 'Combo não separado (o estoque dos itens não baixou): ' . implode(', ', array_values(array_unique($combosInteiros))) . '. Confira as escolhas do combo no iFood.';
             }
             if ($faltou !== []) {
                 $dados['avisos'][] = 'Faltou estoque no sistema para: ' . implode(', ', $faltou) . '. Confira o estoque.';
