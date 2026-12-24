@@ -72,7 +72,7 @@ final class UsuarioAdminService
             $this->repo->atualizar((int) $id, $d);
             if ($antes['cargo'] !== $d['cargo'] || (int) ($antes['id_restaurante'] ?? 0) !== (int) ($d['id_restaurante'] ?? 0)) {
                 // Mudou de funcao ou de restaurante: os aparelhos lembrados entram de novo pelo login.
-                (new LoginLembrado($this->db))->revogarTodos((int) $id);
+                LoginLembrado::equipe($this->db)->revogarTodos((int) $id);
             }
             Auditoria::registrar($this->autor, 'Usuário editado', sprintf('%s %s - %s', $antes['nome'], $antes['sobrenome'],
                 Auditoria::diferencas($this->paraLog($antes), $this->paraLog($d), self::ROTULOS)));
@@ -95,7 +95,7 @@ final class UsuarioAdminService
             return Resultado::falha($erro, ['senha' => $erro]);
         }
         $this->repo->definirSenha($id, password_hash($senha, PASSWORD_DEFAULT));
-        (new LoginLembrado($this->db))->revogarTodos($id);
+        LoginLembrado::equipe($this->db)->revogarTodos($id);
         Auditoria::registrar($this->autor, 'Usuário: senha redefinida', sprintf('%s %s (usuário %s). Aparelhos lembrados desconectados.', $u['nome'], $u['sobrenome'], $u['usuario']));
         return Resultado::sucesso('Senha de ' . $u['nome'] . ' trocada. Passe a nova senha para ela.', $id);
     }
@@ -115,7 +115,7 @@ final class UsuarioAdminService
         }
         $this->repo->definirAtivo($id, $liberar);
         if (!$liberar) {
-            (new LoginLembrado($this->db))->revogarTodos($id);
+            LoginLembrado::equipe($this->db)->revogarTodos($id);
         }
         Auditoria::registrar($this->autor, $liberar ? 'Usuário: acesso liberado' : 'Usuário: acesso bloqueado', sprintf('%s %s (usuário %s).', $u['nome'], $u['sobrenome'], $u['usuario']));
         return Resultado::sucesso($liberar ? $u['nome'] . ' pode entrar de novo.' : $u['nome'] . ' não consegue mais entrar e foi desconectada.', $id);
@@ -132,7 +132,7 @@ final class UsuarioAdminService
             return Resultado::falha('A verificação em duas etapas já está desligada nesta conta.');
         }
         (new DoisFatores($this->db))->desativar($id);
-        (new LoginLembrado($this->db))->revogarTodos($id);
+        LoginLembrado::equipe($this->db)->revogarTodos($id);
         Auditoria::registrar($this->autor, 'Usuário: verificação em duas etapas desligada', sprintf('%s %s (usuário %s), pelo suporte da plataforma.', $u['nome'], $u['sobrenome'], $u['usuario']));
         return Resultado::sucesso('Verificação em duas etapas desligada. ' . $u['nome'] . ' entra só com a senha e pode ligar de novo em Minha conta.', $id);
     }
@@ -153,7 +153,7 @@ final class UsuarioAdminService
             $u['restaurante_nome'] !== null ? ', ' . $u['restaurante_nome'] : '', $u['usuario']);
         $this->db->beginTransaction();
         try {
-            (new LoginLembrado($this->db))->revogarTodos($id);
+            LoginLembrado::equipe($this->db)->revogarTodos($id);
             $modo = 'dados pessoais apagados; histórico preservado';
             if (!$this->repo->temHistorico($id)) {
                 try {

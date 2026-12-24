@@ -244,6 +244,19 @@ $ok($comissoes->conferir() === [], 'contas batem: ' . implode(' ', $comissoes->c
 $http->cobrancas['pay_influ_1']['status'] = 'REFUNDED';
 $faturas->processarAviso('influenciadores:' . $fid);
 $ok($faturas->buscar($fid)['status'] === 'estornada' && $comissoes->saldo($ana)['disponivel'] === -720 && $comissoes->conferir() !== [], 'estorno depois do repasse vira alerta');
+$ok((new Programa($db))->programa($rest)['funcionando'] === false && !$cupons->validar($rest, null, 'ANA10', 5000)['ok'], 'fatura estornada para o programa');
+$db->exec("UPDATE influenciador_faturas SET status = 'paga' WHERE id = $fid");
+
+/* Comissao menor so vale com o aceite, mesmo salvando de novo */
+$atual = $parcerias->buscar($p1);
+$novos = ['codigo' => $atual['codigo'], 'desconto_tipo' => 'percentual', 'desconto_valor' => '10', 'comissao_tipo' => 'percentual', 'comissao_valor' => '1', 'vale_online' => '1', 'vale_loja' => '1'];
+$parcerias->salvar($rest, $p1, $novos, $adm);
+$parcerias->salvar($rest, $p1, $novos, $adm);
+$ok($parcerias->buscar($p1)['status'] === 'proposta' && !$cupons->validar($rest, null, 'ANA10', 5000)['ok'], 'salvar a proposta de novo nao ativa sem o aceite');
+$ok($parcerias->responderProposta($ana, $p1, true)->ok && $parcerias->buscar($p1)['status'] === 'ativa', 'com o aceite, volta a valer');
+$parcerias->acao(null, $p1, 'pausar', '', $adm);
+$ok(!$parcerias->salvar($rest, $p1, ['comissao_valor' => '0,5'] + $novos, $adm)->ok && $parcerias->buscar($p1)['status'] === 'pausada', 'pausada pelo adm: a loja nao mexe');
+$parcerias->acao(null, $p1, 'retomar', '', $adm);
 
 /* Pausa, bloqueio e senha */
 $ok($parcerias->acao(null, $p1, 'pausar', '', $adm)->ok && !$parcerias->acao($rest, $p1, 'retomar', '', $adm)->ok && $parcerias->acao(null, $p1, 'retomar', '', $adm)->ok, 'pausa do adm so o adm retoma');

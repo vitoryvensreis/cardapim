@@ -157,3 +157,7 @@
 }
 .page-parceiros [hidden] { display: none !important; }
 .pc-cartao p + form, .pc-cartao p + .btn { margin-top: .85rem; }
+.page-parceiros details.cupom-campo > summary { display: flex; align-items: center; justify-content: space-between; min-height: 3rem; padding: 0 .9rem; border: 2px solid var(--c-ink, #1c100e); border-radius: .75rem; font-weight: 800; cursor: pointer; list-style: none; }
+.page-parceiros details.cupom-campo > summary::-webkit-details-marker { display: none; }
+.page-parceiros details.cupom-campo[open] > summary { margin-bottom: 1rem; }
+.page-parceiros details.cupom-campo[open] > summary .icon { transform: rotate(180deg); }

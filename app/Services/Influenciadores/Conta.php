@@ -8,10 +8,13 @@ use Cardapim\Core\RateLimiter;
 use Cardapim\Core\Session;
 use Cardapim\Repositories\LogUserRepository;
 use Cardapim\Services\Auditoria;
+use Cardapim\Services\Auth\LoginLembrado;
 use Cardapim\Services\Auth\UsuarioLogado;
 use Cardapim\Services\Email\Mailer;
 use Cardapim\Services\Gerencia\EquipeService;
 use Cardapim\Services\Gerencia\Resultado;
+use Cardapim\Shared\Esquema;
+use Cardapim\Shared\Navegador;
 use Cardapim\Shared\Seguranca\Cripto;
 use Cardapim\Shared\Validation\Documento;
 use DateTimeImmutable;
@@ -159,7 +162,7 @@ final class Conta
 
     /* ---------- Entrada e sessao ---------- */
 
-    public function entrar(string $identificacao, string $senha, string $ip): Resultado
+    public function entrar(string $identificacao, string $senha, string $ip, bool $lembrar = false): Resultado
     {
         $identificacao = strtolower(trim($identificacao));
         if ($identificacao === '' || $senha === '' || strlen($identificacao) > 190 || strlen($senha) > 1024) {
@@ -183,7 +186,10 @@ final class Conta
         }
         $porConta->limpar($chaveConta);
         $this->iniciarSessao($conta);
-        $this->log('Influenciador: entrou', 'Conta #' . $conta['id'] . ' (' . $conta['usuario'] . ').', $ip);
+        if ($lembrar) {
+            $this->lembrar((int) $conta['id'], $ip);
+        }
+        $this->log('Influenciador: entrou', 'Conta #' . $conta['id'] . ' (' . $conta['usuario'] . ').' . ($lembrar ? ' Manter conectado: sim.' : ''), $ip);
         return Resultado::sucesso('', (int) $conta['id']);
     }
 
@@ -199,6 +205,9 @@ final class Conta
     public function atual(): ?array
     {
         $s = Session::get(self::SESSAO);
+        if (!is_array($s) && ($conta = $this->restaurar()) !== null) {
+            return $conta;
+        }
         $conta = is_array($s) ? $this->buscar((int) ($s['id'] ?? 0)) : null;
         if ($conta === null || (int) $conta['sessao_versao'] !== (int) ($s['versao'] ?? 0) || $conta['status'] === 'recusado') {
             Session::remover(self::SESSAO);
@@ -207,8 +216,40 @@ final class Conta
         return $conta;
     }
 
-    public static function sair(): void
+    private function lembrar(int $id, string $ip): void
     {
+        if (Esquema::tem($this->db, 'lembrado_anterior')) {
+            LoginLembrado::parceiros($this->db)->criar($id, $ip, Navegador::resumo($_SERVER['HTTP_USER_AGENT'] ?? null));
+        }
+    }
+
+    /** Sessao vencida, mas a pessoa marcou "manter conectado" neste aparelho. @return array<string,mixed>|null */
+    private function restaurar(): ?array
+    {
+        $cookie = $_COOKIE[LoginLembrado::COOKIE_PARCEIRO] ?? null;
+        if (!is_string($cookie) || $cookie === '' || !Esquema::tem($this->db, 'lembrado_anterior')) {
+            return null;
+        }
+        $lembrado = LoginLembrado::parceiros($this->db);
+        $r = $lembrado->validar($cookie);
+        $conta = $r['status'] === 'ok' ? $this->buscar((int) $r['id_user']) : null;
+        if ($conta === null || $conta['status'] === 'recusado') {
+            $lembrado->apagarCookie();
+            if ($r['status'] === 'suspeito') {
+                $this->log('Alerta de segurança', 'Influenciador, conta #' . $r['id_user'] . ': cookie de "manter conectado" inválido (possível cópia). O acesso deste aparelho foi encerrado.', (string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+            }
+            return null;
+        }
+        $this->iniciarSessao($conta);
+        return $conta;
+    }
+
+    public function sair(): void
+    {
+        $cookie = $_COOKIE[LoginLembrado::COOKIE_PARCEIRO] ?? null;
+        if (is_string($cookie) && $cookie !== '' && Esquema::tem($this->db, 'lembrado_anterior')) {
+            LoginLembrado::parceiros($this->db)->remover($cookie);
+        }
         Session::remover(self::SESSAO);
         Session::renovarId();
     }
@@ -338,6 +379,9 @@ final class Conta
         }
         $r = $this->gravarSenha($conta, $senha, $ip);
         $this->iniciarSessao($this->buscar((int) $conta['id']) ?? $conta);
+        if (!empty($_COOKIE[LoginLembrado::COOKIE_PARCEIRO])) {
+            $this->lembrar((int) $conta['id'], $ip); // este aparelho continua conectado; os outros saem
+        }
         return $r;
     }
 
@@ -348,6 +392,9 @@ final class Conta
         $q->execute([password_hash($senha, PASSWORD_DEFAULT), $conta['id'], $conta['senha_hash']]);
         if ($q->rowCount() !== 1) {
             return Resultado::falha('Este link venceu ou já foi usado. Peça um novo.');
+        }
+        if (Esquema::tem($this->db, 'lembrado_anterior')) {
+            LoginLembrado::parceiros($this->db)->revogarTodos((int) $conta['id']);
         }
         $this->log('Influenciador: senha alterada', 'Conta #' . $conta['id'] . '. Outras sessões desconectadas.', $ip);
         Mailer::agendar((string) $conta['email'], 'Sua senha foi alterada · ' . marca() . ' Parceiros', 'Olá, ' . self::primeiroNome($conta) . "!\n\nSua senha foi alterada em " . date('d/m/Y \à\s H:i')

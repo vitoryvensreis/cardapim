@@ -9,7 +9,7 @@ $e = static fn (string $t): string => htmlspecialchars($t, ENT_QUOTES | ENT_SUBS
 $u = '/painel/influenciadores';
 $token = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
 $senha = '<label><span>Sua senha</span><input type="password" name="senha_adm" autocomplete="current-password" required></label>';
-$situacao = !$p['liberado'] ? 'Não liberado' : ((int) $p['ativo'] !== 1 ? 'Liberado, ainda não ligou' : ($p['fatura_atrasada'] !== null ? 'Parado por fatura vencida' : 'Funcionando'));
+$situacao = !$p['liberado'] ? 'Não liberado' : ((int) $p['ativo'] !== 1 ? 'Liberado, ainda não ligou' : ($p['fatura_atrasada'] !== null ? ($p['fatura_atrasada']['status'] === 'estornada' ? 'Parado por fatura estornada' : 'Parado por fatura vencida') : 'Funcionando'));
 ?>
 <div class="painel-page">
     <header class="painel-cabecalho"><div><p><a href="<?= $u ?>?aba=restaurantes">Restaurantes</a></p><h1><?= $e((string) $rest['nome']) ?></h1></div><span class="etiqueta <?= $p['funcionando'] ? 'etiqueta-ok' : 'etiqueta-atencao' ?>"><?= $situacao ?></span></header>

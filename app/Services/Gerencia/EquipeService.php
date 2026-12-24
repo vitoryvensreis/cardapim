@@ -102,7 +102,7 @@ final class EquipeService
             return Resultado::falha($erro, ['senha' => $erro]);
         }
         $this->equipe->definirSenha($this->idRestaurante, $id, password_hash($senha, PASSWORD_DEFAULT));
-        (new LoginLembrado($this->db))->revogarTodos($id);
+        LoginLembrado::equipe($this->db)->revogarTodos($id);
         Auditoria::registrar($this->autor, 'Equipe: senha redefinida', sprintf('%s %s (usuário %s). Aparelhos lembrados foram desconectados.', $pessoa['nome'], $pessoa['sobrenome'], $pessoa['usuario']));
         return Resultado::sucesso('Senha de ' . $pessoa['nome'] . ' trocada. Passe a nova senha para ela.', $id);
     }
@@ -116,7 +116,7 @@ final class EquipeService
         $liberar = (int) $pessoa['ativo'] !== 1;
         $this->equipe->definirAtivo($this->idRestaurante, $id, $liberar);
         if (!$liberar) {
-            (new LoginLembrado($this->db))->revogarTodos($id);
+            LoginLembrado::equipe($this->db)->revogarTodos($id);
         }
         Auditoria::registrar($this->autor, $liberar ? 'Equipe: acesso liberado' : 'Equipe: acesso bloqueado', sprintf('%s %s (usuário %s).', $pessoa['nome'], $pessoa['sobrenome'], $pessoa['usuario']));
         return Resultado::sucesso($liberar
@@ -133,7 +133,7 @@ final class EquipeService
         $descricao = sprintf('%s %s (%s, usuário %s)', $pessoa['nome'], $pessoa['sobrenome'], Autorizacao::rotuloCargo((string) $pessoa['cargo']), $pessoa['usuario']);
         $this->db->beginTransaction();
         try {
-            (new LoginLembrado($this->db))->revogarTodos($id);
+            LoginLembrado::equipe($this->db)->revogarTodos($id);
             if ($this->equipe->temHistorico($id)) {
                 // Tem acessos registrados: preserva o id para a auditoria e apaga os dados pessoais.
                 $this->equipe->anonimizar($this->idRestaurante, $id, date('Y-m-d H:i:s'));

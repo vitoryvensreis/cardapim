@@ -118,6 +118,9 @@ final class Parcerias
         if ($p === null || in_array($p['status'], ['encerrada', 'recusada'], true)) {
             return Resultado::falha('Parceria não encontrada ou já encerrada.');
         }
+        if ($idRestaurante !== null && (int) $p['pausada_adm'] === 1) {
+            return Resultado::falha('Esta parceria foi pausada pela administração. Fale com o suporte.');
+        }
         $programa = new Programa($this->db);
         if ($idRestaurante !== null && !$programa->programa($idRestaurante)['funcionando']) {
             return Resultado::falha('O programa está parado neste restaurante. Resolva a pendência antes de mexer nas parcerias.');
@@ -134,7 +137,8 @@ final class Parcerias
         if ($erros !== []) {
             return Resultado::falha('Confira os campos destacados.', $erros);
         }
-        $menor = $v['comissao_tipo'] !== $p['comissao_tipo'] || Numero::centavos((string) $v['comissao_valor']) < Numero::centavos((string) $p['comissao_valor'])
+        // Proposta ainda sem resposta: salvar de novo continua sendo proposta, nunca ativa sem o aceite.
+        $menor = $p['status'] === 'proposta' || $v['comissao_tipo'] !== $p['comissao_tipo'] || Numero::centavos((string) $v['comissao_valor']) < Numero::centavos((string) $p['comissao_valor'])
             || ($v['teto_mensal'] !== null && ($p['teto_mensal'] === null || Numero::centavos((string) $v['teto_mensal']) < Numero::centavos((string) $p['teto_mensal'])));
         $this->gravar($id, ['codigo' => $codigo] + $v);
         $novo = $this->buscar($id) ?? $p;

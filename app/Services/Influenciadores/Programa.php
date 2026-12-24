@@ -155,11 +155,11 @@ final class Programa
         return $c['ligado'] === true && $liberacao !== 'bloqueado' && ($liberacao === 'liberado' || $c['todas'] === true);
     }
 
-    /** Fatura em aberto alem da tolerancia: para o programa ate pagar. @return array<string,mixed>|null */
+    /** Fatura em aberto alem da tolerancia, ou paga e depois estornada: para o programa ate acertar. @return array<string,mixed>|null */
     private function faturaAtrasada(int $idRestaurante): ?array
     {
-        $q = $this->db->prepare("SELECT id, competencia, total, vencimento, link FROM influenciador_faturas
-            WHERE id_restaurante = ? AND status = 'pendente' AND vencimento < ? ORDER BY vencimento LIMIT 1");
+        $q = $this->db->prepare("SELECT id, status, competencia, total, vencimento, link FROM influenciador_faturas
+            WHERE id_restaurante = ? AND (status = 'estornada' OR (status = 'pendente' AND vencimento < ?)) ORDER BY status = 'estornada' DESC, vencimento LIMIT 1");
         $q->execute([$idRestaurante, date('Y-m-d', strtotime('-' . (int) $this->config()['tolerancia_dias'] . ' days'))]);
         return $q->fetch(PDO::FETCH_ASSOC) ?: null;
     }
@@ -402,7 +402,7 @@ final class Programa
             return null;
         }
         $ativo = (int) $p['ativo'] === 1;
-        return ['ativo' => $ativo, 'pedidos' => $ativo ? (new Parcerias($db))->pedidosAbertos($idRestaurante) : 0, 'alerta' => $p['fatura_atrasada'] !== null ? 'Fatura vencida' : null];
+        return ['ativo' => $ativo, 'pedidos' => $ativo ? (new Parcerias($db))->pedidosAbertos($idRestaurante) : 0, 'alerta' => $p['fatura_atrasada'] !== null ? ($p['fatura_atrasada']['status'] === 'estornada' ? 'Fatura estornada' : 'Fatura vencida') : null];
     }
 
     /* ---------- Trava do cupom na hora da venda ---------- */

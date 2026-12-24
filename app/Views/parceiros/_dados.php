@@ -27,7 +27,7 @@ $cp = static fn (string $nome, string $rotulo, array $attrs = [], array $o = [])
     </div>
 </fieldset>
 <details class="cupom-campo"<?= $v('cnpj') !== '' || isset($erros['cnpj']) || isset($erros['razao_social']) ? ' open' : '' ?>>
-    <summary>Tenho MEI ou empresa</summary>
+    <summary>Tenho MEI ou empresa<?= \Cardapim\Core\Icon::svg('chevron-down') ?></summary>
     <div class="pc-linha">
         <?= $cp('cnpj', 'CNPJ', ['inputmode' => 'numeric', 'data-mask' => 'cnpj', 'data-validate' => 'cnpj', 'maxlength' => 18], ['opcional' => true]) ?>
         <?= $cp('razao_social', 'Nome da empresa', ['maxlength' => 140], ['opcional' => true]) ?>

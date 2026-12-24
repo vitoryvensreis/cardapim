@@ -96,6 +96,12 @@ enviar "$z" "$p/inicio" "$p/parcerias/$pid/sair" >/dev/null
 esperar "Bia nao encerra a parceria da Ana" "$(sql "SELECT status FROM influenciador_parcerias WHERE id = $pid")" ativa
 ver "$z" "$p/financeiro" >/dev/null; sem "Bia nao ve o extrato da Ana" "$tmp/p.html" 'teste de ajuste'
 esperar "sair" "$(enviar "$x" "$p/inicio" "$p/sair")" 303
+esperar "entra e mantem conectado" "$(enviar "$x" "$p/entrar" "$p/entrar" identificacao="ana$r" senha=segredo-forte-1 lembrar=1)" 303
+sed -i '/cardapim_sessao/d' "$x"; cp "$x" "$tmp/aba"
+esperar "sessao vencida: continua conectado" "$(ver "$x" "$p/inicio")" 200
+esperar "segunda aba na mesma hora tambem" "$(ver "$tmp/aba" "$p/inicio")" 200
+cp "$x" "$tmp/lembrado"; enviar "$x" "$p/inicio" "$p/sair" >/dev/null; sed -i '/cardapim_sessao/d' "$tmp/lembrado"
+esperar "sair encerra o acesso lembrado" "$(ver "$tmp/lembrado" "$p/inicio")" 303
 esperar "depois de sair, precisa entrar" "$(ver "$x" "$p/inicio")" 303
 
 echo "Limpeza"
