@@ -303,6 +303,10 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
 - Preço próprio do produto no iFood: campo na tela Publicar (`POST /integracoes/ifood/publicar/precos`; o botão Publicar também
   salva o que foi digitado). Tabela `ifood_precos` (migration `20261229100000_ifood_precos.php`, só cria a tabela). Vale mais que
   a regra, vai sem arredondar e fica fixo até o gerente mudar; em branco, segue a regra. Complementos seguem só a regra.
+- Pizza no pedido (formato visto no pedido real #7732, 24/12/2026): cada tamanho e quantidade de sabores vem com um id de item que
+  não está no cardápio; as opções são "Massa X + Borda Y" (uma só) e "1/2 Sabor" (sabor repetido = duas linhas). Sem ligação por id,
+  código ou nome, `ImportarPedidoIfood::meioPelosSabores` acha o Meio a Meio pelos sabores; com vários possíveis decide pelo nome
+  e, na dúvida, não baixa e avisa. **Preço:** o cardápio do iFood mostra as frações (20 + 22), mas o pedido cobra o sabor mais caro (44).
 - `tests/unit/ifood-opcoes.php`: sabores, fração, borda e complementos do pedido. `tests/integration/ifood-importar.php`:
   pedido com Meio a Meio no formato oficial gravado no MySQL (valor e baixa de estoque).
 - Botão do iFood no topo: avisa quando um pedido novo do iFood não entrou aqui nas últimas 24 horas
