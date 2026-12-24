@@ -51,8 +51,9 @@ $verificar($chamada['metodo'] === 'POST' && str_ends_with($chamada['url'], "/mer
 $corpo = $chamada['corpo'];
 $verificar(is_array($corpo) && !array_key_exists('id', $corpo), 'POST nao envia ID gerado pelo Deliveryzim');
 $verificar(is_array($corpo) && $corpo['description'] === 'Teste de pausa'
-    && $corpo['start'] === '2026-11-17T17:00:00Z'
-    && $corpo['end'] === '2026-11-17T18:00:00Z', 'datas UTC e descricao oficiais');
+    // Confirmado na loja de homologacao: a API aceita o horario local de Brasilia sem offset.
+    && $corpo['start'] === '2026-11-17T14:00:00'
+    && $corpo['end'] === '2026-11-17T15:00:00', 'horario local de Brasilia e descricao oficiais');
 
 $http->resposta = new RespostaHttp(201, '{}');
 $exigeFalha(fn (): string => $api->criarPausa('token-falso', $loja, 'Teste', $inicio, $fim), '201 sem ID nao gera pausa ficticia');

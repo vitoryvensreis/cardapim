@@ -18,8 +18,24 @@
   let timer = null;
   let ocupado = false;
 
+  // Pedido do iFood que nao entrou aqui: avisa uma vez por quantidade (some quando a loja fecha o aviso).
+  let naoImportadosAvisados = 0;
+  const avisarNaoImportados = (quantidade) => {
+    const n = Number(quantidade) || 0;
+    if (n <= naoImportadosAvisados) {
+      naoImportadosAvisados = n;
+      return;
+    }
+    naoImportadosAvisados = n;
+    const texto = n === 1
+      ? "1 pedido do iFood não entrou aqui nas últimas 24 horas. Confira no Gestor de Pedidos do iFood."
+      : `${n} pedidos do iFood não entraram aqui nas últimas 24 horas. Confira no Gestor de Pedidos do iFood.`;
+    anunciar(texto, false);
+  };
+
   const mostrar = (dados) => {
     if (!dados || typeof dados.estado !== "string") return;
+    avisarNaoImportados(dados.nao_importados);
     if (dados.estado === "desconectada" || dados.estado === "sessao") {
       botao.hidden = true;
       return;

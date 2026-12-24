@@ -167,6 +167,9 @@ final class PedidoIfood
                     'nome' => mb_substr(trim((string) $op['name']), 0, 120), // sabor do Meio a Meio reconhecido pelo nome
                     'quantidade' => abs($q - round($q)) < 0.0001 && $q >= 1 && $q <= 99 ? (int) round($q) : null,
                     'customizado' => is_array($op['customizations'] ?? null) && $op['customizations'] !== [],
+                    // Grupo do complemento no iFood ("Sabores", "Borda", "Tamanho"): separa sabor de borda, massa e tamanho.
+                    'grupo' => is_scalar($op['groupName'] ?? null) ? mb_substr(trim((string) $op['groupName']), 0, 80) : '',
+                    'tipo' => is_scalar($op['type'] ?? null) ? mb_substr(strtoupper(trim((string) $op['type'])), 0, 40) : '',
                 ];
                 $texto = ($q > 1 ? self::numero($q) . 'x ' : '') . trim((string) $op['name']);
                 $extras = [];
