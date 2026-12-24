@@ -308,6 +308,8 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
 - **Rotina com muitas lojas** (`bin/ifood.php`): até 10 lojas, uma depois da outra. Acima disso divide em até 8 processos
   (`RotinaIfood::dividir`), com trava por loja. Pedidos são buscados a cada 30 s em todas; situação e pausas revezam acima de 40
   lojas, para respeitar 100 consultas por minuto por aplicativo. `tests/unit/ifood-rotina.php`.
+- **Item publicado some e volta**: o iFood leva até alguns minutos para listar um item novo. Ao reaparecer, a importação religa ao
+  produto pelo id publicado (`IfoodCatalogo::publicadosDaqui`).
 - **Sabor da pizza ligado ao tamanho**: o iFood recusa sabor sem `contextModifiers` com `parentOptionId` (tamanho) em todos os canais
   da loja (`PizzaIfood::ligarAosTamanhos`, `IfoodApi::contextos`). Os ids precisam ser UUID v4.
 - **Meio a Meio publicado como pizza oficial** (`PizzaIfood`, tela Publicar): um produto = um item `PIZZA` com SIZE (um tamanho,
