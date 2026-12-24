@@ -134,7 +134,7 @@ try {
     $exigir(!$r['novo'] && $saldo($insCalabresa) === '9.567', 'pedido repetido nao baixa de novo');
 } finally {
     // Limpa o restaurante de teste (ordem das chaves estrangeiras).
-    foreach (['pedido_eventos', 'pedido_itens', 'integracao_outbox', 'ifood_acoes'] as $tabela) {
+    foreach (['outbox_eventos', 'pedido_eventos', 'pedido_itens', 'ifood_acoes'] as $tabela) {
         try {
             $db->prepare("DELETE FROM $tabela WHERE id_restaurante = ?")->execute([$rest]);
         } catch (PDOException) {
