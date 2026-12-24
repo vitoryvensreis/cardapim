@@ -40,7 +40,15 @@ Fora do horário do Perfil (ou em data de fechamento), o cliente recebe **uma** 
 
 O cadastro usa o número da conversa e só é criado junto com o pedido. O endereço anterior sugerido é o usado **naquela loja**, nunca o do cadastro global.
 
-**Vai para o link:** mais de 15 pedidos do bot na hora (por loja), Pix com QR Code do Asaas (exige CPF), contato sem número identificado, erro ao gravar e IA fora do ar. Com Pix pela chave, a confirmação leva a chave e pede o comprovante na conversa.
+**Vai para o link:** mais de 15 pedidos do bot na hora (por loja), contato sem número identificado, erro ao gravar e IA fora do ar. 
+
+**Pix pelo Asaas:** depois do "sim", o sistema pede o CPF (se o cadastro não tiver), cria o pedido em `aguardando_pagamento` e manda três mensagens: passo a passo, QR Code em imagem e o código copia e cola sozinho. O CPF é lido pelo PHP: não vai para a IA e é trocado por `[CPF]` na conversa guardada. `reenviar_pix` manda de novo enquanto o prazo (60 min) valer. Pix confirmado ou vencido: o cliente recebe o aviso no WhatsApp. Imagem: `POST /api/sendImage` no WAHA e `/{phone_id}/media` na Meta.
+
+**Tipos de produto:** simples, tamanhos e complementos (com ou sem quantidade), Meio a Meio (as 3 regras de preço, com borda), combo com escolhas e produto por peso. Encomenda agendada continua só no cardápio.
+
+**Aceite:** só confirma se a mensagem inteira for um "sim" (`BotAtendente::aceitou`). Qualquer palavra a mais volta para a conversa.
+
+Com Pix pela chave, a confirmação leva a chave e pede o comprovante na conversa.
 
 O aviso "Pedido recebido" não sai para esses pedidos, porque a confirmação do bot já traz número, total e link.
 
@@ -69,4 +77,4 @@ Gemini primeiro e Groq de reserva, pela chamada compatível com OpenAI. Chaves c
 
 Ler comprovante de Pix, ouvir áudio, alterar ou cancelar pedido já feito e fechar encomenda agendada.
 
-Testes: `tests/integration/bot-whatsapp.php` e a seção "Bot do WhatsApp" de `tests/http/avisos.sh`.
+Testes: `tests/integration/bot-whatsapp.php`, `tests/integration/bot-produtos-pix.php` e a seção "Bot do WhatsApp" de `tests/http/avisos.sh`.

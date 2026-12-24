@@ -104,7 +104,7 @@ final class AvisosWhatsApp
         }
         try {
             $nd = \Cardapim\Services\Pedidos\NumeroDoDia::sql($db, 'p');
-            $q = $db->prepare("SELECT p.id, $nd AS numero, p.tipo, p.status, p.cliente_nome, p.cliente_whatsapp, p.forma_pagamento, p.pagamento_status,
+            $q = $db->prepare("SELECT p.id, $nd AS numero, p.tipo, p.status, p.cliente_nome, p.cliente_whatsapp, p.forma_pagamento, p.pagamento_status, p.origem, p.pix_cobranca_id,
                     p.total, p.troco_para, p.motivo_cancelamento, " . (\Cardapim\Shared\Esquema::tem($db, 'agendamentos') ? 'p.agendado_para' : 'NULL AS agendado_para') . ", r.nome AS restaurante_nome, r.slug AS restaurante_slug, u.nome AS entregador_nome
                 FROM pedidos p JOIN restaurantes r ON r.id = p.id_restaurante LEFT JOIN `user` u ON u.id = p.id_entregador
                 WHERE p.id = ? AND p.id_restaurante = ?");
@@ -114,11 +114,13 @@ final class AvisosWhatsApp
                 return false;
             }
             $escolha = self::escolha($db, $idRestaurante);
-            if (!in_array($evento, $escolha, true) || ($evento === 'pronto' && $p['tipo'] !== 'retirada' && in_array(self::SO_RETIRADA, $escolha, true))) {
+            // Pedido feito com o bot e pago por Pix: a conversa prometeu avisar, entao a confirmacao sai mesmo com o aviso desligado.
+            $pixDoBot = $p['origem'] === 'whatsapp' && $p['forma_pagamento'] === 'pix_online' && !empty($p['pix_cobranca_id']);
+            if ((!in_array($evento, $escolha, true) && !($pixDoBot && $evento === 'recebido')) || ($evento === 'pronto' && $p['tipo'] !== 'retirada' && in_array(self::SO_RETIRADA, $escolha, true))) {
                 return false;
             }
-            // Cancelamento de pedido que nunca foi confirmado (Pix nao pago): o cliente ja viu na tela.
-            if ($evento === 'cancelado') {
+            // Cancelamento de pedido que nunca foi confirmado (Pix nao pago): o cliente ja viu na tela. Pelo bot nao ha tela: avisa.
+            if ($evento === 'cancelado' && !$pixDoBot) {
                 $r = $db->prepare("SELECT 1 FROM pedido_eventos WHERE id_pedido = ? AND id_restaurante = ? AND status IN ('recebido', 'agendado') LIMIT 1");
                 $r->execute([$idPedido, $idRestaurante]);
                 if ($r->fetchColumn() === false) {
@@ -159,7 +161,7 @@ final class AvisosWhatsApp
                 if (!empty($p['agendado_para'])) {
                     return $loja . "\nRecebemos sua solicitação de agendamento " . $n . '. Aguarde nosso aceite. Acompanhe: ' . $link;
                 }
-                return $loja . "\n" . ($nome !== '' ? 'Olá, ' . $nome . '! ' : '') . 'Recebemos seu pedido ' . $n . '. Vamos avisar por aqui a cada etapa.'
+                return $loja . "\n" . ($nome !== '' ? 'Olá, ' . $nome . '! ' : '') . (($p['forma_pagamento'] ?? '') === 'pix_online' && ($p['pagamento_status'] ?? '') === 'pago' ? '*Pagamento confirmado.* ' : '') . 'Recebemos seu pedido ' . $n . '. Vamos avisar por aqui a cada etapa.'
                     . "\n\nAcompanhe: " . $link . "\n\nPara não receber avisos, responda PARAR.";
             case 'agendado':
                 return $loja . "\nSua encomenda " . $n . ' foi confirmada para ' . date('d/m/Y H:i', (int) strtotime((string) $p['agendado_para'])) . '. Acompanhe: ' . $link;

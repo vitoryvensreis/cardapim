@@ -25,6 +25,7 @@ use Cardapim\Services\Pedidos\PixPedido;
 use Cardapim\Services\Pedidos\StatusPedido;
 use Cardapim\Services\Pedidos\VerificadorEntrega;
 use Cardapim\Shared\Numero;
+use Cardapim\Shared\Validation\Documento;
 use DateTimeImmutable;
 use PDO;
 use Throwable;
@@ -45,8 +46,13 @@ final class BotAtendente
     public const PERGUNTA = 'Posso confirmar o pedido?';
     /** Resumo mais velho que isto e refeito antes de confirmar. */
     private const RESUMO_MINUTOS = 30;
-    private const ESTADO = ['sacola' => [], 'pausar' => null, 'duvida' => null, 'status' => false, 'sugeriu' => false, 'fechamento' => null, 'resposta' => null, 'pedido' => null];
+    /** O Pix do Asaas exige CPF. Quem pede e le e o sistema: o numero nunca vai para a IA nem fica na conversa. */
+    public const PEDIR_CPF = 'Para gerar o Pix, me mande seu CPF (só os números). O banco exige, e ele não aparece para mais ninguém.';
+    private const CPF = '/(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}[-.\s]?\d{2}(?!\d)/';
+    private const ESTADO = ['sacola' => [], 'pausar' => null, 'duvida' => null, 'status' => false, 'sugeriu' => false, 'fechamento' => null, 'resposta' => null, 'pedido' => null, 'anexos' => []];
     private const MAX_RODADAS = 7;
+    /** Opcoes mostradas por grupo (sabores, adicionais). */
+    private const MAX_OPCOES = 40;
     private const MAX_SEGUNDOS = 60;
     private const DINHEIRO = '/R\$[\s\x{A0}]*(\d[\d.]*)(?:,(\d{1,2}))?|\b(\d[\d.]*)(?:,(\d{1,2}))?[\s\x{A0}]+reais\b|(?<![\d,.])(\d[\d.]*),(\d{2})(?![\d,])/iu';
 
@@ -54,7 +60,7 @@ final class BotAtendente
     private readonly string $slug;
     /** @var list<array<string,mixed>>|null produtos do cardapio online (com a categoria) */
     private ?array $produtos = null;
-    /** @var array{sacola:list<array<string,mixed>>, pausar:?string, duvida:?string, status:bool, sugeriu:bool, fechamento:?array<string,mixed>, resposta:?string, pedido:?int} resposta: texto pronto do sistema, enviado sem passar pela IA */
+    /** @var array{sacola:list<array<string,mixed>>, pausar:?string, duvida:?string, status:bool, sugeriu:bool, fechamento:?array<string,mixed>, resposta:?string, pedido:?int, anexos:list<array{tipo:string,texto:string,dados?:string}>} resposta: texto pronto do sistema, enviado sem passar pela IA; anexos: mensagens que saem logo depois (QR Code e codigo Pix) */
     private array $estado = self::ESTADO;
     /** O que o cliente escreveu depois da ultima mensagem do bot, se ela era o resumo; null = nao era. */
     private ?string $respostaAoResumo = null;
@@ -65,7 +71,7 @@ final class BotAtendente
      * @param ?string $telefone numero de quem fala (55 + DDD + numero), informado pelo WhatsApp; null = desconhecido
      */
     public function __construct(private readonly PDO $db, private readonly array $loja, private readonly array $config,
-        private readonly ?string $telefone, private readonly ?IaConversa $ia = null)
+        private readonly ?string $telefone, private readonly ?IaConversa $ia = null, private readonly ?PixPedido $pix = null)
     {
         $this->id = (int) $loja['id'];
         $this->slug = (string) $loja['slug'];
@@ -103,7 +109,7 @@ final class BotAtendente
      * @param list<array{autor:string,texto:string}> $historico do mais antigo ao mais novo; termina com mensagem do cliente
      * @param list<array<string,mixed>> $sacola linhas no formato de LinhasSacola
      * @param array<string,mixed>|null $fechamento resumo enviado e ainda nao confirmado
-     * @return array{texto:string, sacola:list<array<string,mixed>>, fechamento:?array<string,mixed>, pedido:?int, pausar:?string, duvida:?string, modelo:string, entrada:int, saida:int}
+     * @return array{texto:string, anexos:list<array{tipo:string,texto:string,dados?:string}>, sacola:list<array<string,mixed>>, fechamento:?array<string,mixed>, pedido:?int, pausar:?string, duvida:?string, modelo:string, entrada:int, saida:int}
      * @throws IntegracaoErro nenhuma IA respondeu
      */
     public function responder(array $historico, array $sacola, ?array $fechamento = null): array
@@ -115,6 +121,21 @@ final class BotAtendente
             $this->confirmarPedido();
             if ($this->estado['resposta'] !== null) {
                 return $this->resultado($this->estado['resposta'], 'sistema', [0, 0]);
+            }
+        }
+        if ($fechamento !== null && !empty($fechamento['aguarda_cpf']) && time() - (int) $fechamento['em'] <= self::RESUMO_MINUTOS * 60) {
+            $texto = self::ultimasDoCliente($historico);
+            $cpf = self::cpf($texto);
+            // Numeros que nao formam um CPF valido: pede de novo. Qualquer outra coisa (duvida, outra forma de pagamento) segue para a IA.
+            if ($cpf !== null || preg_match('/\A[\d.\-\s]{9,}\z/', trim($texto)) === 1) {
+                $this->estado = ['sacola' => $sacola, 'fechamento' => $fechamento] + self::ESTADO;
+                if ($cpf === null) {
+                    return $this->resultado('Esse CPF não confere. Veja os 11 números e mande de novo. Se preferir, diga outra forma de pagamento.', 'sistema', [0, 0]);
+                }
+                $this->confirmarPedido($cpf);
+                if ($this->estado['resposta'] !== null) {
+                    return $this->resultado($this->estado['resposta'], 'sistema', [0, 0]);
+                }
             }
         }
         $ia = $this->ia ?? IaConversa::daPlataforma($this->db);
@@ -146,7 +167,7 @@ final class BotAtendente
                 $valores += self::valores($m['texto']);
             }
             $mensagens[] = ['role' => $doCliente ? 'user' : 'assistant',
-                'content' => $m['autor'] === 'loja' ? '(respondido por uma pessoa da loja) ' . $m['texto'] : $m['texto']];
+                'content' => ($m['autor'] === 'loja' ? '(respondido por uma pessoa da loja) ' : '') . self::semCpf($m['texto'])];
         }
         $uso = [0, 0];
         $correcoes = 0;
@@ -185,7 +206,7 @@ final class BotAtendente
     /** @param array{0:int,1:int} $uso @return array<string,mixed> */
     private function resultado(string $texto, string $modelo, array $uso): array
     {
-        return ['texto' => $texto, 'sacola' => $this->estado['sacola'], 'fechamento' => $this->estado['fechamento'], 'pedido' => $this->estado['pedido'],
+        return ['texto' => $texto, 'anexos' => $this->estado['anexos'], 'sacola' => $this->estado['sacola'], 'fechamento' => $this->estado['fechamento'], 'pedido' => $this->estado['pedido'],
             'pausar' => $this->estado['pausar'], 'duvida' => $this->estado['duvida'], 'modelo' => $modelo, 'entrada' => $uso[0], 'saida' => $uso[1]];
     }
 
@@ -286,6 +307,7 @@ final class BotAtendente
             'Formas de pagamento' => implode(', ', $formas),
             'Cliente' => $cliente !== null ? 'já tem cadastro, nome ' . $cliente['nome'] . ' (não pergunte o nome)' : 'sem cadastro (pergunte o nome antes de fechar)',
             'Último endereço de entrega dele nesta loja' => $anterior !== null ? self::enderecoTexto($anterior) : '',
+            'Pedido em andamento' => !empty($this->estado['fechamento']['aguarda_cpf']) ? 'resumo aceito; falta só o CPF para gerar o Pix. O sistema já pediu e lê sozinho. Se a pessoa não quiser informar, ofereça outra forma de pagamento e use fechar_pedido' : '',
             'Sacola atual' => $this->estado['sacola'] === [] ? 'vazia' : json_encode($this->resumoSacola(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         ], static fn (string $v): bool => $v !== '');
         $linhas = '';
@@ -303,7 +325,12 @@ COMO ESCREVER
 COMO VENDER
 1. Na primeira resposta da conversa, ofereça uma vez o cardápio (' . self::LINK_CARDAPIO . ') como o jeito mais rápido. Se a pessoa já disse o que quer, atenda o pedido e só cite o link no fim. Depois não insista.
 2. Quando citarem um produto, use buscar_produtos antes de falar dele. Se houver mais de uma opção parecida, pergunte qual.
-3. Pergunte as escolhas obrigatórias que faltarem (tamanho, sabor, borda). Nunca escolha pelo cliente.
+3. Pergunte as escolhas obrigatórias que faltarem (tamanho, sabor, borda). Nunca escolha pelo cliente. Escolhas opcionais: ofereça uma vez, sem insistir.
+   - "minimo" e "maximo" dizem quantas opções pegar em cada grupo. Só repita a mesma opção se o grupo tiver "pode_repetir".
+   - Meia calabresa e meia mussarela, ou "dois sabores", é UM item: o produto com "meio_a_meio", com um sabor em cada escolha. Nunca lance dois produtos inteiros nem escreva os sabores na observação.
+   - Combo: diga o que já vem incluído e pergunte só as escolhas dele.
+   - Vendido por peso: use uma das "porcoes". Se pedirem outro peso, ofereça as mais próximas.
+   - Dois itens com escolhas diferentes são duas linhas na sacola.
 4. Use alterar_sacola sempre que o pedido mudar, mandando a sacola inteira, inclusive o que já estava nela.
 5. Se a ferramenta trouxer uma sugestão, ofereça no máximo uma vez, em uma frase. Se recusarem, siga.
 6. Quando a pessoa disser que é só isso, feche o pedido aqui mesmo, na conversa. Não mande para o site.
@@ -329,7 +356,8 @@ REGRAS QUE NÃO MUDAM
 - Bebida alcoólica: confirme que a pessoa tem 18 anos ou mais.
 - Nunca invente nem complete endereço, nome, pagamento ou troco: use só o que a pessoa disse.
 - Pedido já feito não muda por aqui: para alterar ou cancelar, use chamar_atendente.
-- Não peça CPF, número de cartão, senha ou código.
+- Não peça CPF, número de cartão, senha ou código. Se o Pix precisar de CPF, o sistema pede sozinho.
+- Pediram o código Pix ou o QR Code de novo: use reenviar_pix. Disseram que já pagaram: use status_pedido; se ainda estiver aguardando pagamento, diga que a confirmação é automática e chega aqui.
 - Se não souber responder algo sobre a loja, use registrar_duvida. Não invente.
 - Reclamação, problema com pedido, pedido para falar com uma pessoa, ou comprovante de pagamento: use chamar_atendente.
 - "[áudio]" quer dizer que mandaram um áudio: diga que ainda não consegue ouvir e peça para escrever. "[imagem]" e "[documento]": você não vê o conteúdo; se parecer comprovante, use chamar_atendente.
@@ -394,6 +422,7 @@ DADOS DA LOJA
             ], ['tipo', 'forma_pagamento']),
             $f('confirmar_pedido', 'Cria o pedido do último resumo. Use somente quando o cliente responder que pode confirmar.'),
             $f('status_pedido', 'Situação dos últimos pedidos deste cliente nesta loja.'),
+            $f('reenviar_pix', 'Manda de novo o QR Code e o código copia e cola do pedido que ainda espera o pagamento.'),
             $f('registrar_duvida', 'Anota uma pergunta sobre a loja que você não sabe responder, para a equipe cadastrar a resposta.', ['pergunta' => $texto('a pergunta, resumida e sem dados pessoais')], ['pergunta']),
             $f('chamar_atendente', 'Avisa a equipe para uma pessoa continuar a conversa. Depois disso você para de responder por um tempo.', ['motivo' => $texto('motivo em poucas palavras')], ['motivo']),
         ];
@@ -409,6 +438,7 @@ DADOS DA LOJA
             'fechar_pedido' => $this->fecharPedido($d),
             'confirmar_pedido' => $this->confirmarPedido(),
             'status_pedido' => $this->statusPedido(),
+            'reenviar_pix' => $this->reenviarPix(),
             'registrar_duvida' => $this->registrarDuvida(is_scalar($d['pergunta'] ?? null) ? (string) $d['pergunta'] : ''),
             'chamar_atendente' => $this->chamarAtendente(is_scalar($d['motivo'] ?? null) ? (string) $d['motivo'] : ''),
             default => ['erro' => 'Ferramenta desconhecida.'],
@@ -438,6 +468,9 @@ DADOS DA LOJA
         if ($palavras === []) {
             return ['categorias' => $categorias];
         }
+        // "Meia calabresa, meia mussarela": o produto certo e o Meio a Meio, mesmo que existam muitas pizzas parecidas.
+        $querMeio = preg_match('/\b(meio|meia|metade|(dois|duas|tres|2|3) sabores)\b/', self::normalizar($termo)) === 1;
+        $temMeio = false;
         $pontos = [];
         foreach ($produtos as $i => $p) {
             $nome = self::palavras($p['nome']);
@@ -447,6 +480,10 @@ DADOS DA LOJA
             foreach ($palavras as $busca) {
                 $soma += self::parecida($busca, $nome) ? 5 : (self::parecida($busca, $categoria) ? 3 : (self::parecida($busca, $resto) ? 1 : 0));
             }
+            if ($querMeio && self::meio($p) !== null) {
+                $soma += 100;
+                $temMeio = true;
+            }
             if ($soma > 0) {
                 $pontos[$i] = $soma * 10 + ($p['disponivel'] ? 1 : 0);
             }
@@ -455,12 +492,24 @@ DADOS DA LOJA
             return ['encontrados' => [], 'aviso' => 'Nada parecido no cardápio.', 'categorias' => $categorias];
         }
         arsort($pontos);
-        return ['encontrados' => array_map(fn (int $i): array => self::paraIa($produtos[$i]), array_slice(array_keys($pontos), 0, 8)),
-            'mais_resultados' => max(0, count($pontos) - 8)];
+        return ['encontrados' => array_map(fn (int $i): array => self::paraIa($produtos[$i], $palavras), array_slice(array_keys($pontos), 0, 8)),
+            'mais_resultados' => max(0, count($pontos) - 8)]
+            + ($querMeio && !$temMeio ? ['aviso' => 'Esta loja não tem produto meio a meio. Se pediram dois sabores no mesmo item, explique e ofereça os sabores inteiros.'] : []);
     }
 
-    /** @param array<string,mixed> $p @return array<string,mixed> */
-    private static function paraIa(array $p): array
+    /** Regra do preco se o produto e Meio a Meio. @param array<string,mixed> $p */
+    private static function meio(array $p): ?string
+    {
+        foreach ($p['grupos'] as $g) {
+            if (isset($g['meio'])) {
+                return ['fracionado' => 'média do preço dos sabores', 'maior' => 'preço do sabor mais caro'][$g['meio']['regra']] ?? 'preço do próprio produto';
+            }
+        }
+        return null;
+    }
+
+    /** @param array<string,mixed> $p @param list<string> $palavras busca do cliente: as opcoes que combinam vem primeiro @return array<string,mixed> */
+    private static function paraIa(array $p, array $palavras = []): array
     {
         $r = ['id' => $p['id'], 'nome' => $p['nome'], 'categoria' => $p['categoria'], 'preco' => (!empty($p['a_partir']) ? 'a partir de ' : '') . $p['preco']];
         if ($p['descricao'] !== '') {
@@ -478,11 +527,21 @@ DADOS DA LOJA
                 $r['combo_maximo_de_escolhas'] = $p['combo']['maximo_escolhas'];
             }
         }
+        if (($cobra = self::meio($p)) !== null) {
+            $r['meio_a_meio'] = 'os sabores vão em escolhas, um id por sabor; cobra: ' . $cobra;
+        }
         foreach ($p['grupos'] as $g) {
-            $r['escolhas'][] = ['grupo' => $g['nome'], 'minimo' => $g['minimo'], 'maximo' => $g['maximo'],
+            $opcoes = array_values(array_filter($g['opcoes'], static fn (array $o): bool => $o['disponivel']));
+            if (count($opcoes) > self::MAX_OPCOES) {
+                $combina = static fn (array $o): int => array_filter($palavras, static fn (string $b): bool => self::parecida($b, self::palavras($o['nome']))) !== [] ? 0 : 1;
+                usort($opcoes, static fn (array $a, array $b): int => $combina($a) <=> $combina($b));
+            }
+            $r['escolhas'][] = ['grupo' => $g['nome'], 'minimo' => $g['minimo'], 'maximo' => $g['maximo']] + ($g['repetir'] ? ['pode_repetir' => true] : [])
+                + (count($opcoes) > self::MAX_OPCOES ? ['mais_opcoes' => count($opcoes) - self::MAX_OPCOES . ' fora da lista; busque pelo nome'] : []) + [
                 'opcoes' => array_values(array_map(static fn (array $o): array => ['id' => $o['id'], 'nome' => $o['nome']]
-                    + ($o['sabor_centavos'] !== null ? ['preco_inteira' => $o['preco']] : ($o['centavos'] > 0 ? ['acrescimo' => $o['preco']] : [])),
-                    array_slice(array_filter($g['opcoes'], static fn (array $o): bool => $o['disponivel']), 0, 40)))];
+                    + ($o['sabor_centavos'] !== null ? ['preco_inteira' => $o['preco']] : ($o['centavos'] > 0 ? ['acrescimo' => $o['preco']] : []))
+                    + (($o['maximo'] ?? null) !== null ? ['maximo' => $o['maximo']] : []) + (($o['descricao'] ?? '') !== '' ? ['descricao' => mb_substr($o['descricao'], 0, 80)] : []),
+                    array_slice($opcoes, 0, self::MAX_OPCOES)))];
         }
         return $r;
     }
@@ -597,9 +656,6 @@ DADOS DA LOJA
             return $this->mandarLink('Não consegui identificar seu número para fechar o pedido por aqui.');
         }
         $forma = $this->forma($t('forma_pagamento'));
-        if ($forma === 'pix_online') {
-            return $this->mandarLink('O Pix deste pedido é gerado na tela de pagamento do cardápio.');
-        }
         $cliente = $this->cliente();
         if ($cliente !== null && (int) $cliente['ativo'] !== 1) {
             return ['erro' => 'Este cadastro não pode fazer pedidos. Use chamar_atendente.'];
@@ -633,18 +689,26 @@ DADOS DA LOJA
     }
 
     /** Cria o pedido do resumo que o cliente acabou de aprovar. @return array<string,mixed> */
-    private function confirmarPedido(): array
+    private function confirmarPedido(?string $cpf = null): array
     {
         $f = $this->estado['fechamento'];
         if ($f === null || $this->estado['sacola'] === []) {
             return ['erro' => 'Ainda não há resumo para confirmar. Use fechar_pedido.'];
         }
+        if ($cpf === null && !empty($f['aguarda_cpf']) && $this->respostaAoResumo === null) {
+            return ['erro' => 'Falta o CPF para gerar o Pix. Responda o que a pessoa disse e peça o CPF, ou ofereça outra forma de pagamento e use fechar_pedido.'];
+        }
         // A resposta precisa ser ao resumo, e recente. Senao o cliente ve a conta de novo antes de confirmar.
-        if ($this->respostaAoResumo === null || time() - (int) $f['em'] > self::RESUMO_MINUTOS * 60) {
+        if ($cpf === null && ($this->respostaAoResumo === null || time() - (int) $f['em'] > self::RESUMO_MINUTOS * 60)) {
             return $this->fecharPedido($f['dados'], 'Só para conferir antes de confirmar:');
         }
-        if (!self::aceitou($this->respostaAoResumo)) {
+        if ($cpf === null && !self::aceitou((string) $this->respostaAoResumo)) {
             return ['erro' => 'A resposta do cliente não foi um sim claro. Se ele pediu mudança, corrija e use fechar_pedido. Se não, pergunte exatamente: ' . self::PERGUNTA];
+        }
+        if ($f['corpo']['forma_pagamento'] === 'pix_online' && $cpf === null && empty($this->cliente()['cpf'])) {
+            $this->estado['fechamento'] = ['aguarda_cpf' => true, 'em' => time()] + $f;
+            $this->estado['resposta'] = self::PEDIR_CPF;
+            return ['ok' => true];
         }
         $clientes = new ClienteRepository($this->db);
         try {
@@ -656,14 +720,14 @@ DADOS DA LOJA
         if ($cliente === null) {
             return $this->mandarLink('Não consegui concluir o pedido por aqui agora.');
         }
-        $r = $this->pedido($cliente, $f['corpo'], false);
+        $r = $this->pedido($cliente, $f['corpo'] + ($cpf !== null ? ['cpf' => $cpf] : []), false);
         if (!$r['ok']) {
             $campo = $r['campo'] ?? '';
             return $campo === 'total' || isset($r['taxa_pagamento_centavos'])
                 ? $this->fecharPedido($f['dados'], 'O valor do pedido mudou agora há pouco. Confira de novo:') : $this->recusa($r);
         }
         $this->estado['pedido'] = $r['pedido']['id'];
-        $this->estado['resposta'] = $this->textoConfirmado($r['pedido'], $f);
+        $this->estado['resposta'] = $f['corpo']['forma_pagamento'] === 'pix_online' ? $this->textoPix($r['pedido']['id']) : $this->textoConfirmado($r['pedido'], $f);
         $this->estado['sacola'] = [];
         $this->estado['fechamento'] = null;
         return ['ok' => true];
@@ -676,7 +740,7 @@ DADOS DA LOJA
     private function pedido(array $cliente, array $corpo, bool $simular): array
     {
         try {
-            return (new CriarPedido($this->db, new VerificadorEntrega($this->db), new PixPedido($this->db)))
+            return (new CriarPedido($this->db, new VerificadorEntrega($this->db), $this->pix ?? new PixPedido($this->db)))
                 ->criar($this->loja, $cliente, $corpo, 'bot-loja-' . $this->id, 'whatsapp', $simular);
         } catch (Throwable $e) {
             error_log('[Deliveryzim] Bot loja ' . $this->id . ': pedido nao criado, ' . get_class($e) . ' em ' . basename($e->getFile()) . ':' . $e->getLine());
@@ -736,7 +800,7 @@ DADOS DA LOJA
         $linhas[] = '';
         $linhas[] = $corpo['tipo'] === 'entrega' ? 'Entregar em: ' . self::enderecoTexto($c['endereco'])
             : 'Retirar em: ' . (new CheckoutPublico($this->db))->config($this->id)['endereco_restaurante'];
-        $linhas[] = 'Pagamento: ' . StatusPedido::forma($corpo['forma_pagamento'], $corpo['tipo']) . ($c['troco_para'] !== null ? ', troco para ' . Numero::reais($c['troco_para']) : '');
+        $linhas[] = 'Pagamento: ' . ($corpo['forma_pagamento'] === 'pix_online' ? 'Pix (mando o QR Code e o código por aqui)' : StatusPedido::forma($corpo['forma_pagamento'], $corpo['tipo'])) . ($c['troco_para'] !== null ? ', troco para ' . Numero::reais($c['troco_para']) : '');
         $linhas[] = 'Nome: ' . $nome;
         if ($corpo['observacao'] !== '') {
             $linhas[] = 'Observação: ' . $corpo['observacao'];
@@ -757,6 +821,62 @@ DADOS DA LOJA
             $texto .= "\n\nFaça o Pix de " . $total . ' para a chave *' . $pix['chave'] . '* (' . $pix['recebedor'] . ') e mande o comprovante por aqui.';
         }
         return $texto . "\n\nAcompanhe seu pedido:\n" . BaseIntegracao::urlPublica('/' . $this->slug . '/pedido/' . $pedido['id']);
+    }
+
+    /** Passo a passo do Pix; o QR Code e o codigo saem logo depois, em mensagens separadas (o codigo sozinho e facil de copiar). */
+    private function textoPix(int $idPedido, bool $deNovo = false): string
+    {
+        $p = (new PedidoRepository($this->db))->buscar($this->id, $idPedido) ?? [];
+        $link = BaseIntegracao::urlPublica('/' . $this->slug . '/pedido/' . $idPedido);
+        $qr = $p === [] ? null : ($this->pix ?? new PixPedido($this->db))->qrCode($p);
+        $numero = '*#' . ($p === [] ? $idPedido : NumeroDoDia::de($p)) . '*';
+        if ($qr === null) {
+            return 'Pedido ' . $numero . ". Veja a situação e o pagamento aqui:\n" . $link;
+        }
+        $valor = Numero::reais((string) $p['total']);
+        if ($qr['imagem'] !== null) {
+            $this->estado['anexos'][] = ['tipo' => 'imagem', 'dados' => $qr['imagem'], 'texto' => 'QR Code do Pix, ' . $valor . '. Use se for pagar com outro aparelho.'];
+        }
+        $this->estado['anexos'][] = ['tipo' => 'texto', 'texto' => $qr['codigo']];
+        return ($deNovo ? 'Aqui está o Pix do pedido ' . $numero . ' de novo.' : 'Pedido ' . $numero . ' anotado, ' . explode(' ', trim((string) $p['cliente_nome']))[0] . '! Falta só o Pix.')
+            . "\n\n*Total: " . $valor . "*\n\n*Como pagar*\n1. Copie o código da última mensagem (segure em cima dela e toque em Copiar)\n2. No app do seu banco, abra Pix e escolha *Pix Copia e Cola*\n3. Cole, confira o valor e confirme"
+            . "\n\nO código vale até as " . date('H:i', (int) strtotime((string) $p['pix_expira_em'])) . ". Assim que o Pix cair, eu aviso aqui e a loja começa o seu pedido.\n\nAcompanhe:\n" . $link;
+    }
+
+    /** Ultimo pedido deste numero, nesta loja, que ainda espera o Pix. @return array<string,mixed> */
+    private function reenviarPix(): array
+    {
+        $numeros = self::variacoes($this->telefone);
+        $id = false;
+        if ($numeros !== []) {
+            $q = $this->db->prepare('SELECT id FROM pedidos WHERE id_restaurante = ? AND cliente_whatsapp IN (' . implode(',', array_fill(0, count($numeros), '?')) . ")
+                AND status = 'aguardando_pagamento' AND forma_pagamento = 'pix_online' AND pix_expira_em > ? ORDER BY id DESC LIMIT 1");
+            $q->execute([$this->id, ...$numeros, date('Y-m-d H:i:s')]);
+            $id = $q->fetchColumn();
+        }
+        if ($id === false) {
+            return ['erro' => 'Não há Pix esperando pagamento deste número. Veja status_pedido.'];
+        }
+        $this->estado['resposta'] = $this->textoPix((int) $id, true);
+        return ['ok' => true];
+    }
+
+    /** Primeiro CPF valido no texto (so digitos). */
+    private static function cpf(string $texto): ?string
+    {
+        preg_match_all(self::CPF, $texto, $m);
+        foreach ($m[0] as $achado) {
+            if (($cpf = Documento::normalizarCpf($achado)) !== null && Documento::cpfValido($cpf)) {
+                return $cpf;
+            }
+        }
+        return null;
+    }
+
+    /** O CPF nao fica guardado na conversa nem vai para a IA. */
+    public static function semCpf(string $texto): string
+    {
+        return (string) preg_replace_callback(self::CPF, static fn (array $m): string => self::cpf($m[0]) !== null ? '[CPF]' : $m[0], $texto);
     }
 
     /** Codigo da forma de pagamento; aceita o nome comum ("pix", "cartao de debito"). */
@@ -811,6 +931,16 @@ DADOS DA LOJA
     {
         $v = self::variacoes($this->telefone);
         return $v === [] ? null : (strlen((string) $this->telefone) === 13 || $v[1][2] >= '6' ? $v[0] : $v[1]);
+    }
+
+    /** @param list<array{autor:string,texto:string}> $historico */
+    private static function ultimasDoCliente(array $historico): string
+    {
+        $textos = [];
+        for ($i = count($historico) - 1; $i >= 0 && $historico[$i]['autor'] === 'cliente'; $i--) {
+            array_unshift($textos, $historico[$i]['texto']);
+        }
+        return implode(' ', $textos);
     }
 
     /** @param list<array{autor:string,texto:string}> $historico */

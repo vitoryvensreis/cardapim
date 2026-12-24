@@ -77,6 +77,30 @@ final class MetaOficialApi implements ConversaWhatsApp
         $this->enviar($token, self::destino($telefone) + ['type' => 'text', 'text' => ['preview_url' => true, 'body' => mb_substr($mensagem, 0, 4096)]]);
     }
 
+    /** A imagem sobe primeiro para a Meta e a mensagem leva so o codigo dela: nada fica num endereco publico. */
+    public function enviarImagem(string $sessao, string $token, string $telefone, string $imagem, string $legenda): void
+    {
+        $destino = self::destino($telefone);
+        if (!$this->configurado() || $token === '') {
+            throw new IntegracaoErro('O WhatsApp oficial da loja não está conectado.');
+        }
+        $tipo = str_starts_with($imagem, "\x89PNG") ? 'image/png' : 'image/jpeg';
+        $limite = 'dz' . bin2hex(random_bytes(12));
+        $campo = static fn (string $nome, string $valor): string => "--$limite\r\nContent-Disposition: form-data; name=\"$nome\"\r\n\r\n$valor\r\n";
+        $corpo = $campo('messaging_product', 'whatsapp') . $campo('type', $tipo)
+            . "--$limite\r\nContent-Disposition: form-data; name=\"file\"; filename=\"pix." . ($tipo === 'image/png' ? 'png' : 'jpg') . "\"\r\nContent-Type: $tipo\r\n\r\n" . $imagem . "\r\n--$limite--\r\n";
+        try {
+            $r = $this->http->enviar('POST', self::BASE . $this->phoneId . '/media', ['Authorization' => 'Bearer ' . $token, 'Content-Type' => 'multipart/form-data; boundary=' . $limite], $corpo);
+        } catch (ErroHttp $e) {
+            throw new IntegracaoErro('A Meta não recebeu a imagem.', 0, $e);
+        }
+        $id = $r->json()['id'] ?? null;
+        if (!$r->ok() || !is_string($id) || $id === '') {
+            throw new IntegracaoErro('A Meta não aceitou a imagem (código ' . $r->status . ').');
+        }
+        $this->enviar($token, $destino + ['type' => 'image', 'image' => ['id' => $id, 'caption' => mb_substr($legenda, 0, 1024)]]);
+    }
+
     /** Modelo aprovado (unico jeito de falar fora das 24 horas). @param list<string> $valores na ordem de {{1}}, {{2}}... */
     public function enviarModelo(string $token, string $telefone, string $modelo, array $valores, string $referencia): void
     {

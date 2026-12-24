@@ -65,6 +65,45 @@ final class PixPedido
     }
 
     /**
+     * Copia e cola e QR Code (imagem pronta para o WhatsApp) de um pedido que ainda espera o Pix. null = nao ha o que pagar.
+     * Sem a imagem, o codigo sozinho resolve. @param array<string,mixed> $pedido @return array{codigo:string, imagem:?string}|null
+     */
+    public function qrCode(array $pedido): ?array
+    {
+        if ($pedido['status'] !== 'aguardando_pagamento' || $pedido['forma_pagamento'] !== 'pix_online' || empty($pedido['pix_copia_cola'])
+            || empty($pedido['pix_cobranca_id']) || strtotime((string) $pedido['pix_expira_em']) <= time()) {
+            return null;
+        }
+        $imagem = null;
+        try {
+            [$chave, $ambiente] = $this->acesso((int) $pedido['id_restaurante']);
+            $imagem = $this->api->qrCodePix($chave, $ambiente, (string) $pedido['pix_cobranca_id'])['imagem'];
+        } catch (Throwable $erro) {
+            error_log('[Cardapim] QR Code do pedido ' . $pedido['id'] . ' sem imagem: ' . get_class($erro));
+        }
+        return ['codigo' => (string) $pedido['pix_copia_cola'], 'imagem' => $imagem !== null ? self::imagemParaWhatsApp($imagem) : null];
+    }
+
+    /** Aumenta sem borrar e poe borda branca: facil de ler por outra camera. Sem a extensao GD, vai como veio. */
+    private static function imagemParaWhatsApp(string $bytes): string
+    {
+        $qr = function_exists('imagecreatefromstring') ? @imagecreatefromstring($bytes) : false;
+        if ($qr === false) {
+            return $bytes;
+        }
+        [$l, $a] = [imagesx($qr), imagesy($qr)];
+        $vezes = max(1, (int) ceil(640 / max(1, $l)));
+        $borda = 48;
+        $tela = imagecreatetruecolor($l * $vezes + 2 * $borda, $a * $vezes + 2 * $borda);
+        imagefill($tela, 0, 0, (int) imagecolorallocate($tela, 255, 255, 255));
+        imagecopyresized($tela, $qr, $borda, $borda, 0, 0, $l * $vezes, $a * $vezes, $l, $a);
+        ob_start();
+        imagejpeg($tela, null, 92);
+        $jpeg = (string) ob_get_clean();
+        return $jpeg !== '' ? $jpeg : $bytes;
+    }
+
+    /**
      * Gera o Pix apenas depois do aceite. Trava o pedido para impedir duas geracoes concorrentes.
      * Uma falha de integracao deixa a encomenda confirmada, sem liberar preparo; o acompanhamento tenta novamente.
      */
