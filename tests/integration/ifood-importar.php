@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+// Integracao (MySQL): pedido do iFood com pizza Meio a Meio no formato oficial (tamanho, massa, borda, sabores),
+// sabores com fracoes diferentes, sabor desconhecido e complemento. Confere o valor gravado e a baixa de estoque.
+// A importacao abre a propria transacao, entao este teste grava num restaurante proprio e apaga tudo no final.
+// php tests/integration/ifood-importar.php
+require dirname(__DIR__, 2) . '/bootstrap/app.php';
+
+use Cardapim\Core\Database;
+use Cardapim\Modules\Catalog\MeioAMeio;
+use Cardapim\Repositories\Estoque\ComplementoRepository;
+use Cardapim\Services\Ifood\ImportarPedidoIfood;
+use Cardapim\Shared\Esquema;
+
+$db = Database::connect();
+$exigir = static function (bool $cond, string $msg): void {
+    if (!$cond) {
+        throw new RuntimeException($msg);
+    }
+    echo "  ok  $msg\n";
+};
+$id = static fn (): int => (int) $db->lastInsertId();
+$saldo = static function (int $insumo) use ($db): string {
+    $q = $db->prepare('SELECT estoque_atual FROM insumos WHERE id = ?');
+    $q->execute([$insumo]);
+    return (string) $q->fetchColumn();
+};
+
+Esquema::esquecer();
+if (!MeioAMeio::ativo($db) || !Esquema::tem($db, 'complementos')) {
+    throw new RuntimeException('Migracoes do Meio a Meio e dos complementos nao aplicadas.');
+}
+
+$sufixo = (string) random_int(100000, 999999);
+$planId = (int) $db->query('SELECT id FROM planos ORDER BY id LIMIT 1')->fetchColumn();
+$db->prepare('INSERT INTO restaurantes (nome, slug, plano_id, status_rest) VALUES (?, ?, ?, ?)')
+    ->execute(['CI iFood Importar', 'ci-ifood-importar-' . $sufixo, $planId, 'ativo']);
+$rest = $id();
+
+try {
+    $ins = $db->prepare('INSERT INTO insumos (id_restaurante, nome, unidade, estoque_atual, estoque_minimo, ativo) VALUES (?, ?, ?, ?, 0, 1)');
+    $ins->execute([$rest, 'Calabresa', 'kg', '10.000']);
+    $insCalabresa = $id();
+    $ins->execute([$rest, 'Frango', 'kg', '10.000']);
+    $insFrango = $id();
+    $ins->execute([$rest, 'Cheddar', 'kg', '10.000']);
+    $insCheddar = $id();
+
+    $prod = $db->prepare('INSERT INTO produtos (id_restaurante, nome, preco, controla_estoque, disponivel) VALUES (?, ?, ?, ?, 1)');
+    $ficha = $db->prepare('INSERT INTO produto_insumos (id_restaurante, id_produto, id_insumo, quantidade) VALUES (?, ?, ?, ?)');
+    $prod->execute([$rest, 'Pizza Calabresa', '40.00', 1]);
+    $calabresa = $id();
+    $ficha->execute([$rest, $calabresa, $insCalabresa, '0.200']);
+    $prod->execute([$rest, 'Pizza Frango', '44.00', 1]);
+    $frango = $id();
+    $ficha->execute([$rest, $frango, $insFrango, '0.300']);
+    $prod->execute([$rest, 'Pizza Meio a Meio', '0.00', 0]);
+    $meio = $id();
+    $db->prepare('INSERT INTO produto_meio_a_meio (id_produto, id_restaurante, minimo, maximo, regra) VALUES (?, ?, 1, 2, ?)')->execute([$meio, $rest, 'fracionado']);
+    $sab = $db->prepare('INSERT INTO produto_meio_sabores (id_produto, id_sabor, id_restaurante) VALUES (?, ?, ?)');
+    $sab->execute([$meio, $calabresa, $rest]);
+    $sab->execute([$meio, $frango, $rest]);
+
+    // Borda como complemento do produto, com ficha.
+    $repo = new ComplementoRepository($db);
+    $grupoBorda = $repo->criarGrupo($rest, 'Borda', 0, 1, 1);
+    $bordaCheddar = $repo->criarOpcao($rest, $grupoBorda, ['nome' => 'Borda de Cheddar', 'descricao' => null, 'preco' => '8.00', 'codigo' => null, 'imagem_path' => null, 'disponivel' => 1, 'ordem' => 0]);
+    $repo->salvarFicha($rest, $bordaCheddar, [$insCheddar => '0.050']);
+    $repo->salvarGruposDoProduto($rest, $meio, [$grupoBorda]);
+
+    // Item do iFood ja ligado ao produto Meio a Meio.
+    $agora = date('Y-m-d H:i:s');
+    $db->prepare('INSERT INTO ifood_itens (id_restaurante, ifood_item_id, nome, id_produto, vinculo, visto_em, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$rest, 'ci-pizza', 'Pizza Grande', $meio, 'manual', $agora, $agora, $agora]);
+
+    $pedido = static function (string $idPedido, array $opcoes, int $qtd, float $unit) : array {
+        $total = round($unit * $qtd, 2);
+        return [
+            'id' => $idPedido, 'displayId' => substr($idPedido, -4), 'orderType' => 'TAKEOUT', 'orderTiming' => 'IMMEDIATE', 'createdAt' => gmdate('Y-m-d\TH:i:s\Z'),
+            'customer' => ['name' => 'Cliente CI'],
+            'items' => [['id' => 'ci-pizza', 'name' => 'Pizza Grande', 'unit' => 'UN', 'quantity' => $qtd, 'unitPrice' => $unit, 'optionsPrice' => 0, 'totalPrice' => $total, 'options' => $opcoes]],
+            'total' => ['subTotal' => $total, 'deliveryFee' => 0, 'benefits' => 0, 'additionalFees' => 0, 'orderAmount' => $total],
+            'payments' => ['prepaid' => $total, 'pending' => 0, 'methods' => [['method' => 'CREDIT', 'type' => 'ONLINE', 'prepaid' => true, 'value' => $total]]],
+            'takeout' => ['mode' => 'DEFAULT'],
+        ];
+    };
+    $op = static fn (string $nome, string $grupo, string $tipo, ?string $codigo = null, int $qtd = 1): array =>
+        ['name' => $nome, 'groupName' => $grupo, 'type' => $tipo, 'externalCode' => $codigo, 'quantity' => $qtd, 'unitPrice' => 0, 'price' => 0];
+    $avisos = static function (int $idPedido) use ($db): array {
+        $q = $db->prepare('SELECT ifood_dados FROM pedidos WHERE id = ?');
+        $q->execute([$idPedido]);
+        return json_decode((string) $q->fetchColumn(), true)['avisos'] ?? [];
+    };
+
+    $imp = new ImportarPedidoIfood($db, $rest);
+
+    // 1) 2 pizzas meia Calabresa / meia Frango, com tamanho, massa e borda: estoque de cada sabor pela metade, borda x2.
+    $r = $imp->importar($pedido('ci-imp-' . $sufixo . '-1', [
+        $op('Grande', 'Tamanho', 'SIZE'), $op('Tradicional', 'Massa', 'CRUST'), $op('Borda de Cheddar', 'Borda', 'EDGE', 'DZ-C' . $bordaCheddar),
+        $op('1/2 Calabresa', 'Sabores', 'TOPPING'), $op('1/2 Frango', 'Sabores', 'TOPPING', 'DZ-P' . $frango),
+    ], 2, 52.0), false);
+    $exigir($r['novo'], 'pedido 1 gravado');
+    $q = $db->prepare('SELECT total FROM pedidos WHERE id = ?');
+    $q->execute([$r['id']]);
+    $exigir((string) $q->fetchColumn() === '104.00', 'valor igual ao do iFood (2 x 52,00)');
+    $exigir($saldo($insCalabresa) === '9.800', 'Calabresa: 2 x 0,5 x 0,200 kg');
+    $exigir($saldo($insFrango) === '9.700', 'Frango: 2 x 0,5 x 0,300 kg');
+    $exigir($saldo($insCheddar) === '9.900', 'Borda de Cheddar: 2 x 0,050 kg');
+    $exigir($avisos($r['id']) === [], 'sem aviso quando tudo foi reconhecido');
+
+    // 2) 2x Calabresa + 1x Frango numa pizza: 2/3 e 1/3.
+    $r = $imp->importar($pedido('ci-imp-' . $sufixo . '-2', [
+        $op('Calabresa', 'Sabores', 'TOPPING', null, 2), $op('Frango', 'Sabores', 'TOPPING'),
+    ], 1, 50.0), false);
+    $exigir($saldo($insCalabresa) === '9.667', 'Calabresa: 0,667 x 0,200 kg (arredondado ao grama)');
+    $exigir($saldo($insFrango) === '9.600', 'Frango: 0,333 x 0,300 kg');
+
+    // 3) Sabor que nao existe aqui: o pedido entra, baixa a parte conhecida e avisa.
+    $r = $imp->importar($pedido('ci-imp-' . $sufixo . '-3', [
+        $op('1/2 Calabresa', 'Sabores', 'TOPPING'), $op('1/2 Marguerita', 'Sabores', 'TOPPING'),
+    ], 1, 45.0), false);
+    $exigir($r['novo'], 'pedido com sabor desconhecido entra');
+    $exigir($saldo($insCalabresa) === '9.567', 'Calabresa: so a metade dela');
+    $exigir(count(array_filter($avisos($r['id']), static fn (string $a): bool => str_contains($a, 'Marguerita'))) === 1, 'aviso cita o sabor sem ligacao');
+
+    // 4) O mesmo pedido de novo (evento repetido): nao grava nem baixa duas vezes.
+    $r = $imp->importar($pedido('ci-imp-' . $sufixo . '-3', [$op('1/2 Calabresa', 'Sabores', 'TOPPING')], 1, 45.0), false);
+    $exigir(!$r['novo'] && $saldo($insCalabresa) === '9.567', 'pedido repetido nao baixa de novo');
+} finally {
+    // Limpa o restaurante de teste (ordem das chaves estrangeiras).
+    foreach (['pedido_eventos', 'pedido_itens', 'integracao_outbox', 'ifood_acoes'] as $tabela) {
+        try {
+            $db->prepare("DELETE FROM $tabela WHERE id_restaurante = ?")->execute([$rest]);
+        } catch (PDOException) {
+        }
+    }
+    foreach (['pedidos', 'ifood_itens', 'produto_complemento_grupos', 'complemento_insumos', 'complemento_opcoes', 'complemento_grupos', 'complementos',
+        'produto_meio_sabores', 'produto_meio_a_meio', 'produto_insumos', 'produtos', 'insumos'] as $tabela) {
+        try {
+            $db->prepare("DELETE FROM $tabela WHERE id_restaurante = ?")->execute([$rest]);
+        } catch (PDOException) {
+        }
+    }
+    try {
+        $db->prepare('DELETE FROM restaurantes WHERE id = ?')->execute([$rest]);
+    } catch (PDOException) {
+        // Sobra de teste num banco de CI descartavel: nao mascara o resultado acima.
+    }
+}
+echo "iFood: pedido com Meio a Meio, borda e sabores reconhecido; valor e estoque conferidos.\n";

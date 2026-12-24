@@ -44,6 +44,9 @@ final class EventosIfood
 
     private const MAX_TENTATIVAS = 10;
 
+    /** Por quanto tempo continuar tentando quando a falha e do iFood (fora do ar, limite de chamadas). */
+    private const JANELA_PASSAGEIRO = 3600;
+
     private readonly PedidoRepository $pedidos;
 
     public function __construct(private readonly PDO $db, private readonly IfoodConta $conta)
@@ -96,7 +99,7 @@ final class EventosIfood
     /** Passo 4: trata os avisos guardados ainda nao tratados (em ordem de chegada). @return int tratados */
     public function tratarPendentes(string $token, int $limite = 100): int
     {
-        $q = $this->db->prepare("SELECT id, evento, id_externo, payload, tentativas FROM integracao_eventos
+        $q = $this->db->prepare("SELECT id, evento, id_externo, payload, tentativas, recebido_em FROM integracao_eventos
             WHERE escopo = ? AND provedor = 'ifood' AND processado_em IS NULL ORDER BY id LIMIT " . max(1, min(500, $limite)));
         $q->execute([$this->conta->idRestaurante]);
         $tratados = 0;
@@ -115,7 +118,11 @@ final class EventosIfood
             } catch (Throwable $erro) {
                 $falhou[$pedido] = true;
                 $mensagem = $erro instanceof IntegracaoErro ? $erro->getMessage() : get_class($erro) . ': ' . $erro->getMessage();
-                $desistir = (int) $linha['tentativas'] + 1 >= self::MAX_TENTATIVAS;
+                // iFood fora do ar, limite de chamadas ou erro do lado deles: nao conta como erro do aviso.
+                // Continua tentando por ate 1 hora; erro do pedido (dado invalido) desiste apos 10 tentativas.
+                $passageiro = $erro instanceof IntegracaoErro && ($erro->getCode() === 0 || $erro->getCode() === 429 || $erro->getCode() >= 500);
+                $recente = strtotime((string) ($linha['recebido_em'] ?? '')) > time() - self::JANELA_PASSAGEIRO;
+                $desistir = (int) $linha['tentativas'] + 1 >= self::MAX_TENTATIVAS && !($passageiro && $recente);
                 $this->marcar((int) $linha['id'], $mensagem, $desistir);
                 if (!$erro instanceof IntegracaoErro) {
                     error_log('[Cardapim] Aviso do iFood nao tratado (' . $linha['evento'] . '): ' . $mensagem);
@@ -126,6 +133,31 @@ final class EventosIfood
             }
         }
         return $tratados;
+    }
+
+    /**
+     * Pedidos novos do iFood que nao entraram aqui nas ultimas 24 horas (o sistema desistiu de importar).
+     * Mostrado no botao do iFood do topo para a loja conferir no Gestor de Pedidos.
+     */
+    public static function pedidosNaoImportados(PDO $db, int $idRestaurante): int
+    {
+        $q = $db->prepare("SELECT payload FROM integracao_eventos WHERE escopo = ? AND provedor = 'ifood' AND evento = 'PLACED'
+            AND processado_em IS NOT NULL AND erro IS NOT NULL AND recebido_em >= ? ORDER BY id DESC LIMIT 50");
+        $q->execute([$idRestaurante, date('Y-m-d H:i:s', time() - 86400)]);
+        $ids = [];
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $payload) {
+            $id = json_decode((string) $payload, true)['orderId'] ?? null;
+            if (is_string($id) && $id !== '') {
+                $ids[$id] = true;
+            }
+        }
+        if ($ids === []) {
+            return 0;
+        }
+        $marcas = implode(',', array_fill(0, count($ids), '?'));
+        $p = $db->prepare("SELECT COUNT(*) FROM pedidos WHERE id_restaurante = ? AND ifood_id IN ($marcas)");
+        $p->execute([$idRestaurante, ...array_keys($ids)]);
+        return max(0, count($ids) - (int) $p->fetchColumn());
     }
 
     /** @param array<string,mixed> $ev */

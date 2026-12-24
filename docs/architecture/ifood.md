@@ -71,7 +71,12 @@ Cada restaurante conecta a própria loja do iFood (aplicativo **distribuído** d
 - O item publicado entra em `ifood_itens` ligado ao produto: pedido do iFood baixa o estoque e a disponibilidade segue o estoque.
 - Falha fica na tela com a resposta do iFood e é tentada de novo com espera crescente (1, 2, 4... até 60 min).
 - Produto por quilo/litro não é publicado por aqui (vende pelo Portal do Parceiro).
-- Pendência: complementos que chegam nos pedidos do iFood ainda entram na observação do item (não baixam o estoque do complemento).
+- Escolhas do pedido (`OpcoesIfood`, só na importação do iFood): complementos e bordas ligados (código `DZ-C<id>`, código do
+  complemento ou nome único) baixam a ficha técnica, vezes a quantidade e as unidades do item. Pizza Meio a Meio: tamanho e massa
+  são ignorados (tipo `SIZE`/`CRUST`, grupo "Tamanho"/"Massa", código `DZ-M`), a borda segue como complemento e cada sabor baixa
+  a sua fração (nome "1/2 Calabresa", "2/3 ..." ou quantidade: 2x Calabresa + 1x Frango = 0,667 e 0,333). Sabor ou complemento
+  sem ligação: o pedido entra igual e ganha o aviso "Escolha sem ligação". Combo com mais de uma unidade entra separado
+  (antes só 1 unidade). O texto do item continua o mesmo; caixa, balcão, garçom e cardápio próprio não passam por aqui.
 
 | Método | Rota | O que faz |
 | --- | --- | --- |
@@ -243,7 +248,8 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
   1. `GET /events/v1.0/events:polling` com `x-polling-merchants` = loja do restaurante;
   2. **guarda** cada aviso em `integracao_eventos` (sem repetir pelo id do aviso) e **só então** confirma ao iFood
      (`POST /events/v1.0/events/acknowledgment`, obrigatório);
-  3. trata os guardados em ordem (`EventosIfood`); o que falhar é tratado de novo (até 10 vezes, `tentativas`/`erro`),
+  3. trata os guardados em ordem (`EventosIfood`); o que falhar é tratado de novo (até 10 vezes, `tentativas`/`erro`;
+     se a falha for do iFood — fora do ar, 429 ou 5xx — continua tentando por até 1 hora depois de recebido),
      mantendo a ordem de cada pedido;
   4. envia a fila `ifood_acoes` (`IfoodAcoes`): esperas de 30 s a 30 min; recusa definitiva (400/404/409/422) vira
      aviso no pedido;
@@ -280,6 +286,10 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
 
 ## Testes
 
+- `tests/unit/ifood-opcoes.php`: sabores, fração, borda e complementos do pedido. `tests/integration/ifood-importar.php`:
+  pedido com Meio a Meio no formato oficial gravado no MySQL (valor e baixa de estoque).
+- Botão do iFood no topo: avisa quando um pedido novo do iFood não entrou aqui nas últimas 24 horas
+  (`EventosIfood::pedidosNaoImportados`). A rotina recebe os pedidos antes de consultar a situação da loja.
 - `tests/unit/ifood.php`: códigos dos avisos e conversão do pedido (valores, complementos, peso, pagamento, troco,
   retirada, agendado, endereço).
 - `tests/http/ifood.sh` + `tests/http/verificar-ifood-ci.php`: contra o iFood **falso** (`tests/fakes/integracoes-fake.php`):

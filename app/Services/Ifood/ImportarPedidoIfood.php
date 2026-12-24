@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cardapim\Services\Ifood;
 
 use Cardapim\Modules\Catalog\Combo;
+use Cardapim\Modules\Catalog\Complementos;
 use Cardapim\Modules\Catalog\MeioAMeio;
 use Cardapim\Modules\Inventory\BaixaEstoque;
 use Cardapim\Modules\Inventory\QuantidadeVenda;
@@ -111,11 +112,15 @@ final class ImportarPedidoIfood
             $ins = $this->db->prepare('INSERT INTO pedido_itens (id_pedido, id_restaurante, id_produto, nome, preco_unitario, quantidade, unidade, observacao, total, criado_em)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
             $baixar = [];
-            $extrasCombo = [];
-            $unidades = $this->unidadesVenda(array_values(array_filter(array_column($p['itens'], 'id_produto'))));
-            $combos = Combo::carregar($this->db, $this->idRestaurante, array_values(array_filter(array_column($p['itens'], 'id_produto'))));
+            $extrasCombo = []; // ficha de opcoes de combo e de complementos (insumo => milesimos)
+            $naoLigados = [];  // sabores e complementos que vieram do iFood sem ligacao (o estoque deles nao baixou)
+            $idsProdutos = array_values(array_unique(array_filter(array_column($p['itens'], 'id_produto'))));
+            $unidades = $this->unidadesVenda($idsProdutos);
+            $combos = Combo::carregar($this->db, $this->idRestaurante, $idsProdutos);
             // Meio a Meio: os sabores escolhidos no iFood baixam a fracao do estoque de cada um.
-            $meios = MeioAMeio::carregar($this->db, $this->idRestaurante, array_values(array_filter(array_column($p['itens'], 'id_produto'))));
+            $meios = MeioAMeio::carregar($this->db, $this->idRestaurante, $idsProdutos);
+            // Complementos e bordas: cada um baixa a propria ficha tecnica (leitura do cadastro, sem alterar nada).
+            $grupos = $idsProdutos !== [] ? Complementos::carregar($this->db, $this->idRestaurante, $idsProdutos) : [];
             foreach ($p['itens'] as $i) {
                 // Combo publicado pelo Cardapim: entra com os itens separados (estoque e impressao de cada um),
                 // dividindo o valor que o iFood cobrou. Se algo nao for reconhecido, entra como antes (uma linha).
@@ -140,16 +145,15 @@ final class ImportarPedidoIfood
                     $i['observacao'], PedidoIfood::decimal($totalItem), $agora]);
                 if ($i['id_produto'] !== null) {
                     $baixar[$i['id_produto']] = ($baixar[$i['id_produto']] ?? 0) + $baixa;
-                    $sabores = isset($meios[$i['id_produto']]) && $unidade === 'un' ? MeioAMeio::saboresIfood($meios[$i['id_produto']], $i['opcoes'] ?? []) : null;
-                    foreach ($sabores ?? [] as $idSabor => $mil) {
-                        $baixar[$idSabor] = ($baixar[$idSabor] ?? 0) + $mil * (int) $i['quantidade'];
+                    if ($unidade === 'un' && !isset($combos[$i['id_produto']])) {
+                        $this->baixasDasOpcoes($i, $meios[$i['id_produto']] ?? null, $grupos[$i['id_produto']] ?? [], $baixar, $extrasCombo, $naoLigados);
                     }
                 }
             }
             $semLigacao = array_values(array_unique(array_map(static fn (array $i): string => $i['nome_ifood'] ?: $i['nome'],
                 array_filter($p['itens'], static fn (array $i): bool => $i['id_produto'] === null))));
             [$consumo, $faltou] = $this->baixarEstoque($baixar);
-            if ($extrasCombo !== []) { // ficha das opcoes de combo sem produto ligado
+            if ($extrasCombo !== []) { // ficha das opcoes de combo sem produto ligado e dos complementos
                 try {
                     $todos = [];
                     foreach ($consumo as $idInsumo => $qtd) {
@@ -161,8 +165,12 @@ final class ImportarPedidoIfood
                     ksort($todos);
                     $consumo = array_map(static fn (int $m): string => Quantidade::paraDecimal($m), $todos);
                 } catch (EstoqueInsuficiente | InvalidArgumentException) {
-                    $faltou[] = 'opções do combo';
+                    $faltou[] = 'complementos e opções de combo';
                 }
+            }
+            if ($naoLigados !== []) {
+                $dados['avisos'][] = 'Escolha sem ligação (o estoque dela não baixou): ' . implode(', ', array_values(array_unique($naoLigados)))
+                    . '. Confira o código PDV no cardápio do iFood.';
             }
             if ($faltou !== []) {
                 $dados['avisos'][] = 'Faltou estoque no sistema para: ' . implode(', ', $faltou) . '. Confira o estoque.';
@@ -190,11 +198,6 @@ final class ImportarPedidoIfood
     }
 
     /**
-     * Baixa tudo de uma vez; se faltar algo, baixa produto por produto e anota o que faltou.
-     * @param array<int,int> $itens id_produto => quantidade em milesimos (2 un = 2000; 0,846 kg = 846)
-     * @return array{0:array<int,string>, 1:list<string>} consumo e nomes dos produtos sem estoque
-     */
-    /**
      * Combo publicado pelo Cardapim (1 unidade, todas as escolhas com codigo reconhecido): grava os itens separados,
      * com o valor cobrado pelo iFood dividido entre eles. Devolve false quando nao da para ter certeza (entra como antes).
      * @param array<string,mixed> $i item de PedidoIfood
@@ -205,7 +208,9 @@ final class ImportarPedidoIfood
     private function gravarCombo(int $idPedido, array $i, array $combos, string $agora, array &$baixar, array &$extras): bool
     {
         $combo = $i['id_produto'] !== null ? ($combos[$i['id_produto']] ?? null) : null;
-        if ($combo === null || (int) $i['quantidade'] !== 1 || ($i['peso'] ?? null) !== null) {
+        // Unidades do combo: 'baixa' cobre tambem "3 combos por R$ 100,00" (valor que nao divide ao centavo).
+        $unidades = (int) ($i['baixa'] ?? $i['quantidade']);
+        if ($combo === null || $unidades < 1 || ($i['peso'] ?? null) !== null) {
             return false;
         }
         foreach ($i['opcoes'] ?? [] as $op) {
@@ -217,11 +222,11 @@ final class ImportarPedidoIfood
         if ($escolhidos === null) {
             return false;
         }
-        $m = Combo::montar($combo, $escolhidos, 0, 1, (int) $i['total']);
+        $m = Combo::montar($combo, $escolhidos, 0, $unidades, (int) $i['total']);
         if ($m['linhas'] === []) {
             return false;
         }
-        $nome = Combo::rotulo((string) (($i['nome_ifood'] ?? '') !== '' ? $i['nome_ifood'] : $i['nome']), 1);
+        $nome = Combo::rotulo((string) (($i['nome_ifood'] ?? '') !== '' ? $i['nome_ifood'] : $i['nome']), $unidades);
         $lote = Combo::novoLote();
         $ins = $this->db->prepare('INSERT INTO pedido_itens (id_pedido, id_restaurante, id_produto, nome, preco_unitario, quantidade, unidade, observacao, total, criado_em,
                 complementos_texto, combo_lote, combo_nome) VALUES (?, ?, ?, ?, ?, ?, \'un\', ?, ?, ?, ?, ?, ?)');
@@ -239,6 +244,48 @@ final class ImportarPedidoIfood
         return true;
     }
 
+    /**
+     * Sabores do Meio a Meio, bordas e complementos de um item do iFood ligado a um produto (vendido por unidade).
+     * Acumula a baixa dos sabores (produtos) e a ficha dos complementos (insumos), por unidade x unidades do item.
+     * O que nao foi reconhecido vai para $naoLigados: o pedido entra igual, com aviso.
+     * @param array<string,mixed> $i item de PedidoIfood
+     * @param array<string,mixed>|null $meio grupo de MeioAMeio::carregar() quando o produto e Meio a Meio
+     * @param list<array<string,mixed>> $grupos grupos de complementos do produto (Complementos::carregar)
+     * @param array<int,int> $baixar id_produto => milesimos (acumula)
+     * @param array<int,int> $extras id_insumo => milesimos (acumula)
+     * @param list<string> $naoLigados nomes das escolhas nao reconhecidas (acumula)
+     */
+    private function baixasDasOpcoes(array $i, ?array $meio, array $grupos, array &$baixar, array &$extras, array &$naoLigados): void
+    {
+        $opcoes = $i['opcoes'] ?? [];
+        if ($opcoes === []) {
+            return;
+        }
+        $unidades = max(1, (int) ($i['baixa'] ?? $i['quantidade']));
+        if ($meio !== null) {
+            $s = OpcoesIfood::sabores($meio, $opcoes);
+            foreach ($s['sabores'] as $idSabor => $mil) {
+                $baixar[$idSabor] = ($baixar[$idSabor] ?? 0) + $mil * $unidades;
+            }
+            array_push($naoLigados, ...$s['nao_reconhecidos']);
+            $opcoes = $s['resto'];
+        }
+        $c = OpcoesIfood::complementos($grupos, $opcoes);
+        foreach ($c['insumos'] as $idInsumo => $mil) {
+            $extras[$idInsumo] = ($extras[$idInsumo] ?? 0) + $mil * $unidades;
+        }
+        // Sem grupos cadastrados aqui (cardapio montado so no Portal), o complemento fica so no texto, como sempre foi.
+        $temGrupos = array_filter($grupos, static fn (array $g): bool => !isset($g['meio'])) !== [];
+        if ($temGrupos) {
+            array_push($naoLigados, ...$c['nao_reconhecidos']);
+        }
+    }
+
+    /**
+     * Baixa tudo de uma vez; se faltar algo, baixa produto por produto e anota o que faltou.
+     * @param array<int,int> $itens id_produto => quantidade em milesimos (2 un = 2000; 0,846 kg = 846)
+     * @return array{0:array<int,string>, 1:list<string>} consumo e nomes dos produtos sem estoque
+     */
     private function baixarEstoque(array $itens): array
     {
         if ($itens === []) {

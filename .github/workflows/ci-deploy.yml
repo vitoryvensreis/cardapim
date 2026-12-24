@@ -116,6 +116,9 @@ jobs:
           php tests/unit/entrega-balcao.php
           php tests/unit/ifood.php
           php tests/unit/ifood-chat.php
+          php tests/unit/ifood-opcoes.php
+          php tests/unit/ifood-pausas.php
+          php tests/unit/ifood-fuso-pausas.php
           php tests/unit/smtp.php
           php tests/unit/recuperar-senha.php
           php tests/unit/peso.php
@@ -156,6 +159,7 @@ jobs:
           node --check public/assets/js/faixas-mapa.js
           node --check public/assets/js/entrega-pagamento.js
           node --check public/assets/js/promocoes.js
+          node --check public/assets/js/ifood-botao.js
           bash -n deploy/scripts/apply-fiscal-restaurante.sh
           bash -n deploy/scripts/apply-fiscal-produtos.sh
           bash -n deploy/scripts/apply-fiscal-liberacoes.sh
@@ -279,6 +283,7 @@ jobs:
           php database/verify-cardapio-estoque.php --verify
           php tests/integration/cardapio-estoque.php
           php tests/integration/complementos.php
+          php tests/integration/ifood-importar.php
           php database/verify-endereco-restaurantes.php --verify
           php tests/integration/endereco-restaurantes.php
           php database/verify-sessoes-lembradas.php --verify

@@ -45,10 +45,12 @@ final class BotaoLojaIfood
         $chave = self::chave($idRestaurante);
         $guardado = ($_GET['novo'] ?? '') === '1' ? null : Session::get($chave);
         if (is_array($guardado) && ($guardado['ate'] ?? 0) > time() && is_array($guardado['dados'] ?? null)) {
-            return Guard::semCache(Response::json($guardado['dados']));
+            $dados = $guardado['dados'];
+        } else {
+            $dados = (new IfoodLojaService($db, $usuario, $idRestaurante))->situacaoAgora();
+            Session::set($chave, ['ate' => time() + self::CACHE_SEGUNDOS, 'dados' => $dados]);
         }
-        $dados = (new IfoodLojaService($db, $usuario, $idRestaurante))->situacaoAgora();
-        Session::set($chave, ['ate' => time() + self::CACHE_SEGUNDOS, 'dados' => $dados]);
+        $dados['nao_importados'] = self::naoImportados($db, $idRestaurante);
         return Guard::semCache(Response::json($dados));
     }
 
@@ -76,6 +78,16 @@ final class BotaoLojaIfood
     public static function semSessao(): Response
     {
         return Response::json(['ok' => false, 'estado' => 'sessao', 'mensagem' => 'Sua sessão expirou. Recarregue a página.'], 401);
+    }
+
+    /** Pedidos do iFood que nao entraram aqui (24 h). Falha na consulta nunca derruba o botao. */
+    private static function naoImportados(PDO $db, int $idRestaurante): int
+    {
+        try {
+            return EventosIfood::pedidosNaoImportados($db, $idRestaurante);
+        } catch (\Throwable) {
+            return 0;
+        }
     }
 
     private static function chave(int $idRestaurante): string

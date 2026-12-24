@@ -28,6 +28,10 @@ final class RotinaIfood
         }
         try {
             $token = $conta->token();
+            // Pedidos primeiro: uma lentidão na consulta da loja nunca atrasa o pedido novo.
+            $eventos = new EventosIfood($this->db, $conta);
+            $resumo['avisos'] = $eventos->receber($token);
+            $resumo['tratados'] = $eventos->tratarPendentes($token);
             // A rotina já roda a cada 30s. O painel consulta SOMENTE o snapshot no MySQL.
             // Uma falha do Merchant não interrompe a recepção/ack dos pedidos.
             try {
@@ -41,9 +45,6 @@ final class RotinaIfood
             } catch (Throwable $erroMerchant) {
                 error_log('[Cardapim] Falha ao reconciliar disponibilidade iFood: ' . $idRestaurante . ' ' . get_class($erroMerchant));
             }
-            $eventos = new EventosIfood($this->db, $conta);
-            $resumo['avisos'] = $eventos->receber($token);
-            $resumo['tratados'] = $eventos->tratarPendentes($token);
             $resumo['acoes'] = (new IfoodAcoes())->enviar($this->db, $conta);
             // Cardapio publicado por aqui: nome, foto e grupos pelo cadastro; preco e pausa de complemento por PATCH.
             if (IfoodPublicacao::disponivel($this->db)) {
