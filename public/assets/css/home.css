@@ -1494,11 +1494,11 @@
 }
 @media (min-width: 40rem) { .oferta-grupos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 64rem) { .oferta-grupos { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem; } }
-.oferta-grupo li.is-breve em {
+.oferta-grupo li.is-novo em {
   display: inline-block; margin-left: .25rem; padding: .05rem .45rem; border-radius: 999px;
   background: var(--carvao, #1b1210); color: var(--brand-limao); font-size: .68rem; font-style: normal; font-weight: 800; vertical-align: 1px;
 }
-.oferta-grupo li.is-breve .icon { background: var(--c-blush); color: var(--c-muted); }
+.oferta-grupo li a { color: inherit; text-underline-offset: 3px; }
 
 /* Celular: "Entrar" visível ao lado de "Criar conta", com o mesmo destaque. */
 .page-marketing .nav-actions .nav-login {

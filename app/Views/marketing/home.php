@@ -489,11 +489,11 @@ $sprite = AssetUrl::asset('icons/lucide.svg');
     </div>
     <div class="oferta-grupo">
       <h4>Gestão</h4>
-      <ul><li><?= Icon::svg('check', 'icon-sm') ?>Estoque de produtos, insumos e complementos</li><li><?= Icon::svg('check', 'icon-sm') ?>Financeiro: contas, extrato e fechamentos</li><li><?= Icon::svg('check', 'icon-sm') ?>Relatórios de vendas</li><li><?= Icon::svg('check', 'icon-sm') ?>Equipe com permissões por função</li><li><?= Icon::svg('check', 'icon-sm') ?>Painel do entregador</li><li><?= Icon::svg('check', 'icon-sm') ?>Módulo fiscal (NFC-e)</li></ul>
+      <ul><li><?= Icon::svg('check', 'icon-sm') ?>Estoque de produtos, insumos e complementos</li><li><?= Icon::svg('check', 'icon-sm') ?>Financeiro: contas, extrato e fechamentos</li><li><?= Icon::svg('check', 'icon-sm') ?>Relatórios de vendas</li><li><?= Icon::svg('check', 'icon-sm') ?>Equipe com permissões por função</li><li><?= Icon::svg('check', 'icon-sm') ?>Painel do entregador</li><li><?= Icon::svg('check', 'icon-sm') ?>Módulo fiscal (NFC-e)</li><li><?= Icon::svg('check', 'icon-sm') ?><a href="#parceria-sunne">Até 20% de desconto na conta de energia</a></li></ul>
     </div>
     <div class="oferta-grupo">
       <h4>Integrações</h4>
-      <ul><li><?= Icon::svg('check', 'icon-sm') ?>iFood: pedidos e cardápio</li><li><?= Icon::svg('check', 'icon-sm') ?>WhatsApp da loja</li><li><?= Icon::svg('check', 'icon-sm') ?>Impressão automática de pedidos</li><li><?= Icon::svg('check', 'icon-sm') ?>Importação de cardápio por planilha</li><li><?= Icon::svg('check', 'icon-sm') ?>Suporte pelo próprio sistema</li><li class="is-breve"><?= Icon::svg('check', 'icon-sm') ?><span>Agente de IA no WhatsApp <em>Em breve</em></span></li></ul>
+      <ul><li><?= Icon::svg('check', 'icon-sm') ?>iFood: pedidos e cardápio</li><li><?= Icon::svg('check', 'icon-sm') ?>WhatsApp da loja</li><li><?= Icon::svg('check', 'icon-sm') ?>Impressão automática de pedidos</li><li><?= Icon::svg('check', 'icon-sm') ?>Importação de cardápio por planilha</li><li><?= Icon::svg('check', 'icon-sm') ?>Suporte pelo próprio sistema</li><li class="is-novo"><?= Icon::svg('check', 'icon-sm') ?><span>Agente de IA no WhatsApp <em>Novo</em></span></li></ul>
     </div>
   </div>
 </div>
