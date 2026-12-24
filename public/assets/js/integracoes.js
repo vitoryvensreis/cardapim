@@ -635,3 +635,32 @@
   const detalhes = document.getElementById("detalhes");
   if (detalhes instanceof HTMLDetailsElement && window.location.hash === "#detalhes") detalhes.open = true;
 })();
+
+// iFood, Cardapio: regra de preco. Mostra os campos so quando ha acrescimo e um exemplo com R$ 40,00
+// (mesma conta do servidor em PrecoIfood: acrescimo, depois sobe para o final escolhido).
+(() => {
+  const form = document.querySelector("[data-preco-ifood]");
+  if (!form) return;
+  const campos = form.querySelector("[data-preco-campos]");
+  const rotulo = form.querySelector("[data-preco-rotulo]");
+  const valor = form.querySelector('[name="preco_valor"]');
+  const arredondar = form.querySelector('[name="preco_arredondar"]');
+  const exemplo = form.querySelector("[data-preco-exemplo]");
+  const reais = (c) => "R$ " + (c / 100).toFixed(2).replace(".", ",");
+  const atualizar = () => {
+    const tipo = form.querySelector('[name="preco_tipo"]:checked')?.value || "igual";
+    campos.hidden = tipo === "igual";
+    rotulo.textContent = tipo === "valor" ? "Quanto a mais (R$)" : "Quanto a mais (%)";
+    const n = Number(String(valor.value).replace(/[R$%\s]/g, "").replace(/\./g, "").replace(",", "."));
+    if (tipo === "igual" || !(n > 0)) { exemplo.textContent = ""; return; }
+    let c = tipo === "percentual" ? Math.round(4000 * (100 + n) / 100) : 4000 + Math.round(n * 100);
+    if (arredondar.value !== "nao") {
+      const alvo = Math.floor(c / 100) * 100 + Number(arredondar.value);
+      c = alvo >= c ? alvo : alvo + 100;
+    }
+    exemplo.textContent = "Exemplo: um produto de R$ 40,00 aqui fica " + reais(c) + " no iFood.";
+  };
+  form.addEventListener("input", atualizar);
+  form.addEventListener("change", atualizar);
+  atualizar();
+})();

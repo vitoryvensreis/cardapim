@@ -454,6 +454,7 @@ final class IntegracoesController extends BaseGerencia
         return $this->tela('gerencia/integracoes/ifood', 'integracoes', 'iFood', [
             'integracao' => (new IntegracaoRepository($this->db))->buscar($this->restaurante['id'], 'ifood'),
             'disponivel' => IfoodApi::disponivel(),
+            'regraPreco' => $conta->conectada() ? $conta->regraPreco() : \Cardapim\Services\Ifood\PrecoIfood::regra(null),
             'opcoes' => ['aceitar_automatico' => $conta->opcao('aceitar_automatico'), 'sincronizar_estoque' => $conta->opcao('sincronizar_estoque'), 'chat_widget' => $conta->opcao('chat_widget')],
             'chatWidgetPlataforma' => \Cardapim\Services\Ifood\ChatIfood::widget($this->db)['id'] !== '',
             'resumoCardapio' => [
@@ -546,6 +547,12 @@ final class IntegracoesController extends BaseGerencia
         } catch (IntegracaoErro $erro) {
             return $erro->getMessage();
         }
+    }
+
+    public function ifoodPrecos(string $slug): Response
+    {
+        return $this->acao($slug, fn (): Resultado => $this->ifoodServico()->salvarRegraPreco($this->post('preco_tipo'), $this->post('preco_valor'),
+            $this->post('preco_arredondar')), 'integracoes/ifood/cardapio#preco-ifood');
     }
 
     public function ifoodCardapioBuscar(string $slug): Response

@@ -286,6 +286,10 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
 
 ## Testes
 
+- Preço no iFood (`PrecoIfood`, aba Cardápio, `POST /integracoes/ifood/cardapio/precos`): igual ao daqui, mais X% (produtos,
+  complementos, sabores e bordas) ou mais R$ (só no produto), com final ,90 ou ,99 opcional (sempre sobe). Fica em
+  `integracoes.dados.preco_regra` (sem tabela nova). A rotina compara com `enviado_preco` e manda o PATCH sozinha.
+  O pedido continua gravando o valor que o cliente pagou. `tests/unit/ifood-preco.php`.
 - `tests/unit/ifood-opcoes.php`: sabores, fração, borda e complementos do pedido. `tests/integration/ifood-importar.php`:
   pedido com Meio a Meio no formato oficial gravado no MySQL (valor e baixa de estoque).
 - Botão do iFood no topo: avisa quando um pedido novo do iFood não entrou aqui nas últimas 24 horas
