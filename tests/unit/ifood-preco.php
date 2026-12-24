@@ -39,6 +39,8 @@ $ok(P::item(0.0, $pct90) === 0.0, 'preco zero continua zero (borda gratis)');
 $ok(P::regra(['tipo' => 'percentual', 'valor' => 150]) === $igual, 'porcentagem acima de 100 vira igual');
 $ok(P::regra(['tipo' => 'xyz', 'valor' => 10]) === $igual, 'tipo desconhecido vira igual');
 $ok(P::regra(['tipo' => 'percentual', 'valor' => 10, 'arredondar' => '50'])['arredondar'] === 'nao', 'arredondamento desconhecido vira nao');
+$ok(P::item(40.0, $pct90, 41.5) === 41.5, 'preco proprio vale mais que a regra e nao arredonda');
+$ok(P::item(40.0, $pct90, null) === 46.9 && P::item(40.0, $pct90, 0.0) === 46.9, 'sem preco proprio segue a regra');
 $ok(P::texto($pct90) === 'Mais 15%, final ,90' && P::texto($valor) === 'Mais R$ 3,00 por produto' && P::texto($igual) === 'Igual ao preço daqui', 'textos da regra');
 
 echo $falhas === 0 ? "\nTudo certo.\n" : "\n{$falhas} falha(s).\n";

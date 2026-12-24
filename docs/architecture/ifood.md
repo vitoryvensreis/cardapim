@@ -287,8 +287,10 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
 ## Testes
 
 - Publicar (`TraducaoIfood`): cada produto mostra "Pronto para o iFood", "Vai com ajuste" (o que muda) ou "Não dá para
-  publicar por aqui" (por quê). Combo: os inclusos vão na descrição ("Acompanha: 1x ...") e, com um só grupo de escolha, o
-  limite do combo vira o máximo do grupo; com vários grupos ou limite por opção, a tela avisa. Produto comum não muda (hash igual).
+  publicar por aqui" (por quê). Combo: os inclusos vão na descrição ("Acompanha: 1x ...") e cada grupo usa o
+  mínimo e o máximo dele **dentro do combo** (`combo_grupos`). O iFood não tem limite total de escolhas: o limite do combo
+  menos os inclusos é repartido entre os grupos (`TraducaoIfood::limites`), para a soma nunca passar, e a tela mostra como
+  ficou. Grupo que fica com 0 não é enviado. Limite por opção: a tela avisa. Produto comum não muda (hash igual).
 - Pedido do cliente depois da compra (plataforma de negociação do iFood, `NegociacaoIfood`): `HANDSHAKE_DISPUTE` guarda em
   `ifood_dados.negociacao` (o que o cliente pediu, mensagem, prazo, o que vale sem resposta) e mostra no Delivery, só em pedido
   do iFood, com Aceitar e Recusar (motivo obrigatório, vai para o cliente). Resposta: `POST /order/v1.0/disputes/{id}/accept|reject`
@@ -298,6 +300,9 @@ não responder ou devolver 204 (sem motivos), a lista padrão continua valendo e
   complementos, sabores e bordas) ou mais R$ (só no produto), com final ,90 ou ,99 opcional (sempre sobe). Fica em
   `integracoes.dados.preco_regra` (sem tabela nova). A rotina compara com `enviado_preco` e manda o PATCH sozinha.
   O pedido continua gravando o valor que o cliente pagou. `tests/unit/ifood-preco.php`.
+- Preço próprio do produto no iFood: campo na tela Publicar (`POST /integracoes/ifood/publicar/precos`; o botão Publicar também
+  salva o que foi digitado). Tabela `ifood_precos` (migration `20261229100000_ifood_precos.php`, só cria a tabela). Vale mais que
+  a regra, vai sem arredondar e fica fixo até o gerente mudar; em branco, segue a regra. Complementos seguem só a regra.
 - Pizza no pedido (formato visto no pedido real #7732, 24/12/2026): cada tamanho e quantidade de sabores vem com um id de item que
   não está no cardápio; as opções são "Massa X + Borda Y" (uma só) e "1/2 Sabor" (sabor repetido = duas linhas). Sem ligação por id,
   código ou nome, `ImportarPedidoIfood::meioPelosSabores` acha o Meio a Meio pelos sabores; com vários possíveis decide pelo nome

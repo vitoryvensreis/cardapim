@@ -7,7 +7,7 @@ namespace Cardapim\Services\Ifood;
 /**
  * Traduz um produto daqui para o formato do iFood, sem chamar a API e sem mudar o cadastro.
  * Diz, para a tela de publicar, se o produto vai "pronto", "com ajuste" (e o que muda) ou "nao da" (e por que),
- * e entrega os ajustes que a publicacao usa: inclusos do combo na descricao e limite do grupo de escolha.
+ * e entrega os ajustes que a publicacao usa: inclusos do combo na descricao e limites de cada grupo de escolha.
  *
  * O que vale no caixa, balcao, garcom e cardapio proprio continua igual: so a publicacao do iFood usa esta classe.
  */
@@ -33,12 +33,18 @@ final class TraducaoIfood
             if (($combo['fixos'] ?? []) !== []) {
                 $motivos[] = 'Os itens que já vêm no combo aparecem na descrição do iFood.';
             }
-            $escolha = count($grupos);
-            $maximo = $combo['maximo'] ?? null;
-            if ($maximo !== null && $escolha === 1) {
-                $motivos[] = 'Limite do combo (' . (int) $maximo . ' escolhas) vira o máximo do grupo no iFood.';
-            } elseif ($maximo !== null && $escolha > 1) {
-                $motivos[] = 'O iFood não tem limite total de escolhas: no iFood vale o máximo de cada grupo.';
+            $limite = self::escolhasDoCombo($combo);
+            $limites = self::limites($grupos, $combo);
+            if ($limite !== null && $limites !== self::limites($grupos, ['maximo' => null] + $combo)) {
+                if (count($grupos) === 1) {
+                    $motivos[] = 'Limite do combo (' . $limite . ($limite === 1 ? ' escolha' : ' escolhas') . ') vira o máximo do grupo no iFood.';
+                } else {
+                    $partes = array_map(static fn (array $g): string => $g['nome'] . ' até ' . $limites[(int) $g['id']]['maximo'], $grupos);
+                    $motivos[] = 'O iFood não tem limite total de escolhas. Para não passar de ' . $limite . ', lá fica: ' . implode(', ', $partes) . '.';
+                }
+                if (array_filter($limites, static fn (array $l): bool => $l['maximo'] === 0) !== []) {
+                    $motivos[] = 'Grupo sem escolha disponível não aparece no iFood: aumente o limite total do combo se quiser oferecer.';
+                }
             }
             foreach ($combo['grupos'] ?? [] as $g) {
                 foreach ($g['opcoes'] ?? [] as $o) {
@@ -68,17 +74,53 @@ final class TraducaoIfood
         return mb_substr($descricao === '' ? $acompanha : rtrim($descricao, '. ') . '. ' . $acompanha, 0, 1000);
     }
 
-    /**
-     * Maximo do grupo no iFood: com um so grupo de escolha no combo, o limite do combo vale para o grupo.
-     * @param array<string,mixed> $grupo @param array<string,mixed>|null $combo
-     */
-    public static function maximoGrupo(array $grupo, ?array $combo, int $gruposDeEscolha): int
+    /** Quantas escolhas o cliente pode fazer no combo: o limite total menos o que ja vem incluso (igual a Combo). null = sem limite. @param array<string,mixed>|null $combo */
+    public static function escolhasDoCombo(?array $combo): ?int
     {
-        $max = (int) $grupo['maximo'];
-        $limite = $combo['maximo'] ?? null;
-        if ($limite !== null && $gruposDeEscolha === 1) {
-            $max = max((int) $grupo['minimo'], min($max, (int) $limite));
+        if ($combo === null || ($combo['maximo'] ?? null) === null) {
+            return null;
         }
-        return $max;
+        $inclusos = array_sum(array_map(static fn (array $f): int => (int) $f['quantidade'], $combo['fixos'] ?? []));
+        return max(0, (int) $combo['maximo'] - $inclusos);
+    }
+
+    /**
+     * Minimo e maximo de cada grupo no iFood. Produto comum: os do grupo. Combo: os do grupo DENTRO do combo e, como o iFood
+     * nao tem limite total, os maximos sao repartidos para a soma nunca passar das escolhas do combo: cada grupo comeca no
+     * minimo e recebe uma escolha por vez, na ordem, ate acabar. O limite nunca fica abaixo do minimo do grupo.
+     * @param list<array<string,mixed>> $grupos @param array<string,mixed>|null $combo de Combo::carregar()
+     * @return array<int, array{minimo:int, maximo:int}> id do grupo => limites
+     */
+    public static function limites(array $grupos, ?array $combo): array
+    {
+        $doCombo = [];
+        foreach ($combo['grupos'] ?? [] as $g) {
+            if (isset($g['id'], $g['minimo'], $g['maximo'])) {
+                $doCombo[(int) $g['id']] = $g;
+            }
+        }
+        $limites = [];
+        foreach ($grupos as $g) {
+            $fonte = $doCombo[(int) $g['id']] ?? $g;
+            $limites[(int) $g['id']] = ['minimo' => (int) $fonte['minimo'], 'maximo' => (int) $fonte['maximo']];
+        }
+        $total = self::escolhasDoCombo($combo);
+        if ($total === null || array_sum(array_column($limites, 'maximo')) <= $total) {
+            return $limites;
+        }
+        $sobra = $total - array_sum(array_column($limites, 'minimo'));
+        $partes = array_map(static fn (array $l): int => $l['minimo'], $limites);
+        while ($sobra > 0) {
+            foreach ($limites as $id => $l) {
+                if ($sobra > 0 && $partes[$id] < $l['maximo']) {
+                    $partes[$id]++;
+                    $sobra--;
+                }
+            }
+        }
+        foreach ($limites as $id => $l) {
+            $limites[$id]['maximo'] = $partes[$id];
+        }
+        return $limites;
     }
 }
