@@ -9,19 +9,31 @@ $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBS
 $url = $base . '/integracoes/whatsapp/bot';
 $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
 ?>
-<div class="painel-page painel-page-form">
-    <header class="painel-cabecalho">
-        <div>
-            <a class="voltar-link" href="<?= $e($base . '/integracoes') ?>"><?= Icon::svg('arrow-left', 'icon-sm') ?>Integrações</a>
-            <h1>Bot do WhatsApp</h1>
-            <p>Um atendente virtual que responde os clientes no WhatsApp da loja e ajuda a vender.</p>
-        </div>
-        <span class="etiqueta <?= $bot['ativo'] ? 'etiqueta-ok' : 'etiqueta-neutra' ?>"><?= Icon::svg($bot['ativo'] ? 'circle-check' : ($bot['liberado'] ? 'power' : 'lock')) ?><?= $bot['ativo'] ? 'Ativo' : ($bot['liberado'] ? 'Desativado' : 'Não contratado') ?></span>
-    </header>
+<div class="painel-page integracao-page">
+    <?php $topo = ['bot', 'sparkles', 'Bot do WhatsApp', 'Atende os clientes no WhatsApp da loja e ajuda a vender.']; $topoEtiqueta = '<span class="etiqueta ' . ($bot['ativo'] ? 'etiqueta-ok' : 'etiqueta-neutra') . '">' . Icon::svg($bot['ativo'] ? 'circle-check' : ($bot['liberado'] ? 'power' : 'lock')) . ($bot['ativo'] ? 'Ativo' : ($bot['liberado'] ? 'Desativado' : 'Não contratado')) . '</span>'; require __DIR__ . '/_topo.php'; ?>
 
     <section class="bloco">
-        <div class="bloco-cabecalho"><h2><?= Icon::svg('info') ?>Como funciona</h2></div>
-        <ol class="passos-2fa">
+        <div class="bloco-cabecalho"><h2>Atendimento</h2><p>Manda o cardápio, tira dúvidas e fecha o pedido na conversa.</p></div>
+        <?php if (!$bot['liberado']): ?>
+            <div class="notice notice-info"><?= Icon::svg('lock') ?><div><p>O bot é um serviço adicional e ainda não foi liberado para o seu restaurante. Fale com o suporte para contratar.</p></div></div>
+        <?php elseif (!$whatsappConectado && !$bot['ativo']): ?>
+            <div class="notice notice-warning"><?= Icon::svg('message-circle') ?><div><p>Conecte o WhatsApp da loja para ativar o bot.</p></div></div>
+            <div class="bloco-rodape"><a class="btn btn-primary" href="<?= $e($base . '/integracoes/whatsapp') ?>"><?= Icon::svg('link', 'icon-sm') ?>Conectar WhatsApp</a></div>
+        <?php else: ?>
+            <div class="integracao-conta-linha">
+                <p class="integracao-conta-nome"><strong><?= $bot['ativo'] ? 'Atendendo os clientes' : 'Desligado' ?></strong><small><?= $bot['ativo']
+                    ? ($resumo !== null ? (int) $resumo['conversas'] . ' conversas e ' . (int) $resumo['respostas'] . ' respostas nos últimos 7 dias.' : 'Responde pelo WhatsApp da loja.')
+                    : 'Ao ativar, o WhatsApp reinicia por alguns segundos e o cumprimento do bot substitui as boas-vindas.' ?></small></p>
+                <form method="post" action="<?= $e($url . '/ativo') ?>">
+                    <?= $oculto ?>
+                    <input type="hidden" name="ativo" value="<?= $bot['ativo'] ? '0' : '1' ?>">
+                    <button class="btn <?= $bot['ativo'] ? 'btn-outline' : 'btn-primary' ?>" type="submit" data-submit-label="<?= $bot['ativo'] ? 'Desativando...' : 'Ativando...' ?>"><?= Icon::svg('power', 'icon-sm') ?><?= $bot['ativo'] ? 'Desativar o bot' : 'Ativar o bot' ?></button>
+                </form>
+            </div>
+        <?php endif; ?>
+        <details class="integracao-mais"<?= $bot['ativo'] ? '' : ' open' ?>>
+            <summary>Como o bot atende<?= Icon::svg('chevron-down', 'icon-sm ifood-seta') ?></summary>
+        <ol class="passos-2fa bot-passos">
             <li><strong>Primeiro o cardápio.</strong> O bot cumprimenta e manda o link da loja.</li>
             <li><strong>Se o cliente preferir conversar,</strong> ele tira dúvidas, monta o pedido, pede o endereço e o pagamento e mostra o total com a entrega.</li>
             <li><strong>O cliente confirma o resumo</strong> e o pedido chega no caixa como sempre. Se algo falhar, ele recebe o link com a sacola pronta.</li>
@@ -30,19 +42,7 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
             <li><strong>Loja fechada?</strong> Ele manda uma única mensagem avisando quando abre e só volta a responder no horário do Perfil.</li>
             <li><strong>Alguém da loja respondeu pelo celular?</strong> O bot sai da conversa por <?= BotWhatsApp::PAUSA_MINUTOS ?> minutos.</li>
         </ol>
-        <?php if (!$bot['liberado']): ?>
-            <div class="notice notice-info"><?= Icon::svg('lock') ?><div><p>O bot é um serviço adicional e ainda não foi liberado para o seu restaurante. Fale com o suporte para contratar.</p></div></div>
-        <?php elseif (!$whatsappConectado && !$bot['ativo']): ?>
-            <div class="notice notice-warning"><?= Icon::svg('message-circle') ?><div><p>Conecte o WhatsApp da loja para ativar o bot.</p></div></div>
-            <div class="bloco-rodape"><a class="btn btn-primary" href="<?= $e($base . '/integracoes/whatsapp') ?>"><?= Icon::svg('link', 'icon-sm') ?>Conectar WhatsApp</a></div>
-        <?php else: ?>
-            <form class="bloco-rodape" method="post" action="<?= $e($url . '/ativo') ?>">
-                <?= $oculto ?>
-                <input type="hidden" name="ativo" value="<?= $bot['ativo'] ? '0' : '1' ?>">
-                <button class="btn <?= $bot['ativo'] ? 'btn-outline' : 'btn-primary' ?>" type="submit" data-submit-label="<?= $bot['ativo'] ? 'Desativando...' : 'Ativando...' ?>"><?= Icon::svg('power', 'icon-sm') ?><?= $bot['ativo'] ? 'Desativar o bot' : 'Ativar o bot' ?></button>
-            </form>
-            <?php if (!$bot['ativo']): ?><p class="texto-suave">Ao ativar, a conexão do WhatsApp reinicia por alguns segundos. Com o bot ligado, a mensagem de boas-vindas dá lugar ao cumprimento dele.</p><?php endif; ?>
-        <?php endif; ?>
+        </details>
     </section>
 
     <?php if ($bot['ativo'] && $bot['canais'] !== 'todos' && !isset($whatsapps[$bot['canais']])): ?>
@@ -51,7 +51,7 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
     <?php if ($resumo !== null): ?>
         <?php if ($resumo['esperando'] !== []): ?>
             <section class="bloco" id="esperando">
-                <div class="bloco-cabecalho"><h2><?= Icon::svg('bell-ring') ?>Esperando uma pessoa</h2><p>Responda pelo WhatsApp da loja. Quando terminar, devolva a conversa para o bot.</p></div>
+                <div class="bloco-cabecalho"><h2>Esperando uma pessoa</h2><p>Responda pelo WhatsApp da loja. Quando terminar, devolva a conversa para o bot.</p></div>
                 <ul class="avisos-recentes">
                     <?php foreach ($resumo['esperando'] as $c): ?>
                         <li>
@@ -65,7 +65,7 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
         <?php endif; ?>
 
         <section class="bloco" id="duvidas">
-            <div class="bloco-cabecalho"><h2><?= Icon::svg('book-open') ?>O que o bot não soube responder</h2><p>Responda uma vez e ele passa a saber.</p></div>
+            <div class="bloco-cabecalho"><h2>O que o bot não soube responder</h2><p>Responda uma vez e ele passa a saber.</p></div>
             <?php if ($resumo['duvidas'] === []): ?>
                 <p class="texto-suave">Nada por aqui. As perguntas que ele não souber aparecem nesta lista.</p>
             <?php else: foreach ($resumo['duvidas'] as $d): ?>
@@ -78,7 +78,7 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
         </section>
 
         <section class="bloco" id="informacoes">
-            <div class="bloco-cabecalho"><h2><?= Icon::svg('store') ?>O que o bot precisa saber</h2><p>Cardápio, preços, horários e taxas ele já consulta sozinho. Escreva aqui o resto.</p></div>
+            <div class="bloco-cabecalho"><h2>O que o bot precisa saber</h2><p>Cardápio, preços, horários e taxas ele já consulta sozinho. Escreva aqui o resto.</p></div>
             <form method="post" action="<?= $e($url) ?>">
                 <?= $oculto ?>
                 <?= Campo::texto(['nome' => 'nome', 'rotulo' => 'Como o bot se apresenta', 'valor' => (string) $bot['nome'], 'opcional' => true, 'attrs' => ['maxlength' => 60, 'placeholder' => 'o Assistente da ' . $restaurante['nome']], 'dica' => 'Em branco: "Sou o Assistente da ' . $restaurante['nome'] . '".']) ?>
@@ -96,6 +96,6 @@ $oculto = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
                 <div class="bloco-rodape"><button class="btn btn-primary" type="submit" data-submit-label="Salvando..."><?= Icon::svg('save', 'icon-sm') ?>Salvar informações</button></div>
             </form>
         </section>
-        <p class="texto-suave">Nos últimos 7 dias: <?= (int) $resumo['conversas'] ?> conversas e <?= (int) $resumo['respostas'] ?> respostas do bot. As conversas ficam guardadas por <?= BotWhatsApp::DIAS_GUARDA ?> dias.</p>
+        <p class="texto-suave">As conversas ficam guardadas por <?= BotWhatsApp::DIAS_GUARDA ?> dias.</p>
     <?php endif; ?>
 </div>

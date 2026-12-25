@@ -42,6 +42,7 @@ final class IntegracoesController extends BaseGerencia
             'bot' => BotWhatsApp::config($this->db, (int) $this->restaurante['id']),
             'agentConectado' => $this->agentConectado(),
             'agentDownload' => self::agentDownload(),
+            'pageStyles' => ['css/integracoes.css'],
         ]);
     }
 
@@ -119,6 +120,7 @@ final class IntegracoesController extends BaseGerencia
             'disponivel' => WhatsAppProvedores::algumDisponivel(),
             'erros' => [],
             'valores' => ['mensagem' => 'Olá! Esta é uma mensagem de teste do ' . $this->restaurante['nome'] . ' pelo ' . marca() . '.'],
+            'pageStyles' => ['css/integracoes.css'],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
         ] + $this->dadosAvisos());
     }
@@ -161,6 +163,7 @@ final class IntegracoesController extends BaseGerencia
             'disponivel' => WhatsAppProvedores::algumDisponivel(),
             'erros' => $resultado->erros,
             'valores' => ['telefone' => $this->post('telefone'), 'mensagem' => (string) ($_POST['mensagem'] ?? '')],
+            'pageStyles' => ['css/integracoes.css'],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
         ] + $this->dadosAvisos(), 422);
     }
@@ -226,6 +229,7 @@ final class IntegracoesController extends BaseGerencia
     {
         return [
             'qrPermitido' => $this->qrPermitido(),
+            'linkCardapio' => BaseIntegracao::urlPublica('/' . $this->restaurante['slug']),
             'whatsapps' => (new IntegracaoRepository($this->db))->whatsapps((int) $this->restaurante['id']),
             'avisosCanal' => AvisosWhatsApp::canal($this->db, (int) $this->restaurante['id']),
             'prontoSoRetirada' => AvisosWhatsApp::prontoSoRetirada($this->db, (int) $this->restaurante['id']),
@@ -260,6 +264,7 @@ final class IntegracoesController extends BaseGerencia
             'whatsappConectado' => $this->whatsappConectado(),
             'whatsapps' => (new IntegracaoRepository($this->db))->whatsapps($id),
             'resumo' => $config['liberado'] ? BotWhatsApp::resumo($this->db, $id) : null,
+            'pageStyles' => ['css/integracoes.css'],
             'pageScripts' => ['js/forms.js'],
         ]);
     }
@@ -403,6 +408,7 @@ final class IntegracoesController extends BaseGerencia
             'valores' => $valores + ['ambiente' => $integracao['ambiente'] ?? 'producao', 'email_avisos' => (string) ($integracao['dados']['email_avisos'] ?? '')],
             'tokenWebhook' => $integracao['status'] !== 'desconectado' && empty($integracao['dados']['webhook_asaas_id'])
                 ? (string) ($repo->credenciais($this->restaurante['id'], 'asaas')['token_webhook'] ?? '') : null,
+            'pageStyles' => ['css/integracoes.css'],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
         ], $status);
     }

@@ -15,15 +15,8 @@ $resumoCardapio ??= ['locais' => 0, 'total' => 0, 'ligados' => 0, 'arquivados' =
 $ultimaConsulta = $integracao['verificado_em'] ? time() - (int) strtotime((string) $integracao['verificado_em']) : null;
 $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'pendente' && ($ultimaConsulta === null || $ultimaConsulta > 180);
 ?>
-<div class="painel-page painel-page-form ifood-dashboard-page">
-    <header class="painel-cabecalho">
-        <div>
-            <a class="voltar-link" href="<?= $e($base . '/integracoes') ?>"><?= Icon::svg('arrow-left', 'icon-sm') ?>Integrações</a>
-            <h1>iFood</h1>
-            <p><?= $statusIntegracao === 'conectado' ? 'Loja, cardápio e configurações do iFood num lugar só.' : 'Conecte sua loja para gerenciar tudo por aqui.' ?></p>
-        </div>
-        <?php require __DIR__ . '/_status.php'; ?>
-    </header>
+<div class="painel-page integracao-page ifood-dashboard-page">
+    <?php $topo = ['ifood', 'shopping-bag', 'iFood', $statusIntegracao === 'conectado' ? (string) ($d['loja_nome'] ?? 'Loja conectada') : 'Receba os pedidos do iFood direto no caixa.']; require __DIR__ . '/_topo.php'; ?>
     <nav class="ifood-abas" aria-label="Seções da integração iFood">
         <?php foreach (['status' => ['activity', 'Hoje'], 'cardapio' => ['utensils', 'Cardápio'], 'configuracoes' => ['settings', 'Configurações']] as $chave => [$icone, $rotulo]): ?>
             <a class="ifood-aba<?= $abaIfood === $chave ? ' is-active' : '' ?>" href="<?= $e($base . '/integracoes/ifood/' . $chave) ?>"<?= $abaIfood === $chave ? ' aria-current="page"' : '' ?>>
@@ -122,14 +115,7 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
         <?php endif; ?>
 
         <?php if ($abaIfood === 'status'): ?>
-        <section class="ifood-dashboard-section" id="secao-status" aria-labelledby="ifood-grupo-status">
-            <header class="ifood-dashboard-heading">
-                <div><h2 id="ifood-grupo-status"><?= Icon::svg('activity', 'icon-sm') ?> Hoje</h2><p>Veja se a loja está recebendo pedidos e pause quando precisar.</p></div>
-                <div class="ifood-dashboard-metricas">
-                    <div><small>Pedidos do iFood hoje</small><strong><?= (int) $pedidosHoje ?></strong></div>
-                    <div><small>Última consulta</small><strong><?= $ultimaConsulta === null ? '-' : ($ultimaConsulta < 60 ? 'Agora há pouco' : $e($data($integracao['verificado_em']))) ?></strong></div>
-                </div>
-            </header>
+        <section class="ifood-dashboard-section" id="secao-status" aria-label="Hoje no iFood">
             <?php if (($naoImportados ?? 0) > 0): ?>
                 <div class="notice notice-warning" role="alert"><?= Icon::svg('triangle-exclamation-point') ?><div>
                     <strong><?= (int) $naoImportados === 1 ? '1 pedido do iFood não entrou aqui' : (int) $naoImportados . ' pedidos do iFood não entraram aqui' ?> nas últimas 24 horas.</strong>
@@ -150,20 +136,46 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
 
         <?php endif; ?>
         <?php if ($abaIfood === 'configuracoes'): ?>
-        <section class="ifood-dashboard-section" id="secao-configuracoes" aria-labelledby="ifood-grupo-configuracoes">
-            <header class="ifood-dashboard-heading">
-                <div><h2 id="ifood-grupo-configuracoes"><?= Icon::svg('settings', 'icon-sm') ?> Configurações</h2><p>Conta, horários e como os pedidos do iFood funcionam aqui.</p></div>
-            </header>
+        <section class="ifood-dashboard-section" id="secao-configuracoes" aria-label="Configurações do iFood">
             <div class="ifood-dashboard-grid ifood-dashboard-grid-loja">
+
+
+        <section class="bloco" id="opcoes" aria-labelledby="titulo-opcoes-ifood">
+            <div class="bloco-cabecalho"><h2 id="titulo-opcoes-ifood">Pedidos e estoque</h2><p>O que o sistema faz sozinho quando a venda vem do iFood.</p></div>
+            <form method="post" action="<?= $e($base . '/integracoes/ifood/opcoes') ?>">
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <fieldset class="opcoes-modo is-chaves">
+                    <legend class="sr-only">Opções do iFood</legend>
+                    <label class="opcao-modo">
+                        <input type="checkbox" name="aceitar_automatico" value="1"<?= $opcoes['aceitar_automatico'] ? ' checked' : '' ?>>
+                        <span><strong>Aceitar pedidos do iFood sozinho</strong><small>O pedido entra direto em preparo. Desligado, alguém precisa aceitar no caixa em poucos minutos, ou o iFood cancela.</small></span>
+                    </label>
+                    <label class="opcao-modo">
+                        <input type="checkbox" name="sincronizar_estoque" value="1"<?= $opcoes['sincronizar_estoque'] ? ' checked' : '' ?>>
+                        <span><strong>Tirar do iFood o que acabou aqui</strong><small>Produto sem estoque ou pausado fica indisponível no iFood e volta quando você repõe.</small></span>
+                    </label>
+                    <?php if ($chatWidgetPlataforma): ?>
+                        <label class="opcao-modo">
+                            <input type="checkbox" name="chat_widget" value="1"<?= ($opcoes['chat_widget'] ?? true) ? ' checked' : '' ?>>
+                            <span><strong>Mostrar o chat do iFood</strong><small>Um botão no canto da tela para falar com o cliente e acompanhar a entrega.</small></span>
+                        </label>
+                    <?php else: ?>
+                        <input type="hidden" name="chat_widget" value="1"<?= ($opcoes['chat_widget'] ?? true) ? '' : ' disabled' ?>>
+                    <?php endif; ?>
+                </fieldset>
+                <div class="bloco-rodape"><button class="btn btn-primary" type="submit"><?= Icon::svg('check', 'icon-sm') ?>Salvar opções</button></div>
+            </form>
+        </section>
+                <?php if (is_array($painel ?? null)): ?>
+                    <?php require __DIR__ . '/_ifood-horarios.php'; ?>
+                <?php endif; ?>
         <section class="bloco" aria-labelledby="titulo-conectado">
-            <div class="bloco-cabecalho"><h2 id="titulo-conectado"><?= Icon::svg('shopping-bag') ?>Conta vinculada</h2></div>
+            <div class="bloco-cabecalho"><h2 id="titulo-conectado">Conta vinculada</h2><p>A loja do iFood que manda pedidos para cá.</p></div>
             <?php if ($integracao['ultimo_erro']): ?>
                 <div class="notice notice-warning"><?= Icon::svg('circle-exclamation-point') ?><div><p><?= $e((string) $integracao['ultimo_erro']) ?></p></div></div>
             <?php endif; ?>
-            <div class="resumo-assinatura">
-                <div class="resumo-linha"><span>Loja no iFood</span><strong><?= $e((string) ($d['loja_nome'] ?? '-')) ?></strong></div>
-            </div>
-            <p class="texto-suave">Os pedidos chegam automaticamente no Delivery do caixa, onde você também pode aceitar e acompanhar o preparo.</p>
+            <div class="integracao-conta-linha">
+                <p class="integracao-conta-nome"><strong><?= $e((string) ($d['loja_nome'] ?? '-')) ?></strong><small>Os pedidos chegam no Delivery do caixa.</small></p>
             <div class="acoes-2fa">
                 <form method="post" action="<?= $e($base . '/integracoes/ifood/testar') ?>">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -175,42 +187,12 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
                     <button class="btn btn-outline btn-sm link-perigo" type="submit"><?= Icon::svg('unplug', 'icon-sm') ?>Desconectar</button>
                 </form>
             </div>
+            </div>
         </section>
 
-
-                <?php if (is_array($painel ?? null)): ?>
-                    <?php require __DIR__ . '/_ifood-horarios.php'; ?>
-                <?php endif; ?>
-
-        <section class="bloco" id="opcoes" aria-labelledby="titulo-opcoes-ifood">
-            <div class="bloco-cabecalho"><h2 id="titulo-opcoes-ifood"><?= Icon::svg('circle-check') ?>Pedidos e estoque</h2></div>
-            <form method="post" action="<?= $e($base . '/integracoes/ifood/opcoes') ?>">
-                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                <fieldset class="opcoes-modo">
-                    <legend class="sr-only">Opções do iFood</legend>
-                    <label class="opcao-modo">
-                        <input type="checkbox" name="aceitar_automatico" value="1"<?= $opcoes['aceitar_automatico'] ? ' checked' : '' ?>>
-                        <span><strong>Aceitar pedidos do iFood sozinho</strong><small>O pedido já entra em preparo e o iFood é avisado na hora. Desligado, alguém aceita no caixa (o iFood cancela pedidos não aceitos em poucos minutos).</small></span>
-                    </label>
-                    <label class="opcao-modo">
-                        <input type="checkbox" name="sincronizar_estoque" value="1"<?= $opcoes['sincronizar_estoque'] ? ' checked' : '' ?>>
-                        <span><strong>Atualizar a disponibilidade no iFood pelo estoque</strong><small>Produto sem estoque, pausado ou arquivado aqui fica indisponível no iFood; quando voltar, volta a vender.</small></span>
-                    </label>
-                    <?php if ($chatWidgetPlataforma): ?>
-                        <label class="opcao-modo">
-                            <input type="checkbox" name="chat_widget" value="1"<?= ($opcoes['chat_widget'] ?? true) ? ' checked' : '' ?>>
-                            <span><strong>Mostrar o chat do iFood no caixa e na gerência</strong><small>Botão do iFood no canto da tela para conversar com o cliente do pedido, ver avisos e acompanhar a entrega, sem abrir o Gestor de Pedidos.</small></span>
-                        </label>
-                    <?php else: ?>
-                        <input type="hidden" name="chat_widget" value="1"<?= ($opcoes['chat_widget'] ?? true) ? '' : ' disabled' ?>>
-                    <?php endif; ?>
-                </fieldset>
-                <div class="bloco-rodape"><button class="btn btn-primary" type="submit"><?= Icon::svg('check', 'icon-sm') ?>Salvar opções</button></div>
-            </form>
-        </section>
             </div>
             <details class="bloco ifood-detalhes-tecnicos" id="detalhes">
-                <summary><?= Icon::svg('info', 'icon-sm') ?>Detalhes técnicos <small>dados da loja no iFood e diagnóstico da comunicação</small></summary>
+                <summary>Detalhes técnicos <small>para o suporte: dados da loja e comunicação com o iFood</small><?= Icon::svg('chevron-down', 'icon-sm ifood-seta') ?></summary>
                 <?php if (is_array($painel ?? null)): ?>
                     <div class="ifood-dados-cards">
                         <?php require __DIR__ . '/_ifood-diagnosticos.php'; ?>
@@ -223,15 +205,12 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
 
         <?php endif; ?>
         <?php if ($abaIfood === 'cardapio'): ?>
-        <section class="ifood-dashboard-section" id="secao-cardapio" aria-labelledby="ifood-grupo-cardapio">
-            <header class="ifood-dashboard-heading">
-                <div><h2 id="ifood-grupo-cardapio"><?= Icon::svg('utensils', 'icon-sm') ?> Cardápio</h2><p>Produtos, estoque e recebimento de pedidos.</p></div>
-            </header>
+        <section class="ifood-dashboard-section" id="secao-cardapio" aria-label="Cardápio no iFood">
             <div class="ifood-dashboard-grid ifood-dashboard-grid-cardapio">
         <section class="bloco" aria-labelledby="titulo-cardapio-ifood">
             <div class="bloco-cabecalho">
-                <h2 id="titulo-cardapio-ifood"><?= Icon::svg('list-checks') ?>Cardápio e estoque</h2>
-                <p>Publique o cardápio daqui no iFood (com fotos e complementos) e ligue os itens montados no Portal do iFood, tudo na mesma tela. A venda no iFood baixa o estoque, e o produto que acabar ou for pausado aqui fica indisponível no iFood sozinho.</p>
+                <h2 id="titulo-cardapio-ifood">Produtos no iFood</h2>
+                <p>Publique daqui com foto e complementos. Cada venda no iFood baixa o estoque do produto ligado.</p>
             </div>
             <?php if ($erroCatalogo !== null): ?>
                 <div class="notice notice-warning" role="status"><?= Icon::svg('circle-exclamation-point') ?><div>
@@ -240,33 +219,43 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
                     <p><a href="<?= $e($base . '/integracoes/ifood/cardapio') ?>">Tentar consultar novamente</a></p>
                 </div></div>
             <?php endif; ?>
-            <div class="resumo-assinatura">
-                <div class="resumo-linha"><span>Produtos ativos no Deliveryzim</span><strong><?= (int) $resumoCardapio['locais'] ?></strong></div>
-                <div class="resumo-linha"><span>Itens no cardápio do iFood</span><strong><?= $resumoCardapio['confirmado'] ? (int) $resumoCardapio['total'] : 'Não confirmado' ?></strong></div>
-                <div class="resumo-linha"><span>Itens do iFood ligados a produtos ativos</span><strong><?= $resumoCardapio['confirmado'] ? (int) $resumoCardapio['ligados'] . ' de ' . (int) $resumoCardapio['total'] : 'Não confirmado' ?></strong></div>
-                <?php if ($resumoCardapio['confirmado'] && $resumoCardapio['arquivados'] > 0): ?>
-                    <div class="resumo-linha"><span>Itens ligados a produtos excluídos aqui</span><strong class="texto-alerta"><?= (int) $resumoCardapio['arquivados'] ?></strong></div>
-                <?php endif; ?>
-                <?php if ($resumoCardapio['confirmado'] && $resumoCardapio['erros'] > 0): ?><div class="resumo-linha"><span>Itens com erro ao enviar</span><strong class="texto-alerta"><?= (int) $resumoCardapio['erros'] ?></strong></div><?php endif; ?>
+            <?php $semLigacao = $resumoCardapio['confirmado'] ? max(0, (int) $resumoCardapio['total'] - (int) $resumoCardapio['ligados']) : 0; ?>
+            <div class="integracao-numeros">
+                <div><span>Produtos ativos no Deliveryzim</span><strong><?= (int) $resumoCardapio['locais'] ?></strong></div>
+                <div><span>Itens no cardápio do iFood</span><strong><?= $resumoCardapio['confirmado'] ? (int) $resumoCardapio['total'] : 'Não confirmado' ?></strong></div>
+                <div><span>Ligados ao estoque daqui</span><strong><?= $resumoCardapio['confirmado'] ? (int) $resumoCardapio['ligados'] . ' de ' . (int) $resumoCardapio['total'] : 'Não confirmado' ?></strong></div>
             </div>
             <?php if ($resumoCardapio['confirmado']): ?>
-                <p class="texto-suave"><?= $resumoCardapio['total'] === 0 ? 'Nenhum item encontrado no iFood. Você pode publicar os produtos daqui.' : 'Contagens conferidas ao abrir esta aba. Itens sem produto ativo ligado não baixam estoque do Deliveryzim.' ?></p>
+                <?php if ((int) $resumoCardapio['total'] === 0): ?>
+                    <p class="integracao-veredito"><?= Icon::svg('info', 'icon-sm') ?>Nenhum item no iFood ainda. Abra o cardápio e publique os produtos daqui.</p>
+                <?php elseif ($semLigacao === 0 && (int) $resumoCardapio['erros'] === 0): ?>
+                    <p class="integracao-veredito is-ok"><?= Icon::svg('circle-check', 'icon-sm') ?>Tudo ligado. As vendas do iFood baixam o estoque.</p>
+                <?php endif; ?>
+                <?php if ($semLigacao > 0): ?>
+                    <p class="integracao-veredito is-aviso"><?= Icon::svg('triangle-exclamation-point', 'icon-sm') ?><span><?= $semLigacao === 1 ? '1 item do iFood não está ligado' : $semLigacao . ' itens do iFood não estão ligados' ?> a um produto ativo e não baixa<?= $semLigacao === 1 ? '' : 'm' ?> estoque.</span></p>
+                <?php endif; ?>
+                <?php if ((int) $resumoCardapio['arquivados'] > 0): ?>
+                    <p class="integracao-veredito is-aviso"><?= Icon::svg('trash', 'icon-sm') ?><span>Itens ligados a produtos excluídos aqui: <?= (int) $resumoCardapio['arquivados'] ?>.</span></p>
+                <?php endif; ?>
+                <?php if ((int) $resumoCardapio['erros'] > 0): ?>
+                    <p class="integracao-veredito is-aviso"><?= Icon::svg('circle-exclamation-point', 'icon-sm') ?><span><?= (int) $resumoCardapio['erros'] === 1 ? '1 item deu erro' : (int) $resumoCardapio['erros'] . ' itens deram erro' ?> ao enviar para o iFood.</span></p>
+                <?php endif; ?>
             <?php endif; ?>
             <div class="bloco-rodape">
                 <a class="btn btn-primary" href="<?= $e($base . '/integracoes/ifood/publicar') ?>"><?= Icon::svg('list-checks', 'icon-sm') ?>Abrir cardápio no iFood</a>
-                <a class="btn btn-outline" href="<?= $e($base . '/integracoes/ifood/cardapio/vinculos') ?>"><?= Icon::svg('link', 'icon-sm') ?>Ver todas as ligações</a>
+                <a class="btn btn-outline" href="<?= $e($base . '/integracoes/ifood/cardapio/vinculos') ?>"><?= Icon::svg('link', 'icon-sm') ?>Conferir as ligações</a>
             </div>
         </section>
 
         <?php $rp = $regraPreco ?? ['tipo' => 'igual', 'valor' => 0.0, 'arredondar' => 'nao']; ?>
         <section class="bloco" id="preco-ifood" aria-labelledby="titulo-preco-ifood">
             <div class="bloco-cabecalho">
-                <h2 id="titulo-preco-ifood"><?= Icon::svg('tag') ?>Preço no iFood</h2>
-                <p>Muitas lojas cobram um pouco mais no iFood para cobrir a comissão. Vale para os produtos publicados por aqui. O preço no caixa, no balcão e no seu cardápio não muda.</p>
+                <h2 id="titulo-preco-ifood">Preço no iFood</h2>
+                <p>Cobre um pouco mais lá para cobrir a comissão. O preço no caixa e no seu cardápio não muda.</p>
             </div>
             <form method="post" action="<?= $e($base . '/integracoes/ifood/cardapio/precos') ?>" data-preco-ifood>
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                <fieldset class="opcoes-modo">
+                <fieldset class="opcoes-modo is-escolhas">
                     <legend class="sr-only">Como fica o preço no iFood</legend>
                     <?php foreach (['igual' => ['Igual ao daqui', 'O iFood mostra o mesmo preço do cadastro.'], 'percentual' => ['Mais uma porcentagem', 'Produtos, complementos, sabores e bordas.'], 'valor' => ['Mais um valor em reais', 'Só no produto. Complementos ficam com o preço daqui.']] as $tipo => [$titulo, $ajuda]): ?>
                         <label class="opcao-modo">

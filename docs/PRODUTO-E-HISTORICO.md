@@ -29,7 +29,7 @@
 
 - Em **Gerência > Integrações > Importar cardápio**, o gerente baixa o modelo, preenche no Excel ou no Google Planilhas e envia em `.xlsx` ou `.csv`.
 - Antes de gravar, a tela mostra a conferência: produtos e categorias novos, complementos (tamanho, sabor, adicionais) e cada linha com problema. Só importa quando não há erro, tudo numa transação.
-- Produtos que já existem com o mesmo nome não são alterados. Grupos de complementos iguais viram um grupo só. Sem migration. Ver `docs/architecture/importar-cardapio.md`.
+- Produtos que já existem com o mesmo nome não são alterados. Grupos de complementos iguais viram um grupo só. Sem migration. **Retirada em 24/12/2026** a pedido do dono do produto; o cadastro em massa passa a ser pelo MCP das lojas (planejado).
 
 ## Estoque: fotos na lista de produtos
 

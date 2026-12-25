@@ -16,14 +16,8 @@ $situacoes = [
 ];
 $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']), $categorias));
 ?>
-<div class="painel-page painel-page-form">
-    <header class="painel-cabecalho">
-        <div>
-            <a class="voltar-link" href="<?= $e($base . '/integracoes/ifood/cardapio') ?>"><?= Icon::svg('arrow-left', 'icon-sm') ?>iFood</a>
-            <h1>Cardápio no iFood</h1>
-            <p>O cardápio do <?= marca_html() ?> vai para o iFood com categoria, foto, preço e complementos. Você cadastra uma vez aqui.</p>
-        </div>
-    </header>
+<div class="painel-page integracao-page">
+    <?php $topo = ['ifood', 'shopping-bag', 'Cardápio no iFood', 'Você cadastra uma vez aqui e publica no iFood com foto, preço e complementos.']; $topoVoltar = ['/integracoes/ifood/cardapio', 'iFood']; $topoEtiqueta = ''; require __DIR__ . '/_topo.php'; ?>
 
     <?php if (!$pronto): ?>
         <section class="bloco">
@@ -35,7 +29,7 @@ $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']),
         </section>
     <?php else: ?>
         <section class="bloco" aria-labelledby="titulo-como-publicar">
-            <div class="bloco-cabecalho"><h2 id="titulo-como-publicar"><?= Icon::svg('info') ?>Como funciona</h2></div>
+            <div class="bloco-cabecalho"><h2 id="titulo-como-publicar">Como funciona</h2></div>
             <ol class="passos-2fa">
                 <li><strong>Cadastre em Estoque</strong> a categoria, o produto (com foto) e os complementos.</li>
                 <li><strong>Marque aqui</strong> os produtos e toque em "Publicar no iFood".</li>
@@ -105,7 +99,7 @@ $total = array_sum(array_map(static fn (array $c): int => count($c['produtos']),
 
         <section class="bloco ifood-cardapio" id="itens-portal" aria-labelledby="titulo-itens-portal">
             <div class="bloco-cabecalho">
-                <h2 id="titulo-itens-portal"><?= Icon::svg('link') ?>Itens montados no Portal do iFood</h2>
+                <h2 id="titulo-itens-portal">Itens montados no Portal do iFood</h2>
                 <p>Estes itens existem no iFood, mas não foram publicados por aqui. Ligue cada um ao produto certo para a venda baixar o estoque.</p>
             </div>
             <?php if ($itensPortal === []): ?>

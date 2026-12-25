@@ -27,7 +27,7 @@ $formulario = static function () use ($e, $base, $csrf, $valores, $erros, $conec
     ?>
     <form method="post" action="<?= $e($base . '/integracoes/asaas') ?>" novalidate data-validate-form autocomplete="off">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-        <fieldset class="opcoes-modo">
+        <fieldset class="opcoes-modo is-escolhas is-duas">
             <legend class="rotulo-grupo">Qual conta você vai conectar?</legend>
             <label class="opcao-modo">
                 <input type="radio" name="ambiente" value="producao"<?= ($valores['ambiente'] ?? 'producao') !== 'sandbox' ? ' checked' : '' ?>>
@@ -51,15 +51,8 @@ $formulario = static function () use ($e, $base, $csrf, $valores, $erros, $conec
     <?php
 };
 ?>
-<div class="painel-page painel-page-form">
-    <header class="painel-cabecalho">
-        <div>
-            <a class="voltar-link" href="<?= $e($base . '/integracoes') ?>"><?= Icon::svg('arrow-left', 'icon-sm') ?>Integrações</a>
-            <h1>Asaas</h1>
-            <p><?= $plataforma ? 'Conta Asaas da plataforma: recebe o pagamento das assinaturas dos restaurantes.' : 'Receba o Pix dos pedidos online direto na conta Asaas do seu restaurante.' ?></p>
-        </div>
-        <?php require __DIR__ . '/_status.php'; ?>
-    </header>
+<div class="painel-page integracao-page">
+    <?php $topo = ['asaas', 'wallet', $plataforma ? 'Asaas' : 'Pix online (Asaas)', $plataforma ? 'Conta da plataforma: recebe o pagamento das assinaturas dos restaurantes.' : 'O cliente paga por Pix no cardápio e o dinheiro cai na conta da loja.']; require __DIR__ . '/_topo.php'; ?>
 
     <?php if ($erroGeral !== null && $erros === []): ?>
         <div class="notice notice-warning erros-form" role="alert" tabindex="-1" data-erros-form><?= Icon::svg('circle-x') ?><div><strong>Não deu certo</strong><p><?= $e($erroGeral) ?></p></div></div>
@@ -67,7 +60,7 @@ $formulario = static function () use ($e, $base, $csrf, $valores, $erros, $conec
 
     <?php if (!$conectado): ?>
         <section class="bloco" aria-labelledby="titulo-como">
-            <div class="bloco-cabecalho"><h2 id="titulo-como"><?= Icon::svg('info') ?>Como conectar</h2></div>
+            <div class="bloco-cabecalho"><h2 id="titulo-como">Como conectar</h2></div>
             <ol class="passos-2fa">
                 <li><strong>Entre na sua conta do Asaas</strong> e abra <strong>Integrações &gt; Chaves de API</strong>.</li>
                 <li><strong>Gere uma chave nova</strong> e copie. Guarde em lugar seguro: o Asaas pode não mostrá-la de novo.</li>
@@ -75,22 +68,24 @@ $formulario = static function () use ($e, $base, $csrf, $valores, $erros, $conec
             </ol>
         </section>
         <section class="bloco" aria-labelledby="titulo-conectar">
-            <div class="bloco-cabecalho"><h2 id="titulo-conectar"><?= Icon::svg('wallet') ?>Conectar conta</h2></div>
+            <div class="bloco-cabecalho"><h2 id="titulo-conectar">Conectar conta</h2></div>
             <?php $formulario(); ?>
         </section>
     <?php else: ?>
         <section class="bloco" aria-labelledby="titulo-conta">
-            <div class="bloco-cabecalho"><h2 id="titulo-conta"><?= Icon::svg('wallet') ?>Conta conectada</h2></div>
+            <div class="bloco-cabecalho"><h2 id="titulo-conta">Conta conectada</h2></div>
             <?php if ($integracao['ultimo_erro']): ?>
                 <div class="notice notice-warning"><?= Icon::svg('circle-exclamation-point') ?><div><p><?= $e((string) $integracao['ultimo_erro']) ?></p></div></div>
             <?php endif; ?>
-            <div class="resumo-assinatura">
-                <div class="resumo-linha"><span>Conta</span><strong><?= $e((string) (($d['conta_nome'] ?? '') ?: 'Nome não informado pelo Asaas')) ?></strong></div>
-                <div class="resumo-linha"><span>Ambiente</span><strong><?= $integracao['ambiente'] === 'sandbox' ? 'Sandbox (testes)' : 'Produção (conta real)' ?></strong></div>
-                <div class="resumo-linha"><span>Chave de API</span><strong class="chave-curta"><?= $e((string) ($d['chave_final'] ?? '...')) ?></strong></div>
-                <div class="resumo-linha"><span>Conectada em</span><strong><?= $e($data($integracao['conectado_em'])) ?></strong></div>
-                <div class="resumo-linha"><span>Última verificação</span><strong><?= $e($data($integracao['verificado_em'])) ?></strong></div>
+            <div class="integracao-conta-nome">
+                <strong><?= $e((string) (($d['conta_nome'] ?? '') ?: 'Nome não informado pelo Asaas')) ?></strong>
+                <small>Conectada desde <?= $e($data($integracao['conectado_em'])) ?></small>
             </div>
+            <dl class="integracao-dados">
+                <div><dt>Ambiente</dt><dd><?= $integracao['ambiente'] === 'sandbox' ? 'Sandbox (testes)' : 'Produção (conta real)' ?></dd></div>
+                <div><dt>Chave de API</dt><dd class="chave-curta"><?= $e((string) ($d['chave_final'] ?? '...')) ?></dd></div>
+                <div><dt>Última verificação</dt><dd><?= $e($data($integracao['verificado_em'])) ?></dd></div>
+            </dl>
             <div class="acoes-2fa">
                 <form method="post" action="<?= $e($base . '/integracoes/asaas/testar') ?>">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -111,7 +106,7 @@ $formulario = static function () use ($e, $base, $csrf, $valores, $erros, $conec
         <?php if ($plataforma): ?>
             <section class="bloco" aria-labelledby="titulo-saude">
                 <div class="bloco-cabecalho">
-                    <h2 id="titulo-saude"><?= Icon::svg('clipboard-list') ?>Pronto para cobrar?</h2>
+                    <h2 id="titulo-saude">Pronto para cobrar?</h2>
                     <?php if ($saude !== null): ?><p>Conferido em <?= $e($data((string) $saude['verificado_em'])) ?>.</p><?php endif; ?>
                 </div>
                 <?php if ($saude === null): ?>
@@ -136,16 +131,18 @@ $formulario = static function () use ($e, $base, $csrf, $valores, $erros, $conec
 
         <section class="bloco" aria-labelledby="titulo-avisos">
             <div class="bloco-cabecalho">
-                <h2 id="titulo-avisos"><?= Icon::svg('webhook') ?>Avisos de pagamento</h2>
-                <p><?= $plataforma ? 'O Asaas avisa o ' . marca() . ' quando uma fatura é criada, paga ou vence e quando uma assinatura muda (webhook).' : 'O Asaas avisa o ' . marca() . ' quando um Pix é criado, pago, vence ou é estornado (webhook).' ?></p>
+                <h2 id="titulo-avisos">Avisos de pagamento</h2>
+                <p><?= $plataforma ? 'O Asaas avisa o ' . marca() . ' quando uma fatura é criada, paga ou vence e quando uma assinatura muda (webhook).' : 'É assim que o pedido vira pago sozinho quando o Pix cai.' ?></p>
             </div>
             <?php if ($webhookOk): ?>
-                <p><span class="etiqueta etiqueta-ok"><?= Icon::svg('check') ?>Configurados</span>
-                    <span class="texto-suave">desde <?= $e($data((string) ($d['webhook_configurado_em'] ?? ''))) ?></span></p>
-                <form class="bloco-rodape" method="post" action="<?= $e($base . '/integracoes/asaas/webhook') ?>">
-                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                    <button class="btn btn-outline btn-sm" type="submit"><?= Icon::svg('refresh-cw', 'icon-sm') ?>Configurar de novo</button>
-                </form>
+                <div class="integracao-conta-linha">
+                    <p><span class="etiqueta etiqueta-ok"><?= Icon::svg('check') ?>Configurados</span>
+                        <span class="texto-suave">desde <?= $e($data((string) ($d['webhook_configurado_em'] ?? ''))) ?></span></p>
+                    <form method="post" action="<?= $e($base . '/integracoes/asaas/webhook') ?>">
+                        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                        <button class="btn btn-outline btn-sm" type="submit"><?= Icon::svg('refresh-cw', 'icon-sm') ?>Configurar de novo</button>
+                    </form>
+                </div>
             <?php else: ?>
                 <div class="notice notice-info"><?= Icon::svg('info') ?><div><strong>Os avisos ainda não estão configurados.</strong><p>Toque no botão para o <?= marca_html() ?> configurar sozinho. Se não der certo, configure no Asaas com os dados abaixo.</p></div></div>
                 <form method="post" action="<?= $e($base . '/integracoes/asaas/webhook') ?>">
@@ -177,7 +174,7 @@ $formulario = static function () use ($e, $base, $csrf, $valores, $erros, $conec
         </section>
 
         <section class="bloco" aria-labelledby="titulo-eventos">
-            <div class="bloco-cabecalho"><h2 id="titulo-eventos"><?= Icon::svg('activity') ?>Últimos avisos recebidos</h2></div>
+            <div class="bloco-cabecalho"><h2 id="titulo-eventos">Últimos avisos recebidos</h2></div>
             <?php if ($eventos === []): ?>
                 <p class="texto-suave">Nenhum aviso ainda. Eles aparecem aqui quando uma cobrança for criada ou paga no Asaas.</p>
             <?php else: ?>
@@ -203,7 +200,7 @@ $formulario = static function () use ($e, $base, $csrf, $valores, $erros, $conec
     ?>
         <section class="bloco" id="cobranca" aria-labelledby="titulo-cobranca">
             <div class="bloco-cabecalho">
-                <h2 id="titulo-cobranca"><?= Icon::svg('calendar-clock') ?>Cobrança das assinaturas</h2>
+                <h2 id="titulo-cobranca">Cobrança das assinaturas</h2>
                 <p>Como o Asaas cobra os restaurantes. O ciclo vem do plano: mensal, semestral ou anual.</p>
             </div>
             <?php if (!empty($cobrancaForm['mensagem'])): ?>

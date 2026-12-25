@@ -193,3 +193,25 @@
 
   consultar();
 })();
+
+// Boas-vindas: mostra a mensagem como o cliente recebe enquanto o gerente escreve.
+(() => {
+  const origem = document.querySelector("[data-previa-origem]");
+  const previa = document.querySelector("[data-previa-saudacao]");
+  if (!(origem instanceof HTMLTextAreaElement) || !previa) return;
+  const nome = previa.dataset.nome || "sua loja";
+  const link = previa.dataset.link || "";
+  const mostrar = () => {
+    let texto = origem.value.split("{{restaurante}}").join(nome).replace(/\*([^*\n]+)\*/g, "$1");
+    texto = texto.includes("{{cardapio}}") ? texto.split("{{cardapio}}").join(link) : texto.trimEnd() + "\n\n" + link;
+    previa.textContent = texto.trim();
+  };
+  origem.addEventListener("input", mostrar);
+  mostrar();
+})();
+
+// Links com # (ex.: #saudacao-diagnostico) abrem a parte recolhida.
+(() => {
+  const alvo = window.location.hash.length > 1 ? document.getElementById(window.location.hash.slice(1)) : null;
+  if (alvo instanceof HTMLDetailsElement) alvo.open = true;
+})();
