@@ -7,7 +7,6 @@ declare(strict_types=1);
  * So cria tabelas novas; nada muda para quem nao conectar uma IA. Codigos e tokens ficam apenas como SHA-256.
  */
 return static function (PDO $db): void {
-    $fim = ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
     $db->exec("CREATE TABLE IF NOT EXISTS mcp_clientes (
         id CHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
         nome VARCHAR(80) NOT NULL,
@@ -16,7 +15,7 @@ return static function (PDO $db): void {
         criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
         UNIQUE KEY uq_mcp_clientes_impressao (impressao)
-    $fim");
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $db->exec("CREATE TABLE IF NOT EXISTS mcp_autorizacoes (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         id_restaurante BIGINT UNSIGNED NOT NULL,
@@ -33,7 +32,7 @@ return static function (PDO $db): void {
         CONSTRAINT fk_mcp_autorizacoes_loja FOREIGN KEY (id_restaurante) REFERENCES restaurantes (id) ON DELETE CASCADE,
         CONSTRAINT fk_mcp_autorizacoes_user FOREIGN KEY (id_user) REFERENCES `user` (id) ON DELETE CASCADE,
         CONSTRAINT fk_mcp_autorizacoes_cliente FOREIGN KEY (id_cliente) REFERENCES mcp_clientes (id) ON DELETE CASCADE
-    $fim");
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $db->exec("CREATE TABLE IF NOT EXISTS mcp_tokens (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         id_autorizacao BIGINT UNSIGNED NOT NULL,
@@ -47,7 +46,7 @@ return static function (PDO $db): void {
         UNIQUE KEY uq_mcp_tokens_hash (hash),
         KEY idx_mcp_tokens_expira (expira_em),
         CONSTRAINT fk_mcp_tokens_autorizacao FOREIGN KEY (id_autorizacao) REFERENCES mcp_autorizacoes (id) ON DELETE CASCADE
-    $fim");
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $db->exec("CREATE TABLE IF NOT EXISTS mcp_previas (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         id_autorizacao BIGINT UNSIGNED NOT NULL,
@@ -60,7 +59,7 @@ return static function (PDO $db): void {
         UNIQUE KEY uq_mcp_previas_hash (hash),
         KEY idx_mcp_previas_expira (expira_em),
         CONSTRAINT fk_mcp_previas_autorizacao FOREIGN KEY (id_autorizacao) REFERENCES mcp_autorizacoes (id) ON DELETE CASCADE
-    $fim");
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $db->exec("CREATE TABLE IF NOT EXISTS mcp_chamadas (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         id_autorizacao BIGINT UNSIGNED NOT NULL,
@@ -75,5 +74,5 @@ return static function (PDO $db): void {
         KEY idx_mcp_chamadas_loja (id_restaurante, alteracao, id),
         KEY idx_mcp_chamadas_data (criado_em),
         CONSTRAINT fk_mcp_chamadas_autorizacao FOREIGN KEY (id_autorizacao) REFERENCES mcp_autorizacoes (id) ON DELETE CASCADE
-    $fim");
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 };

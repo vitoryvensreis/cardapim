@@ -5,12 +5,10 @@ declare(strict_types=1);
 /** Roteiro do tests/http/mcp.sh. So roda no banco de teste (contas ci_*). */
 require dirname(__DIR__, 2) . '/bootstrap/app.php';
 
-use Cardapim\Core\Config;
 use Cardapim\Core\Database;
 use Cardapim\Core\RateLimiter;
 
 [$base, $slug] = [rtrim($argv[1], '/'), $argv[2]];
-$url = rtrim(Config::get('APP_URL', ''), '/');
 $db = Database::connect();
 if (preg_match('/_(?:ci|test)\z/', (string) $db->query('SELECT DATABASE()')->fetchColumn()) !== 1) {
     exit("So no banco de teste.\n");
@@ -55,7 +53,8 @@ $db->exec('DELETE FROM mcp_autorizacoes');
 
 echo "Metadados e registro\n";
 $r = $http('GET', '/.well-known/oauth-protected-resource/mcp');
-$ok('recurso protegido', $r[0] === 200 && $json($r[1])['resource'] === $url . '/mcp' && $json($r[1])['authorization_servers'] === [$url], $r[1]);
+$url = (string) ($json($r[1])['authorization_servers'][0] ?? ''); // APP_URL do servidor testado
+$ok('recurso protegido', $r[0] === 200 && str_starts_with($url, 'http') && $json($r[1])['resource'] === $url . '/mcp', $r[1]);
 $r = $http('GET', '/.well-known/oauth-authorization-server');
 $ok('servidor de login exige PKCE S256', $r[0] === 200 && $json($r[1])['code_challenge_methods_supported'] === ['S256'] && $json($r[1])['issuer'] === $url, $r[1]);
 $r = $http('POST', '/mcp', '{}');
