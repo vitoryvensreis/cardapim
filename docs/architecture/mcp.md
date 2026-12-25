@@ -29,6 +29,8 @@ O gerente conecta a própria IA ao endereço `https://<dominio>/mcp` e ela usa a
 
 OAuth 2.1 com código e PKCE S256, cliente público. Código vale 2 minutos (uma vez), acesso 1 hora, renovação 60 dias com troca a cada uso. Código ou renovação reapresentados encerram a conexão (30 segundos de tolerância na renovação, para resposta perdida na rede).
 
+**Descoberta:** o Nginx do CloudPanel atende `/.well-known` como pasta estática e não chama o PHP. Por isso o emissor é `<site>/mcp`: a IA acha o login por `/mcp/.well-known/openid-configuration`, e o 401 aponta para `/mcp/.well-known/oauth-protected-resource`. O deploy ainda grava cópias em `public/.well-known` (`bin/mcp-descoberta.php`).
+
 **IA nova:** o log mostra `MCP: retorno recusado: <endereço>`. Confira o endereço na documentação oficial da IA e acrescente em `Aplicativos::REGRAS`.
 
 ## Prévia

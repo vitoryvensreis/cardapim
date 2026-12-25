@@ -13,6 +13,7 @@ use Cardapim\Core\Session;
 use Cardapim\Core\View;
 use Cardapim\Modules\Mcp\Aplicativos;
 use Cardapim\Modules\Mcp\Conexoes;
+use Cardapim\Modules\Mcp\Descoberta;
 use Cardapim\Services\Auditoria;
 use Cardapim\Services\Auth\Guard;
 
@@ -32,13 +33,7 @@ final class McpLoginController
         if ($r = $this->desligado()) {
             return $r;
         }
-        return Response::json([
-            'resource' => Conexoes::endereco(),
-            'authorization_servers' => [Conexoes::endereco('')],
-            'scopes_supported' => ['loja.ler', 'loja.editar'],
-            'bearer_methods_supported' => ['header'],
-            'resource_name' => marca(),
-        ]);
+        return Response::json(Descoberta::recurso());
     }
 
     public function servidor(): Response
@@ -46,21 +41,13 @@ final class McpLoginController
         if ($r = $this->desligado()) {
             return $r;
         }
-        return Response::json([
-            'issuer' => Conexoes::endereco(''),
-            'authorization_endpoint' => Conexoes::endereco('/mcp/autorizar'),
-            'token_endpoint' => Conexoes::endereco('/mcp/token'),
-            'registration_endpoint' => Conexoes::endereco('/mcp/registrar'),
-            'revocation_endpoint' => Conexoes::endereco('/mcp/encerrar'),
-            'scopes_supported' => ['loja.ler', 'loja.editar'],
-            'response_types_supported' => ['code'],
-            'response_modes_supported' => ['query'],
-            'grant_types_supported' => ['authorization_code', 'refresh_token'],
-            'code_challenge_methods_supported' => ['S256'],
-            'token_endpoint_auth_methods_supported' => ['none'],
-            'revocation_endpoint_auth_methods_supported' => ['none'],
-            'authorization_response_iss_parameter_supported' => true,
-        ]);
+        return Response::json(Descoberta::servidor());
+    }
+
+    /** Nao ha id_token: lista vazia (o endereco e obrigatorio no formato openid-configuration). */
+    public function chaves(): Response
+    {
+        return $this->desligado() ?? Response::json(['keys' => []]);
     }
 
     /* ---------- registro do aplicativo ---------- */
@@ -242,7 +229,7 @@ final class McpLoginController
     /** Volta para o aplicativo. O endereco ja foi conferido contra a lista (Aplicativos::confere). */
     private static function devolver(string $retorno, array $dados): Response
     {
-        $dados = array_filter($dados, static fn (string $v): bool => $v !== '') + ['iss' => Conexoes::endereco('')];
+        $dados = array_filter($dados, static fn (string $v): bool => $v !== '') + ['iss' => Descoberta::emissor()];
         return new Response('', 302, ['Location' => $retorno . '?' . http_build_query($dados, '', '&', PHP_QUERY_RFC3986), 'Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
     }
 

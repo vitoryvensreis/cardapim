@@ -113,6 +113,9 @@ if [[ "$migrations" == "true" ]]; then
   fi
 fi
 
+# Assistente de IA: o Nginx atende /.well-known sem chamar o PHP; as copias estaticas ajudam as IAs a achar o login.
+"$php_bin" "$release/bin/mcp-descoberta.php" || echo "ATENCAO: descoberta do Assistente de IA nao gravada."
+
 old_target=""
 if [[ -L "$root/current" ]]; then
   old_target="$(readlink "$root/current")"
@@ -182,4 +185,8 @@ fi
 # Google e redes sociais (so informa, nao reverte): robots.txt, sitemap.xml e a imagem automatica do link.
 for caminho in /robots.txt /sitemap.xml /midia/cartao; do
   echo "SEO $caminho: $(curl -sL -o /dev/null -w '%{http_code} %{content_type}' --max-time 20 "$site_url$caminho" || true)"
+done
+# Assistente de IA (so informa): o login das IAs depende do primeiro; o segundo e a copia estatica servida pelo Nginx.
+for caminho in /mcp/.well-known/openid-configuration /.well-known/oauth-authorization-server/mcp; do
+  echo "MCP $caminho: $(curl -sL -o /dev/null -w '%{http_code} %{content_type}' --max-time 20 "$site_url$caminho" || true)"
 done
