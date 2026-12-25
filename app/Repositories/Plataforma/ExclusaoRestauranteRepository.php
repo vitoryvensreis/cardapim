@@ -27,7 +27,7 @@ final class ExclusaoRestauranteRepository
         'fiscal_eventos', 'fiscal_liberacoes', 'fiscal_numeracao', 'fiscal_perfil_versoes', 'fiscal_perfis', 'fiscal_produtos',
         'ifood_acoes', 'ifood_catalogo_vinculos', 'ifood_itens', 'ifood_precos', 'impressao_pontos', 'impressoes', 'impressoras',
         'influenciador_faturas', 'influenciador_lancamentos', 'influenciador_parcerias', 'influenciador_programas', 'influenciador_valores', 'insumos',
-        'integracao_eventos', 'integracoes', 'mesas', 'meta_janelas', 'meta_restaurante_envios', 'meta_restaurantes', 'outbox_eventos',
+        'integracao_eventos', 'integracoes', 'mcp_autorizacoes', 'mcp_chamadas', 'mesas', 'meta_janelas', 'meta_restaurante_envios', 'meta_restaurantes', 'outbox_eventos',
         'pedido_avisos', 'pedido_eventos', 'pedido_item_complementos', 'pedido_itens', 'pedido_pagamentos', 'pedidos',
         'produto_complemento_grupos', 'produto_impressoras', 'produto_insumos', 'produto_meio_a_meio', 'produto_meio_sabores',
         'produto_porcoes', 'produtos', 'restaurante_areas_entrega', 'restaurante_avisos_whatsapp', 'restaurante_bot', 'restaurante_cupom_aparencia',
@@ -50,6 +50,7 @@ final class ExclusaoRestauranteRepository
         'meta_restaurantes' => ['credenciais'],
         'restaurante_fiscal' => ['dados'],
         'desktop_agent_devices' => ['token_hash'],
+        'mcp_autorizacoes' => ['marca_senha'],
     ];
 
     public const DIAS_COPIA = 30;

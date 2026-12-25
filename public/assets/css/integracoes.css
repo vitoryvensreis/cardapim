@@ -163,3 +163,29 @@
 .integracao-dados dd { margin: .1rem 0 0; color: var(--c-ink); font-weight: 700; }
 .integracao-page .acao-senha { flex: 0 1 auto; }
 .integracao-page .acao-senha[open] { flex: 1 1 100%; order: 3; }
+
+/* ---------- Assistente de IA ---------- */
+.integracao-icone.is-assistente { background: var(--c-orange-100); color: var(--c-wine); }
+.assistente-lista, .assistente-exemplos, .assistente-regras, .assistente-historico { margin: 0; padding: 0; list-style: none; }
+.assistente-lista li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding: 1rem 0; }
+.assistente-lista li + li, .assistente-historico li + li { border-top: 1px solid var(--c-line); }
+.assistente-lista li:first-child { padding-top: 0; }
+.assistente-endereco { margin-top: .5rem; }
+.assistente-endereco code { overflow-wrap: anywhere; font-size: 1rem; }
+.assistente-onde { display: grid; gap: .85rem; margin: 0; padding-bottom: .5rem; }
+.assistente-onde dt { color: var(--c-ink); font-weight: 700; }
+.assistente-onde dd { margin: .15rem 0 0; color: var(--c-muted); line-height: 1.5; }
+.assistente-exemplos { display: grid; gap: 0; }
+.assistente-exemplos li { display: flex; align-items: flex-start; gap: .75rem; padding: .75rem 0; color: var(--c-ink); line-height: 1.45; }
+.assistente-exemplos li + li { border-top: 1px solid var(--c-line); }
+.assistente-exemplos .icon { flex: 0 0 auto; color: var(--c-orange-700); }
+.assistente-regras { display: grid; gap: .75rem; }
+.assistente-regras li { display: flex; align-items: flex-start; gap: .65rem; line-height: 1.5; }
+.assistente-regras .icon { flex: 0 0 auto; margin-top: .2rem; color: var(--c-wine); }
+.assistente-historico li { display: flex; align-items: flex-start; gap: .65rem; padding: .8rem 0; }
+.assistente-historico .icon { flex: 0 0 auto; margin-top: .2rem; }
+.assistente-historico .is-ok { color: var(--c-success); }
+.assistente-historico .is-erro { color: var(--c-danger); }
+.assistente-historico p { margin-top: .15rem; color: var(--c-muted); line-height: 1.45; overflow-wrap: anywhere; }
+.assistente-historico small { color: var(--c-muted); }
+@media (min-width: 60rem) { .assistente-exemplos { grid-template-columns: 1fr 1fr; column-gap: 2rem; } .assistente-exemplos li:nth-child(2) { border-top: 0; } }

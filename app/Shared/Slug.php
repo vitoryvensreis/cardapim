@@ -12,7 +12,7 @@ final class Slug
 {
     public const RESERVADOS = [
         'admin', 'api', 'app', 'assets', 'cadastro', 'cardapim', 'catalogo', 'conta', 'cookies',
-        'dashboard', 'entrar', 'exclusao-de-dados', 'login', 'logout', 'midia', 'minha-conta', 'painel', 'parceiros', 'planos',
+        'dashboard', 'entrar', 'exclusao-de-dados', 'login', 'logout', 'mcp', 'midia', 'minha-conta', 'painel', 'parceiros', 'planos',
         'politica-de-privacidade', 'privacidade', 'pwa', 'recuperar-senha', 'restaurantes', 'sair', 'status', 'storage',
         'suporte', 'termos-de-uso', 'tratamento-de-dados', 'uploads', 'webhooks', 'ws', 'www',
     ];

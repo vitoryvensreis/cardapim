@@ -35,6 +35,8 @@ $router->post('/sair', [AuthController::class, 'sair']);
 $router->get('/cadastro', Guard::paginaPublica([AuthController::class, 'register']));
 $router->post('/cadastro', Guard::paginaPublica([AuthController::class, 'cadastrar']));
 $router->get('/status', [StatusController::class, 'index']);
+// Assistente de IA das lojas (MCP): servidor, login do aplicativo e metadados. Ver docs/architecture/mcp.md.
+(require __DIR__ . '/mcp.php')($router);
 // App instalavel (PWA) da equipe
 // Sem extensao de arquivo de proposito: o Nginx manda direto ao PHP (com o tipo certo e sem cache), sem regra de estaticos.
 $router->get('/pwa/manifesto', [PwaController::class, 'manifesto']);

@@ -288,6 +288,9 @@ final class AuthController
             // Link aberto pelo Agent: o proprio endpoint confere cargo e restaurante.
             return in_array($usuario->cargo, ['gerente', 'caixa'], true);
         }
+        if ($caminho === '/mcp/autorizar/confirmar') {
+            return $usuario->cargo === 'gerente'; // conexao de uma IA: a propria tela confere gerente e loja
+        }
         return $caminho === '/minha-conta';
     }
 }

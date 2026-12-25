@@ -1,0 +1,23 @@
+/* Deliveryzim - tela de autorizacao do Assistente de IA (layouts/mcp.php). Mobile-first. */
+.page-mcp { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 1rem; background: var(--c-cream); color: var(--c-ink); }
+.mcp-cartao { width: 100%; max-width: 32rem; padding: 1.5rem 1.25rem; border: 1px solid var(--c-line); border-radius: 1rem; background: var(--c-white); }
+.mcp-logo { display: block; width: auto; height: 2.5rem; margin-bottom: 1.25rem; }
+.mcp-cartao h1 { font-size: 1.4rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; }
+.mcp-cartao > p { margin-top: .5rem; color: var(--c-muted); line-height: 1.5; }
+.mcp-cartao fieldset { min-width: 0; margin: 1.25rem 0 0; padding: 0; border: 0; }
+.mcp-cartao legend { margin-bottom: .5rem; padding: 0; font-weight: 700; }
+.mcp-opcao { display: flex; align-items: flex-start; gap: .75rem; padding: .9rem; border: 1px solid var(--c-line); border-radius: .75rem; cursor: pointer; }
+.mcp-opcao + .mcp-opcao { margin-top: .5rem; }
+.mcp-opcao:has(input:checked) { border-color: var(--c-wine); background: var(--c-blush); }
+.mcp-opcao input { flex: 0 0 auto; width: 1.25rem; height: 1.25rem; margin: .1rem 0 0; accent-color: var(--c-wine); }
+.mcp-opcao small { display: block; margin-top: .2rem; color: var(--c-muted); font-size: .9rem; line-height: 1.45; }
+.mcp-regras { display: grid; gap: .5rem; margin: 1.25rem 0 0; padding: 0; list-style: none; font-size: .92rem; line-height: 1.45; }
+.mcp-regras li { display: flex; align-items: flex-start; gap: .6rem; }
+.mcp-regras .icon { flex: 0 0 auto; margin-top: .15rem; color: var(--c-wine); }
+.mcp-acoes { display: grid; gap: .6rem; margin-top: 1.5rem; }
+.mcp-acoes .btn { width: 100%; min-height: 3rem; }
+.mcp-cartao > .mcp-rodape { margin-top: 1rem; font-size: .88rem; }
+@media (min-width: 40rem) {
+  .mcp-cartao { padding: 2rem; }
+  .mcp-acoes { grid-template-columns: 1fr 1fr; }
+}

@@ -182,34 +182,8 @@ final class EstoqueController extends BaseGerencia
         if ($produto === null) {
             return $this->naoEncontrado('Produto', $this->url('estoque/produtos'));
         }
-        $ficha = (new ProdutoRepository($this->db))->ficha($this->restaurante['id'], $id);
-        $proprio = (new InsumoRepository($this->db))->doProduto($this->restaurante['id'], $id);
-        $campoQtd = static fn (string $d, string $u): string => $u === 'un' ? (string) intdiv(\Cardapim\Modules\Inventory\Quantidade::paraMilesimos($d), 1000) : Numero::decimalCampo($d);
-        $extraProprio = $proprio === null ? [] : [
-            'estoque_quantidade' => $campoQtd($proprio['estoque_atual'], $proprio['unidade']),
-            'estoque_quantidade_antes' => $campoQtd($proprio['estoque_atual'], $proprio['unidade']),
-            'estoque_minimo_produto' => (float) $proprio['estoque_minimo'] > 0 ? $campoQtd($proprio['estoque_minimo'], $proprio['unidade']) : '',
-            'estoque_custo' => $proprio['custo_unitario'] !== null ? Numero::dinheiroCampo($proprio['custo_unitario']) : '',
-        ];
-        if ($proprio !== null) {
-            $ficha = []; // a ficha automatica (1 unidade) nao aparece: o estoque e mostrado nos campos acima
-        }
-        return $this->formProduto($produto, $extraProprio + \Cardapim\Services\Agendamentos\RegrasAgendamento::paraFormulario($produto) + [
-            'nome' => (string) $produto['nome'],
-            'categoria' => $produto['id_categoria'] === null ? '' : (string) $produto['id_categoria'],
-            'preco' => Numero::dinheiroCampo((string) $produto['preco']),
-            'codigo' => (string) ($produto['codigo'] ?? ''),
-            'descricao' => (string) ($produto['descricao'] ?? ''),
-            'controle' => (int) $produto['controla_estoque'] !== 1 ? 'livre' : ($proprio !== null ? 'proprio' : 'estoque'),
-            'disponivel' => (int) $produto['disponivel'] === 1 ? '1' : '',
-            'ficha_insumo' => array_map(static fn (array $i): string => (string) $i['id_insumo'], $ficha),
-            'ficha_quantidade' => array_map(static fn (array $i): string => $i['quantidade'] === null ? '' : Numero::decimalCampo($i['quantidade']), $ficha),
-            'ficha_controla' => array_map(static fn (array $i): string => (string) ($i['linha_controla_estoque'] ?? 1), $ficha),
-            'unidade_venda' => (string) ($produto['unidade_venda'] ?? 'un'),
-            'venda_minima' => $produto['venda_minima'] !== null ? \Cardapim\Modules\Inventory\QuantidadeVenda::campo(\Cardapim\Modules\Inventory\QuantidadeVenda::doBanco($produto['venda_minima'])) : '',
-            'porcoes' => array_map(static fn (string $p): string => \Cardapim\Modules\Inventory\QuantidadeVenda::campo(\Cardapim\Modules\Inventory\QuantidadeVenda::doBanco($p)),
-                (new ProdutoRepository($this->db))->porcoes($this->restaurante['id'], $id)),
-        ] + $this->gruposDoProdutoParaForm($id) + $this->impressorasDoProdutoParaForm($id) + $this->opcoesDoProdutoParaForm($id) + $this->comboParaForm($id) + $this->meioParaForm($id), []);
+        return $this->formProduto($produto, ((new \Cardapim\Services\Gerencia\ProdutoFormulario($this->db, $this->restaurante['id']))->valores($id) ?? [])
+            + $this->impressorasDoProdutoParaForm($id) + $this->opcoesDoProdutoParaForm($id) + $this->comboParaForm($id) + $this->meioParaForm($id), []);
     }
 
     public function criarProduto(string $slug): Response
@@ -825,47 +799,17 @@ final class EstoqueController extends BaseGerencia
     /** @param array<string,mixed> $meio de MeioAMeioCadastro::ler() */
     private function salvarMeio(?int $idProduto, array $meio): void
     {
-        if ($idProduto === null || !$meio['enviado']) {
-            return;
-        }
-        $this->db->beginTransaction();
-        try {
-            (new \Cardapim\Repositories\Estoque\MeioAMeioRepository($this->db))->salvar($this->restaurante['id'], $idProduto, $meio['ativo'] ? $meio['config'] : null);
-            $this->db->commit();
-        } catch (\Throwable $e) {
-            $this->db->rollBack();
-            throw $e;
+        if ($idProduto !== null) {
+            (new \Cardapim\Services\Gerencia\ProdutoFormulario($this->db, $this->restaurante['id']))->salvarMeio($idProduto, $meio);
         }
     }
 
     /** @param array<string,mixed> $combo de ComboCadastro::ler() */
     private function salvarCombo(?int $idProduto, array $combo): void
     {
-        if ($idProduto === null || !$combo['enviado']) {
-            return;
+        if ($idProduto !== null) {
+            (new \Cardapim\Services\Gerencia\ProdutoFormulario($this->db, $this->restaurante['id']))->salvarCombo($idProduto, $combo);
         }
-        $this->db->beginTransaction();
-        try {
-            (new \Cardapim\Repositories\Estoque\ComboRepository($this->db))->salvar($this->restaurante['id'], $idProduto, $combo['ativo'], $combo['maximo'], $combo['fixos'], $combo['opcoes'], $combo['grupos']);
-            $this->db->commit();
-        } catch (\Throwable $e) {
-            $this->db->rollBack();
-            throw $e;
-        }
-    }
-
-    /** Grupos de complementos do produto para o formulario. @return array{grupos?:list<string>, ordem_grupo?:array<int,string>} */
-    private function gruposDoProdutoParaForm(int $idProduto): array
-    {
-        if (!Esquema::tem($this->db, 'complementos')) {
-            return [];
-        }
-        $ids = (new ComplementoRepository($this->db))->idsGruposDoProduto($this->restaurante['id'], $idProduto);
-        $ordem = [];
-        foreach ($ids as $pos => $idGrupo) {
-            $ordem[$idGrupo] = (string) ($pos + 1);
-        }
-        return ['grupos' => array_map('strval', $ids), 'ordem_grupo' => $ordem];
     }
 
     /** @param array<string,mixed>|null $insumo @param array<string,mixed> $valores @param array<string,string> $erros */
