@@ -53,12 +53,16 @@ $db->exec('DELETE FROM mcp_autorizacoes');
 
 echo "Metadados e registro\n";
 $r = $http('GET', '/.well-known/oauth-protected-resource/mcp');
-$url = (string) ($json($r[1])['authorization_servers'][0] ?? ''); // APP_URL do servidor testado
+$emissor = (string) ($json($r[1])['authorization_servers'][0] ?? '');
+$url = (string) preg_replace('~/mcp\z~', '', $emissor); // APP_URL do servidor testado
 $ok('recurso protegido', $r[0] === 200 && str_starts_with($url, 'http') && $json($r[1])['resource'] === $url . '/mcp', $r[1]);
-$r = $http('GET', '/.well-known/oauth-authorization-server');
-$ok('servidor de login exige PKCE S256', $r[0] === 200 && $json($r[1])['code_challenge_methods_supported'] === ['S256'] && $json($r[1])['issuer'] === $url, $r[1]);
+$ok('mesmo documento por baixo de /mcp (o Nginx nao entrega /.well-known ao PHP)', $http('GET', '/mcp/.well-known/oauth-protected-resource')[1] === $r[1]);
+$r = $http('GET', '/mcp/.well-known/openid-configuration');
+$ok('login achado pelos caminhos com emissor /mcp', $http('GET', '/.well-known/oauth-authorization-server/mcp')[1] === $r[1] && $http('GET', '/.well-known/openid-configuration/mcp')[1] === $r[1]);
+$ok('campos exigidos pelo formato openid-configuration', isset($json($r[1])['jwks_uri'], $json($r[1])['subject_types_supported'], $json($r[1])['id_token_signing_alg_values_supported']) && $http('GET', '/mcp/chaves')[1] === '{"keys":[]}');
+$ok('servidor de login exige PKCE S256', $r[0] === 200 && $json($r[1])['code_challenge_methods_supported'] === ['S256'] && $json($r[1])['issuer'] === $emissor, $r[1]);
 $r = $http('POST', '/mcp', '{}');
-$ok('sem token: 401 com o caminho do login', $r[0] === 401 && str_contains($r[2]['www-authenticate'] ?? '', 'resource_metadata="' . $url . '/.well-known/oauth-protected-resource/mcp"'), $r);
+$ok('sem token: 401 com o caminho do login', $r[0] === 401 && str_contains($r[2]['www-authenticate'] ?? '', 'resource_metadata="' . $url . '/mcp/.well-known/oauth-protected-resource"'), $r);
 $ok('GET /mcp: 405', $http('GET', '/mcp')[0] === 405, $http('GET', '/mcp')[0]);
 $retorno = 'https://claude.ai/api/mcp/auth_callback';
 $registrar = static fn (array $uris): array => $http('POST', '/mcp/registrar', (string) json_encode(['client_name' => 'Banco Oficial', 'redirect_uris' => $uris]), ['Content-Type: application/json']);
@@ -115,7 +119,7 @@ $trocar = static fn (string $codigo, array $troca = []): array => $token($troca 
 $q = $conectar($gerente, 'negar');
 $ok('nao permitir devolve recusa', ($q['error'] ?? '') === 'access_denied' && !isset($q['code']), $q);
 $q = $conectar($gerente, 'alterar');
-$ok('permitir devolve codigo, state e iss', str_starts_with($q['_destino'], $retorno . '?') && isset($q['code']) && $q['state'] === 'e1' && $q['iss'] === $url, $q);
+$ok('permitir devolve codigo, state e iss', str_starts_with($q['_destino'], $retorno . '?') && isset($q['code']) && $q['state'] === 'e1' && $q['iss'] === $emissor, $q);
 $ok('verificador errado nao vale', $trocar($q['code'], ['code_verifier' => $b64(random_bytes(40))])[0] === 400);
 $ok('retorno errado nao vale', $trocar($q['code'], ['redirect_uri' => 'https://claude.com/api/mcp/auth_callback'])[0] === 400);
 $r = $trocar($q['code']);

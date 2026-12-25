@@ -10,9 +10,14 @@ use Cardapim\Core\Router;
 return static function (Router $router): void {
     $router->post('/mcp', [McpController::class, 'chamar']);
     $router->get('/mcp', [McpController::class, 'soPost']);
-    $router->get('/.well-known/oauth-protected-resource', [McpLoginController::class, 'recurso']);
-    $router->get('/.well-known/oauth-protected-resource/mcp', [McpLoginController::class, 'recurso']);
-    $router->get('/.well-known/oauth-authorization-server', [McpLoginController::class, 'servidor']);
+    // Descoberta do login: em producao o Nginx nao entrega /.well-known ao PHP (ver Descoberta); os de /mcp/ sempre chegam.
+    foreach (['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-protected-resource', '/mcp/.well-known/oauth-protected-resource'] as $caminho) {
+        $router->get($caminho, [McpLoginController::class, 'recurso']);
+    }
+    foreach (['/.well-known/oauth-authorization-server/mcp', '/.well-known/openid-configuration/mcp', '/mcp/.well-known/openid-configuration', '/mcp/.well-known/oauth-authorization-server'] as $caminho) {
+        $router->get($caminho, [McpLoginController::class, 'servidor']);
+    }
+    $router->get('/mcp/chaves', [McpLoginController::class, 'chaves']);
     $router->post('/mcp/registrar', [McpLoginController::class, 'registrar']);
     $router->get('/mcp/autorizar', [McpLoginController::class, 'iniciar']);
     $router->get('/mcp/autorizar/confirmar', [McpLoginController::class, 'confirmar']);

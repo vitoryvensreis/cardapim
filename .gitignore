@@ -28,6 +28,9 @@
 # Instalador do Agent: fica em shared/agent na VPS (deploy/scripts/agent-publicar.sh)
 /public/assets/agent/
 
+# Descoberta do Assistente de IA: gravada a cada publicacao (bin/mcp-descoberta.php)
+/public/.well-known/
+
 # Python
 __pycache__/
 *.pyc

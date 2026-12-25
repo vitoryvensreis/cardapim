@@ -9,6 +9,7 @@ use Cardapim\Core\RateLimiter;
 use Cardapim\Core\Response;
 use Cardapim\Core\Router;
 use Cardapim\Modules\Mcp\Conexoes;
+use Cardapim\Modules\Mcp\Descoberta;
 use Cardapim\Modules\Mcp\Servidor;
 
 /** POST /mcp: cada chamada e independente (sem sessao e sem cookie) e traz o token no cabecalho Authorization. */
@@ -30,7 +31,7 @@ final class McpController
         if ($contexto === null) {
             return Response::json(['error' => 'invalid_token', 'error_description' => 'Conecte o ' . marca() . ' de novo na sua IA.'], 401, [
                 'WWW-Authenticate' => 'Bearer ' . ($token !== '' ? 'error="invalid_token", ' : '')
-                    . 'resource_metadata="' . Conexoes::endereco('/.well-known/oauth-protected-resource/mcp') . '", scope="loja.ler loja.editar"',
+                    . 'resource_metadata="' . Conexoes::endereco(Descoberta::CAMINHO_RECURSO) . '", scope="loja.ler loja.editar"',
             ]);
         }
         if (!RateLimiter::padrao(self::POR_MINUTO, 60)->permitir('mcp|' . $contexto->loja)) {
