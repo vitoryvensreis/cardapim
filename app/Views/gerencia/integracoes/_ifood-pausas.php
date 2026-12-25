@@ -18,7 +18,7 @@ $geral = $nota === null && isset($eP['_geral']) ? ['tipo' => 'erro', 'mensagem' 
 ?>
 <div class="bloco-cabecalho">
     <h2 id="titulo-pausas"><?= Icon::svg('circle-pause') ?>Pausas</h2>
-    <p>Cadastre uma interrupção temporária de 1 minuto a 7 dias. A pausa só fechará a loja no iFood após a confirmação da disponibilidade no painel acima.</p>
+    <p>Pare de receber pedidos por um tempo. O iFood confirma em alguns segundos.</p>
 </div>
 <?php if ($geral !== null): ?>
     <div class="notice <?= $geral['tipo'] === 'sucesso' ? 'notice-success' : 'notice-warning' ?> ifood-pausa-aviso" role="<?= $geral['tipo'] === 'erro' ? 'alert' : 'status' ?>" tabindex="-1" data-pausas-aviso>
@@ -65,28 +65,30 @@ $geral = $nota === null && isset($eP['_geral']) ? ['tipo' => 'erro', 'mensagem' 
         <?php endforeach; ?>
     </ul>
 <?php endif; ?>
+<details class="ifood-pausa-agendada"<?= array_diff(array_keys($eP), ['duracao', '_geral']) !== [] ? ' open' : '' ?>>
+<summary><?= Icon::svg('calendar-clock', 'icon-sm') ?>Pausa com horário escolhido<?= Icon::svg('chevron-down', 'icon-sm ifood-seta') ?></summary>
 <form class="ifood-form-pausa" method="post" action="<?= $e($base . '/integracoes/ifood/pausas') ?>" novalidate data-pausa-form>
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-    <h3>Pausa com horário escolhido</h3>
-    <p class="texto-suave">Horário de referência: Brasília (UTC−03:00). O início automático fica 10 segundos à frente do relógio.</p>
+    <p class="texto-suave">De 1 minuto a 7 dias, no horário de Brasília.</p>
     <label class="campo-rotulo" for="pausa-descricao">Motivo</label>
     <input class="campo-simples" id="pausa-descricao" name="descricao" maxlength="255" required value="<?= $e((string) $vP['descricao']) ?>" placeholder="Ex.: Cozinha cheia"<?= isset($eP['descricao']) ? ' aria-invalid="true" aria-describedby="erro-pausa-descricao"' : '' ?>>
     <?= $erroPausa('descricao') ?>
     <div class="ifood-datas">
         <div>
-            <label class="campo-rotulo" for="pausa-inicio">Começa (horário de Brasília)</label>
+            <label class="campo-rotulo" for="pausa-inicio">Começa</label>
             <input class="campo-simples" id="pausa-inicio" type="datetime-local" step="1" name="inicio" required data-ifood-inicio-auto<?= $eP !== [] ? ' data-ifood-valor-preservado' : '' ?> value="<?= $e((string) $vP['inicio']) ?>"<?= isset($eP['inicio']) ? ' aria-invalid="true" aria-describedby="erro-pausa-inicio"' : '' ?>>
             <div class="ifood-inicio-ajuda">
-                <small class="texto-suave" data-ifood-inicio-ajuda>Início automático: agora + 10 segundos, atualizado em tempo real.</small>
+                <small class="texto-suave" data-ifood-inicio-ajuda>Começa agora. Mude se quiser agendar.</small>
                 <button type="button" class="btn btn-outline btn-sm" data-ifood-retomar-inicio hidden>Voltar ao início automático</button>
             </div>
             <?= $erroPausa('inicio') ?>
         </div>
         <div>
-            <label class="campo-rotulo" for="pausa-fim">Termina (horário de Brasília)</label>
+            <label class="campo-rotulo" for="pausa-fim">Termina</label>
             <input class="campo-simples" id="pausa-fim" type="datetime-local" step="1" name="fim" required data-ifood-fim-auto<?= $eP !== [] ? ' data-ifood-valor-preservado' : '' ?> value="<?= $e((string) $vP['fim']) ?>"<?= isset($eP['fim']) ? ' aria-invalid="true" aria-describedby="erro-pausa-fim"' : '' ?>>
             <?= $erroPausa('fim') ?>
         </div>
     </div>
     <div class="bloco-rodape"><button class="btn btn-primary" type="submit" data-submit-label="Criando..."><?= Icon::svg('circle-pause', 'icon-sm') ?><span>Criar pausa</span></button></div>
 </form>
+</details>

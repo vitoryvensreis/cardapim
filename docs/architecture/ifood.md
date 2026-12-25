@@ -42,6 +42,8 @@ Cada restaurante conecta a própria loja do iFood (aplicativo **distribuído** d
 
 ## Telas
 
+- `Gerência > Integrações`: lista por assunto (apps de entrega, WhatsApp, pagamentos, computador do caixa e cadastro).
+  O que está pendente ou com erro aparece no topo com o caminho para resolver. Estilos em `css/integracoes.css`.
 - `Gerência > Integrações > iFood > Status`: situação da loja, pedidos do iFood hoje, última consulta ao iFood (alerta se a
   rotina parar) e pausas. A aba **Cardápio** reúne o resumo do catálogo ligado e as **opções**:
   - *Aceitar pedidos do iFood sozinho* (padrão desligado): entra em preparo e o iFood é avisado na hora.

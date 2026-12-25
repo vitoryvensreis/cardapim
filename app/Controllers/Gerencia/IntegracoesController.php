@@ -42,6 +42,7 @@ final class IntegracoesController extends BaseGerencia
             'bot' => BotWhatsApp::config($this->db, (int) $this->restaurante['id']),
             'agentConectado' => $this->agentConectado(),
             'agentDownload' => self::agentDownload(),
+            'pageStyles' => ['css/integracoes.css'],
         ]);
     }
 

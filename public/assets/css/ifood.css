@@ -177,7 +177,7 @@ body.ifood-aguardando-ativo { overflow: hidden; }
 }
 
 /* Navegacao por rotas: quatro categorias, uma por tela. */
-.ifood-abas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; margin: 1.1rem 0 1.5rem; padding: .35rem; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-white); }
+.ifood-abas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; margin: 1.1rem 0 1.5rem; padding: .35rem; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-white); }
 .ifood-aba { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3rem; padding: .7rem .45rem; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--c-muted); text-decoration: none; font-weight: 700; font-size: .9rem; white-space: nowrap; transition: background-color .15s ease, color .15s ease; }
 .ifood-aba .icon { flex: 0 0 auto; }
 .ifood-aba:hover { color: var(--c-wine); background: #fbf5f6; }
@@ -240,3 +240,20 @@ body.ifood-aguardando-ativo { overflow: hidden; }
 .ifood-portal-vazio { display: flex; align-items: center; gap: .4rem; padding: 0 1rem 1rem; }
 #itens-portal > .bloco-cabecalho { padding: 1rem 1rem 0; }
 #itens-portal .bloco-rodape { padding: 1rem; }
+
+/* Hoje: a situacao da loja vem primeiro, em uma frase; o que o iFood conferiu fica recolhido. */
+.ifood-agora-topo { display: flex; align-items: center; gap: 1rem; }
+.ifood-agora-icone { display: grid; flex: 0 0 auto; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: #fff1d6; color: #8a5300; }
+.ifood-agora.is-ok .ifood-agora-icone { background: var(--c-success-bg); color: var(--c-success); }
+.ifood-agora-topo small { color: var(--c-muted); font-size: .8rem; }
+.ifood-agora-topo h2 { color: var(--c-ink); font-size: 1.3rem; font-weight: 700; line-height: 1.25; }
+.ifood-agora-topo p { margin-top: .15rem; color: var(--c-muted); font-size: .92rem; }
+.ifood-agora .notice { margin-top: 1rem; }
+.ifood-agora-detalhes { margin-top: 1rem; }
+.ifood-agora-detalhes > summary, .ifood-pausa-agendada > summary { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; color: var(--c-wine); font-size: .92rem; font-weight: 700; cursor: pointer; }
+.ifood-agora-detalhes > summary:focus-visible, .ifood-pausa-agendada > summary:focus-visible { outline: 3px solid var(--c-orange); outline-offset: 2px; }
+.ifood-pausa-agendada { margin-top: .5rem; border-top: 1px solid var(--c-line); }
+.ifood-pausa-agendada > .ifood-form-pausa { margin-top: 0; padding-top: 0; border-top: 0; }
+.ifood-seta { transition: transform .15s ease; }
+details[open] > summary > .ifood-seta { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .ifood-seta { transition: none; } }

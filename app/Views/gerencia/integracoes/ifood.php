@@ -124,10 +124,10 @@ $rotinaParada = $statusIntegracao !== 'desconectado' && $statusIntegracao !== 'p
         <?php if ($abaIfood === 'status'): ?>
         <section class="ifood-dashboard-section" id="secao-status" aria-labelledby="ifood-grupo-status">
             <header class="ifood-dashboard-heading">
-                <div><h2 id="ifood-grupo-status"><?= Icon::svg('activity', 'icon-sm') ?> Hoje</h2><p>Veja se a loja está recebendo pedidos e pause quando precisar.</p></div>
+                <div><h2 id="ifood-grupo-status"><?= Icon::svg('activity', 'icon-sm') ?> Hoje</h2><p>Situação da loja e pausas.</p></div>
                 <div class="ifood-dashboard-metricas">
                     <div><small>Pedidos do iFood hoje</small><strong><?= (int) $pedidosHoje ?></strong></div>
-                    <div><small>Última consulta</small><strong><?= $ultimaConsulta === null ? '-' : ($ultimaConsulta < 60 ? 'Agora há pouco' : $e($data($integracao['verificado_em']))) ?></strong></div>
+                    <div><small>Última conferência</small><strong><?= $ultimaConsulta === null ? '-' : ($ultimaConsulta < 60 ? 'Agora há pouco' : $e($data($integracao['verificado_em']))) ?></strong></div>
                 </div>
             </header>
             <?php if (($naoImportados ?? 0) > 0): ?>
