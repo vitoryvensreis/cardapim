@@ -42,7 +42,7 @@ Cada restaurante conecta a própria loja do iFood (aplicativo **distribuído** d
 
 ## Telas
 
-- `Gerência > Integrações`: lista por assunto (apps de entrega, WhatsApp, pagamentos, e computador do caixa).
+- `Gerência > Integrações`: lista por assunto (apps de entrega, WhatsApp, pagamentos e computador do caixa).
   O que está pendente ou com erro aparece no topo com o caminho para resolver. Estilos em `css/integracoes.css`.
   As telas de cada integração usam o cabeçalho `_topo.php` e o `.bloco` em duas colunas (assunto à esquerda, controles à direita).
 - `Gerência > Integrações > iFood > Status`: situação da loja, pedidos do iFood hoje, última consulta ao iFood (alerta se a
