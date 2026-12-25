@@ -13,7 +13,6 @@ use Cardapim\Controllers\Gerencia\EquipeController;
 use Cardapim\Controllers\Gerencia\EstoqueController;
 use Cardapim\Controllers\Gerencia\FinanceiroController;
 use Cardapim\Controllers\Gerencia\RelatoriosController;
-use Cardapim\Controllers\Gerencia\ImportarCardapioController;
 use Cardapim\Controllers\Gerencia\ImpressorasController;
 use Cardapim\Controllers\Gerencia\FiscalController;
 use Cardapim\Controllers\Gerencia\FiscalNotasController;
@@ -248,12 +247,6 @@ return static function (Router $router): void {
     $router->post($g . '/integracoes/whatsapp/bot/devolver', [IntegracoesController::class, 'botDevolver']);
     $router->post($g . '/integracoes/whatsapp/bot/duvida', [IntegracoesController::class, 'botDuvida']);
     $router->post($g . '/integracoes/whatsapp/desconectar', [IntegracoesController::class, 'whatsappDesconectar']);
-    // Importar cardapio por planilha (CSV/XLSX): enviar -> conferir -> importar.
-    $router->get($g . '/integracoes/importar-cardapio', [ImportarCardapioController::class, 'inicio']);
-    $router->get($g . '/integracoes/importar-cardapio/modelo', [ImportarCardapioController::class, 'modelo']);
-    $router->post($g . '/integracoes/importar-cardapio/conferir', [ImportarCardapioController::class, 'conferir']);
-    $router->post($g . '/integracoes/importar-cardapio/importar', [ImportarCardapioController::class, 'importar']);
-    $router->post($g . '/integracoes/importar-cardapio/descartar', [ImportarCardapioController::class, 'descartar']);
     $router->get($g . '/suporte', [SuporteController::class, 'lista']);
     $router->get($g . '/suporte/novo', [SuporteController::class, 'novo']);
     $router->post($g . '/suporte', [SuporteController::class, 'criar']);

@@ -3,11 +3,35 @@
 use Cardapim\Core\Icon;
 use Cardapim\Modules\Integracoes\IfoodApi;
 use Cardapim\Services\Gerencia\Integracoes\IfoodLojaService;
+
+/** Junta dias seguidos com o mesmo horario: "Segunda a domingo" em vez de sete linhas iguais. */
+$agruparDias = static function (array $porDia): array {
+    $grupos = [];
+    foreach (IfoodApi::DIAS as $dia) {
+        $turnos = array_map(static fn (string $t): string => $t === '00:00 às 00:00' ? 'Aberto 24 horas' : $t, $porDia[$dia] ?? []);
+        $texto = $turnos === [] ? 'Fechado' : implode(' · ', $turnos);
+        $ultimo = array_key_last($grupos);
+        if ($ultimo !== null && $grupos[$ultimo]['texto'] === $texto) {
+            $grupos[$ultimo]['fim'] = $dia;
+            $grupos[$ultimo]['dias']++;
+        } else {
+            $grupos[] = ['inicio' => $dia, 'fim' => $dia, 'texto' => $texto, 'dias' => 1];
+        }
+    }
+    return array_map(static function (array $g): array {
+        $nome = IfoodLojaService::NOMES_DIAS[$g['inicio']];
+        return [$g['inicio'] === $g['fim'] ? $nome : $nome . ($g['dias'] === 2 ? ' e ' : ' a ') . mb_strtolower(IfoodLojaService::NOMES_DIAS[$g['fim']]), $g['texto']];
+    }, $grupos);
+};
+$noIfood = [];
+foreach (IfoodLojaService::paraFormulario($p['horarios']) as $dia => $turnos) {
+    $noIfood[$dia] = array_map(static fn (array $t): string => $t['abre'] . ' às ' . $t['fecha'], $turnos);
+}
 ?>
     <section class="bloco ifood-horarios-painel" id="horarios" aria-labelledby="titulo-horarios">
         <div class="bloco-cabecalho">
-            <h2 id="titulo-horarios"><?= Icon::svg('clock') ?>Horários de funcionamento</h2>
-            <p>Normalmente o iFood usa o mesmo horário do seu Perfil. Se no iFood a loja abre em outro horário, ligue a opção abaixo.</p>
+            <h2 id="titulo-horarios">Horários de funcionamento</h2>
+            <p>O iFood segue o horário do seu Perfil. Se lá for diferente, ligue a opção.</p>
         </div>
         <?= $aviso($p['erros']['horarios'] ?? null) ?>
         <?php if (isset($eH['_geral'])): ?><?= $aviso($eH['_horarios'] ?? $eH['_geral']) ?><?php endif; ?>
@@ -20,9 +44,8 @@ use Cardapim\Services\Gerencia\Integracoes\IfoodLojaService;
                     <a class="btn btn-outline btn-sm" href="<?= $e($base . '/perfil#horarios') ?>"><?= Icon::svg('pencil', 'icon-sm') ?>Cadastrar horário no Perfil</a>
                 <?php else: ?>
                     <ul class="ifood-horario-resumo">
-                        <?php foreach (IfoodApi::DIAS as $dia): $turnos = $perfil['dias'][$dia] ?? []; ?>
-                            <li><strong><?= $e(IfoodLojaService::NOMES_DIAS[$dia]) ?></strong>
-                                <span><?= $turnos === [] ? 'Fechado' : $e(implode(' · ', $turnos)) ?></span></li>
+                        <?php foreach ($agruparDias($perfil['dias']) as [$dias, $texto]): ?>
+                            <li><strong><?= $e($dias) ?></strong><span><?= $e($texto) ?></span></li>
                         <?php endforeach; ?>
                     </ul>
                     <p class="texto-suave">Para mudar, edite o horário em <a href="<?= $e($base . '/perfil#horarios') ?>">Perfil do restaurante</a>. O iFood muda junto.</p>
@@ -51,15 +74,16 @@ use Cardapim\Services\Gerencia\Integracoes\IfoodLojaService;
             </div>
             <div class="bloco-rodape"><button class="btn btn-primary" type="submit" data-submit-label="Enviando..."><?= Icon::svg('send', 'icon-sm') ?>Salvar e enviar ao iFood</button></div>
         </form>
-        <h3 class="ifood-subtitulo">Como está no iFood agora</h3>
-        <?php if ($p['horarios'] === []): ?>
-            <p class="texto-suave">Nenhum horário cadastrado no iFood.</p>
-        <?php else: ?>
-            <ul class="ifood-lista">
-                <?php foreach (IfoodLojaService::paraFormulario($p['horarios']) as $dia => $turnos): ?>
-                    <li class="ifood-lista-item"><span><strong><?= $e(IfoodLojaService::NOMES_DIAS[$dia]) ?></strong>
-                        <small><?= $e(implode(' · ', array_map(static fn (array $t): string => $t['abre'] . ' às ' . $t['fecha'], $turnos))) ?></small></span></li>
-                <?php endforeach; ?>
-            </ul>
-        <?php endif; ?>
+        <details class="integracao-mais">
+            <summary>Ver como está no iFood agora<?= Icon::svg('chevron-down', 'icon-sm ifood-seta') ?></summary>
+            <?php if ($p['horarios'] === []): ?>
+                <p class="texto-suave">Nenhum horário cadastrado no iFood.</p>
+            <?php else: ?>
+                <ul class="ifood-horario-resumo">
+                    <?php foreach ($agruparDias($noIfood) as [$dias, $texto]): ?>
+                        <li><strong><?= $e($dias) ?></strong><span><?= $e($texto) ?></span></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </details>
     </section>

@@ -12,7 +12,7 @@ $abertas = array_filter($p['situacao'], static fn (array $s): bool => (bool) $s[
 $operacoes = ['DELIVERY' => 'Entrega', 'TAKEOUT' => 'Retirada', 'INDOOR' => 'Consumo no local', 'DINE_IN' => 'Consumo no local'];
 $canais = ['ifood-app' => 'app do iFood'];
 ?>
-    <section class="bloco ifood-agora <?= $classeLoja ?>" aria-labelledby="titulo-situacao" data-ifood-status>
+    <section class="ifood-agora <?= $classeLoja ?>" aria-labelledby="titulo-situacao" data-ifood-status>
         <div class="ifood-agora-topo">
             <span class="ifood-agora-icone" aria-hidden="true"><?= Icon::svg($iconeLoja) ?></span>
             <div>

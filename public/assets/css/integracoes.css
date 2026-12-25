@@ -30,3 +30,136 @@
 @media (min-width: 72rem) {
   .integracoes-grupo { grid-template-columns: 15rem minmax(0, 1fr); gap: 2rem; padding-block: 1.6rem; }
 }
+
+/* ==========================================================================
+   Telas de cada integracao: cabecalho unico e faixas com o assunto a esquerda
+   e o que da para fazer a direita. Vale para iFood, WhatsApp, Asaas, bot e Meta.
+   ========================================================================== */
+.integracao-page { max-width: 76rem; }
+.integracao-topo-pagina { margin-bottom: 1.5rem; }
+.integracao-topo-linha { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .75rem 1rem; }
+.integracao-topo-linha > .etiqueta { justify-self: start; grid-column: 1 / -1; padding: .4rem .75rem; font-size: .8rem; }
+.integracao-topo-texto h1 { color: var(--c-ink); font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem); font-weight: 700; line-height: 1.1; }
+.integracao-topo-texto p { margin-top: .2rem; color: var(--c-muted); overflow-wrap: anywhere; }
+.integracao-topo-linha .integracao-icone { width: 3.25rem; height: 3.25rem; }
+.integracao-topo-linha .integracao-icone .icon { width: 1.6rem; height: 1.6rem; }
+.integracao-icone.is-ifood { background: #fdecec; color: #b3261e; }
+.integracao-icone.is-whatsapp, .integracao-icone.is-meta { background: var(--c-success-bg); color: var(--c-success); }
+.integracao-icone.is-asaas { background: #e8f0fe; color: #1a56db; }
+@media (min-width: 40rem) {
+  .integracao-topo-linha { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .integracao-topo-linha > .etiqueta { grid-column: auto; }
+}
+
+/* Faixa: .bloco-cabecalho vira a coluna do assunto. */
+.integracao-page .bloco { margin-bottom: 1rem; }
+.integracao-page .bloco-cabecalho { justify-content: flex-start; }
+.integracao-page .bloco-cabecalho h2 { font-size: 1.1rem; line-height: 1.3; }
+.integracao-page .bloco-cabecalho p { font-size: .9rem; line-height: 1.5; }
+@media (min-width: 64rem) {
+  .integracao-page .bloco:has(> .bloco-cabecalho) { display: grid; grid-template-columns: 17rem minmax(0, 1fr); column-gap: 2.5rem; align-content: start; }
+  .integracao-page .bloco > .bloco-cabecalho { grid-column: 1; grid-row: 1 / span 40; flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: .35rem; margin: 0; }
+  .integracao-page .bloco:has(> .bloco-cabecalho) > :not(.bloco-cabecalho) { grid-column: 2; min-width: 0; }
+}
+
+/* Opcao liga/desliga: linha com o texto a esquerda e a chave a direita. O input continua um checkbox. */
+.integracao-page .is-chaves { gap: 0; }
+.integracao-page .is-chaves .opcao-modo { flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 1.25rem; padding: .85rem 0; border: 0; border-radius: 0; background: none; }
+.integracao-page .is-chaves .opcao-modo + .opcao-modo { border-top: 1px solid var(--c-line); }
+.integracao-page .is-chaves .opcao-modo:first-of-type { padding-top: 0; }
+.integracao-page .is-chaves small { font-size: .87rem; line-height: 1.45; }
+.integracao-page .is-chaves input[type="checkbox"] { appearance: none; position: relative; flex: 0 0 auto; width: 2.9rem; height: 1.7rem; margin: 0; border-radius: 1rem; background: #cbb6bd; cursor: pointer; transition: background-color .15s ease; }
+.integracao-page .is-chaves input[type="checkbox"]::after { content: ""; position: absolute; top: .2rem; left: .2rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--c-white); box-shadow: var(--sh-sm); transition: transform .15s ease; }
+.integracao-page .is-chaves input[type="checkbox"]:checked { background: var(--c-success); }
+.integracao-page .is-chaves input[type="checkbox"]:checked::after { transform: translateX(1.2rem); }
+.integracao-page .is-chaves input[type="checkbox"]:focus-visible { outline: 3px solid var(--c-orange); outline-offset: 2px; }
+@media (forced-colors: active) { .integracao-page .is-chaves input[type="checkbox"] { appearance: auto; } }
+@media (min-width: 48rem) {
+  .integracao-page .avisos-grade.is-chaves { column-gap: 2.5rem; }
+  .integracao-page .avisos-grade.is-chaves .opcao-modo { border-top: 0; border-bottom: 1px solid var(--c-line); padding-block: .85rem; }
+}
+.integracao-page .alternador { padding: .85rem 0; border: 0; border-top: 1px solid var(--c-line); border-radius: 0; background: none; }
+.integracao-page .alternador strong { font-size: 1rem; }
+.integracao-page .alternador small { font-size: .87rem; line-height: 1.45; }
+.integracao-page .alternador-chave { border-radius: 1rem; }
+
+/* Escolha unica lado a lado. */
+@media (min-width: 48rem) {
+  .integracao-page .is-escolhas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .integracao-page .is-escolhas.is-duas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .integracao-page .is-escolhas > legend { margin-bottom: .6rem; }
+}
+
+/* Numeros: valor grande, rotulo pequeno, separados por um traco. */
+.integracao-numeros { display: flex; flex-wrap: wrap; gap: 1rem 2.25rem; }
+.integracao-numeros > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: .15rem; }
+.integracao-numeros > div + div { padding-left: 2.25rem; border-left: 1px solid var(--c-line); }
+.integracao-numeros strong { color: var(--c-ink); font-size: 1.6rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.integracao-numeros span { color: var(--c-muted); font-size: .85rem; line-height: 1.35; }
+@media (max-width: 40rem) {
+  .integracao-numeros { gap: 1rem; flex-wrap: nowrap; }
+  .integracao-numeros > div { flex: 1 1 0; min-width: 0; }
+  .integracao-numeros > div + div { padding-left: 1rem; }
+  .integracao-numeros strong { font-size: 1.3rem; }
+  .integracao-numeros span { font-size: .8rem; }
+}
+.integracao-veredito { display: flex; align-items: flex-start; gap: .5rem; margin-top: 1.1rem; color: var(--c-muted); font-size: .92rem; }
+.integracao-veredito .icon { flex: 0 0 auto; margin-top: .15rem; }
+.integracao-veredito.is-ok { color: var(--c-success); font-weight: 600; }
+.integracao-veredito.is-aviso { color: #8a5300; font-weight: 600; }
+
+/* Conta conectada: nome ou numero em destaque e as acoes ao lado. */
+.integracao-conta-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; }
+.integracao-conta-linha .acoes-2fa { margin-top: 0; }
+.integracao-conta-nome { display: grid; gap: .2rem; min-width: 0; }
+.integracao-conta-nome strong { color: var(--c-ink); font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
+.integracao-conta-nome small { color: var(--c-muted); font-size: .88rem; }
+
+/* Historico e diagnostico: recolhidos, com a situacao no proprio titulo. */
+.integracao-mais { margin-top: 1rem; border-top: 1px solid var(--c-line); }
+.integracao-mais > summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .65rem; min-height: 3rem; padding-top: .5rem; color: var(--c-ink); font-size: .95rem; font-weight: 700; list-style: none; cursor: pointer; }
+.integracao-mais > summary::-webkit-details-marker { display: none; }
+.integracao-mais > summary .ifood-seta { margin-left: auto; color: var(--c-muted); transition: transform .15s ease; }
+.integracao-mais[open] > summary .ifood-seta { transform: rotate(180deg); }
+.integracao-mais > summary:focus-visible { outline: 3px solid var(--c-orange); outline-offset: 2px; }
+.integracao-page .avisos-recentes { gap: 0; }
+.integracao-page .avisos-recentes li { padding: .65rem 0; border: 0; border-top: 1px solid var(--c-line); border-radius: 0; background: none; }
+.integracao-page .avisos-recentes li:first-child { border-top: 0; }
+@media (min-width: 48rem) {
+  .integracao-page .avisos-recentes li { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .integracao-page .avisos-recentes li > small { grid-column: 2; grid-row: 1; }
+  .integracao-page .avisos-recentes li > .etiqueta, .integracao-page .avisos-recentes li > form { grid-column: 3; justify-self: end; }
+}
+
+/* Boas-vindas: escreve de um lado, ve como o cliente recebe do outro. */
+.saudacao-edicao { display: grid; gap: 1.25rem; margin-top: 1rem; }
+.saudacao-previa { display: grid; align-content: start; gap: .45rem; }
+.saudacao-previa-rotulo { color: var(--c-ink); font-size: .88rem; font-weight: 700; }
+.saudacao-balao { padding: 1rem 1.1rem; border-radius: .2rem .9rem .9rem .9rem; background: var(--c-success-bg); color: var(--c-ink); font-size: .92rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 56rem) { .saudacao-edicao { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1.75rem; } }
+
+/* WhatsApp conectado: numero a esquerda, desconectar a direita, na mesma linha. */
+@media (min-width: 64rem) {
+  .whatsapp-conexao[data-estado-inicial="conectado"] { grid-template-columns: 17rem minmax(0, 1fr) auto; align-items: center; }
+  .whatsapp-conexao[data-estado-inicial="conectado"] > .bloco-rodape { grid-column: 3; grid-row: 1; margin: 0; padding: 0; border: 0; }
+  .whatsapp-conexao[data-estado-inicial="conectado"] > [data-painel="conectado"] { grid-row: 1; }
+  .whatsapp-conexao[data-estado-inicial="conectado"] > .bloco-cabecalho { grid-row: 1; }
+}
+.bot-passos { gap: .7rem; }
+@media (prefers-reduced-motion: reduce) {
+  .integracao-page .is-chaves input[type="checkbox"], .integracao-page .is-chaves input[type="checkbox"]::after, .integracao-mais > summary .ifood-seta { transition: none; }
+}
+
+/* Acertos de alinhamento */
+.integracao-page .opcoes-modo { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
+@media (min-width: 48rem) {
+  .integracao-page .avisos-grade.is-chaves { margin-top: -.85rem; }
+  .integracao-page .avisos-grade.is-chaves .opcao-modo:first-of-type { padding-top: .85rem; }
+  .integracao-page .avisos-grade.is-chaves .opcao-modo:last-of-type { border-bottom: 0; }
+}
+.integracao-page form + .texto-suave { margin-top: 1rem; }
+.integracao-dados { display: flex; flex-wrap: wrap; gap: .75rem 2.25rem; margin: 1.1rem 0 0; }
+.integracao-dados dt { color: var(--c-muted); font-size: .85rem; }
+.integracao-dados dd { margin: .1rem 0 0; color: var(--c-ink); font-weight: 700; }
+.integracao-page .acao-senha { flex: 0 1 auto; }
+.integracao-page .acao-senha[open] { flex: 1 1 100%; order: 3; }

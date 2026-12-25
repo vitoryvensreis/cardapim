@@ -119,7 +119,7 @@ final class IfoodController extends BaseGerencia
             'diagnosticoMerchant' => $conta->conectada() && $aba === 'configuracoes' ? IfoodDiagnostico::recentes((int) $this->restaurante['id'], 30) : [],
             'erros' => $erros,
             'valores' => $valores,
-            'pageStyles' => ['css/ifood.css'],
+            'pageStyles' => ['css/integracoes.css', 'css/ifood.css'],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js', 'js/ifood.js'],
         ], $status);
     }
@@ -179,7 +179,7 @@ final class IfoodController extends BaseGerencia
             'filtro' => $filtro,
             'produtos' => $catalogo->produtos(),
             'sincronizar' => $conta->opcao('sincronizar_estoque'),
-            'pageStyles' => ['css/ifood.css'],
+            'pageStyles' => ['css/integracoes.css', 'css/ifood.css'],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js', 'js/ifood.js'],
         ]);
     }
@@ -238,7 +238,7 @@ final class IfoodController extends BaseGerencia
             'precoPorProduto' => IfoodPrecoRepository::disponivel($this->db),
             'itensPortal' => $pronto ? $this->itensDoPortal() : [],
             'produtos' => (new IfoodCatalogo($this->db, (int) $this->restaurante['id']))->produtos(),
-            'pageStyles' => ['css/ifood.css'],
+            'pageStyles' => ['css/integracoes.css', 'css/ifood.css'],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js', 'js/ifood.js'],
         ]);
     }

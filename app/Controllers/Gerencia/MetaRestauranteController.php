@@ -48,6 +48,7 @@ final class MetaRestauranteController extends BaseGerencia
             'liberado'=>$liberado,'conta'=>$conta,'cfg'=>$cfg,'modelos'=>$modelos,'erro'=>$erro,'emUso'=>$emUso,'avisos'=>$avisos,
             'podeUsar'=>Esquema::tem($this->db,'meta_oficial'),
             'envios'=>$liberado ? $this->repo()->recentes($this->loja()) : [],
+            'pageStyles' => ['css/integracoes.css'],
             'pageScripts'=> $liberado ? ['js/meta-restaurante.js','js/forms.js'] : [],
         ]);
     }

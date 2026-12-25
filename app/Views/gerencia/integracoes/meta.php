@@ -4,17 +4,13 @@ use Cardapim\Shared\Html\Campo;
 $e = static fn (string $v): string => htmlspecialchars($v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
 $url = $base . '/integracoes/meta';
 ?>
-<div class="painel-page painel-page-form">
-    <header class="painel-cabecalho"><div>
-        <a class="voltar-link" href="<?= $e($base . '/integracoes') ?>"><?= Icon::svg('arrow-left','icon-sm') ?>Integrações</a>
-        <h1>WhatsApp oficial — Meta</h1>
-        <p>Conexão do próprio restaurante, direto com a Meta. Você escolhe quando ela passa a cuidar dos avisos e do bot.</p>
-    </div></header>
+<div class="painel-page integracao-page">
+    <?php $topo = ['meta', 'shield-check', 'WhatsApp oficial', 'A conta comercial da loja ligada direto na Meta, sem depender do celular.']; $topoEtiqueta = ''; require __DIR__ . '/_topo.php'; ?>
     <?php if (!$liberado): ?>
-        <section class="bloco"><h2>Integração em homologação</h2><p>A conexão oficial está em fase de testes. A integração atual do restaurante continua disponível.</p></section>
+        <section class="bloco"><div class="lista-vazia"><?= Icon::svg('clock') ?><strong>Ainda em fase de testes</strong><p>Por enquanto a conexão oficial está aberta só para lojas convidadas. O WhatsApp por QR Code continua funcionando normalmente.</p></div></section>
     <?php else: ?>
         <section class="bloco">
-            <div class="bloco-cabecalho"><h2><?= Icon::svg('link') ?>Conectar sua conta</h2><p><?= $cfg['aplicativo'] ? 'Se o número já está no aplicativo WhatsApp Business, você continua usando no celular normalmente.' : 'Use um número exclusivo para a API oficial. Não migre seu WhatsApp Business em uso.' ?> O faturamento é da sua conta Meta.</p></div>
+            <div class="bloco-cabecalho"><h2>Conectar sua conta</h2><p><?= $cfg['aplicativo'] ? 'Se o número já está no aplicativo WhatsApp Business, você continua usando no celular normalmente.' : 'Use um número exclusivo para a API oficial. Não migre seu WhatsApp Business em uso.' ?> O faturamento é da sua conta Meta.</p></div>
             <?php if ($conta && !empty($conta['alerta'])): ?><div class="notice notice-warning"><?= Icon::svg('circle-exclamation-point') ?><div><p><?= $e((string) $conta['alerta']) ?></p></div></div><?php endif; ?>
             <form method="post" action="<?= $e($url . '/conectar') ?>" data-meta-signup data-aplicativo="<?= $cfg['aplicativo'] ? '1' : '0' ?>" data-app-id="<?= $e($cfg['app_id']) ?>" data-config-id="<?= $e($cfg['config_id']) ?>">
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -47,7 +43,7 @@ $url = $base . '/integracoes/meta';
             <?php if ($conta['registrado'] && $conta['inscrito'] && $podeUsar): ?>
                 <section class="bloco" id="uso">
                     <div class="bloco-cabecalho">
-                        <h2><?= Icon::svg('bell') ?>Avisos de pedido e bot</h2>
+                        <h2>Avisos de pedido e bot</h2>
                         <?php if ($emUso): ?><span class="etiqueta etiqueta-ok"><?= Icon::svg('circle-check') ?>Em uso</span><?php endif; ?>
                         <p><?= $emUso ? 'Este número está disponível para os avisos, as boas-vindas e o bot.' : 'Use este número para avisar os clientes e atender com o bot. Ele funciona junto com o WhatsApp por QR Code, em outro número.' ?></p>
                     </div>
@@ -99,12 +95,12 @@ $url = $base . '/integracoes/meta';
                     <?php endif; ?>
                 </section>
             <?php endif; ?>
-            <section class="bloco"><h2>Histórico de testes</h2>
+            <section class="bloco"><div class="bloco-cabecalho"><h2>Histórico de testes</h2></div>
                 <?php foreach ($envios as $envio): ?><div class="resumo-linha"><span><?= $e($envio['criado_em']) ?></span><strong><?= $e(\Cardapim\Repositories\Plataforma\MetaOtpEnvioRepository::SITUACOES[(int)$envio['situacao']] ?? 'Desconhecido') ?></strong></div><?php endforeach; ?>
                 <?php if ($envios === []): ?><p>Nenhum envio registrado.</p><?php endif; ?>
                 <a class="btn btn-outline" href="<?= $e($url) ?>">Atualizar</a>
             </section>
-            <section class="bloco"><h2>Desconectar</h2><p>Remove a credencial local, sem excluir seu número da Meta.<?= $emUso ? ' Os avisos e o bot param de usar este número.' : '' ?></p>
+            <section class="bloco"><div class="bloco-cabecalho"><h2>Desconectar</h2><p>Remove a credencial local, sem excluir seu número da Meta.<?= $emUso ? ' Os avisos e o bot param de usar este número.' : '' ?></p></div>
                 <form method="post" action="<?= $e($url . '/desconectar') ?>">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <button class="btn btn-outline" type="submit">Desconectar do Deliveryzim</button>

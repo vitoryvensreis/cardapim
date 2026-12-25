@@ -17,8 +17,8 @@ $ativas = array_column(IfoodLojaService::pausasAtivas($pausas), 'id');
 $geral = $nota === null && isset($eP['_geral']) ? ['tipo' => 'erro', 'mensagem' => $eP['_geral']] : $nota;
 ?>
 <div class="bloco-cabecalho">
-    <h2 id="titulo-pausas"><?= Icon::svg('circle-pause') ?>Pausas</h2>
-    <p>Pare de receber pedidos por um tempo. O iFood confirma em alguns segundos.</p>
+    <h2 id="titulo-pausas">Pausar só o iFood</h2>
+    <p>A loja para no iFood pelo tempo que você escolher. <strong>Seu link próprio continua recebendo pedidos normalmente</strong>.</p>
 </div>
 <?php if ($geral !== null): ?>
     <div class="notice <?= $geral['tipo'] === 'sucesso' ? 'notice-success' : 'notice-warning' ?> ifood-pausa-aviso" role="<?= $geral['tipo'] === 'erro' ? 'alert' : 'status' ?>" tabindex="-1" data-pausas-aviso>
@@ -31,8 +31,6 @@ $geral = $nota === null && isset($eP['_geral']) ? ['tipo' => 'erro', 'mensagem' 
 <form class="ifood-pausa-rapida" method="post" action="<?= $e($base . '/integracoes/ifood/pausas/rapida') ?>" data-pausa-form data-pausa-rapida
       data-descricao="<?= $e(IfoodLojaService::MOTIVO_PAUSA_RAPIDA) ?>">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-    <h3>Pausar só o iFood</h3>
-    <p class="texto-suave">Para de receber pedidos pelo iFood por um tempo. <strong>Seu link próprio continua recebendo pedidos normalmente</strong>, no horário do Perfil.</p>
     <fieldset class="ifood-pausa-tempos">
         <legend class="sr-only">Por quanto tempo pausar o iFood</legend>
         <?php foreach (IfoodLojaService::PAUSAS_RAPIDAS as $valor => $rotulo): ?>
@@ -44,10 +42,9 @@ $geral = $nota === null && isset($eP['_geral']) ? ['tipo' => 'erro', 'mensagem' 
     </fieldset>
     <?= $erroPausa('duracao') ?>
     <div><button class="btn btn-primary" type="submit" data-submit-label="Pausando..."><?= Icon::svg('circle-pause', 'icon-sm') ?><span>Pausar iFood</span></button></div>
-    <p class="texto-suave">Para voltar antes, use <strong>Remover pausa</strong> na lista abaixo ou o botão <strong>Abrir loja</strong> no topo.</p>
 </form>
 <?php if ($pausas === []): ?>
-    <p class="texto-suave"><?= $erroLista !== null ? 'Não foi possível confirmar as pausas agora.' : 'Nenhuma pausa ativa.' ?></p>
+    <p class="ifood-pausa-vazia"><?= $erroLista !== null ? 'Não foi possível confirmar as pausas agora.' : 'Nenhuma pausa ativa. Quando houver uma, você encerra por aqui.' ?></p>
 <?php else: ?>
     <ul class="ifood-lista">
         <?php foreach ($pausas as $pausa): $agora = in_array($pausa['id'], $ativas, true); $fimPausa = IfoodLojaService::dataIfood($pausa['fim']); $encerrada = $fimPausa !== null && $fimPausa->getTimestamp() <= time(); ?>

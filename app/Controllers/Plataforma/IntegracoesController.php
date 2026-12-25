@@ -500,6 +500,7 @@ final class IntegracoesController extends BasePlataforma
             'saude' => is_array($integracao['dados']['saude'] ?? null) ? $integracao['dados']['saude'] : null,
             'cobranca' => (new CobrancaAssinaturas($this->db))->regras(),
             'cobrancaForm' => $cobrancaForm,
+            'pageStyles' => ['css/integracoes.css'],
             'pageScripts' => ['js/forms.js', 'js/integracoes.js'],
         ], $status);
     }
@@ -510,7 +511,7 @@ final class IntegracoesController extends BasePlataforma
         return $this->tela('gerencia/integracoes/whatsapp', 'integracoes', 'WhatsApp', [
             'plataforma' => true,
             'filaWhatsApp' => \Cardapim\Services\WhatsApp\FilaWhatsApp::resumo($this->db),
-            'pageStyles' => ['css/integracoes-comunicacao.css'],
+            'pageStyles' => ['css/integracoes.css', 'css/integracoes-comunicacao.css'],
             'otpConfig' => (new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db))->buscar(),
             'otpResumo' => (new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db))->resumo(),
             'otpUso' => (new \Cardapim\Repositories\Plataforma\OtpConfiguracaoRepository($this->db))->usoModelos(),

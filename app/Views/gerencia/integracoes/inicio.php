@@ -49,7 +49,7 @@ $linha = static function (string $provedor) use ($cartoes, $integracoes, $detalh
 // O que esta parado aparece primeiro, com o caminho para resolver.
 $atencao = array_filter(array_keys($cartoes), static fn (string $k): bool => in_array($integracoes[$k]['status'], ['erro', 'pendente'], true));
 ?>
-<div class="painel-page integracoes-page">
+<div class="painel-page integracao-page integracoes-page">
     <header class="painel-cabecalho">
         <div>
             <h1>Integrações</h1>
@@ -130,20 +130,6 @@ $atencao = array_filter(array_keys($cartoes), static fn (string $k): bool => in_
                     <a class="<?= !empty($agentConectado) ? 'link-acao' : 'btn btn-primary btn-sm' ?>" href="<?= $e((string) $agentDownload) ?>" rel="noopener" download><?= Icon::svg('download', 'icon-sm') ?>Baixar o Agent para Windows</a>
                     <?php if (empty($agentConectado)): ?><a class="link-acao" href="<?= $e($base . '/integracoes/impressoras') ?>">Ver impressoras</a><?php endif; ?>
                 </div>
-            </li>
-        </ul>
-    </section>
-
-    <section class="integracoes-grupo" aria-labelledby="grupo-cadastro">
-        <header><h2 id="grupo-cadastro">Cadastro rápido</h2><p>Traga o cardápio que você já tem.</p></header>
-        <ul class="integracoes-lista">
-            <li class="integracao-cartao is-importar">
-                <span class="integracao-icone" aria-hidden="true"><?= Icon::svg('file-spreadsheet') ?></span>
-                <div class="integracao-texto">
-                    <h3>Importar cardápio</h3>
-                    <p>Envie uma planilha do Excel ou do Google com produtos, categorias e complementos. Você confere antes de salvar.</p>
-                </div>
-                <div class="integracao-acoes"><a class="btn btn-outline btn-sm" href="<?= $e($base . '/integracoes/importar-cardapio') ?>">Importar planilha</a></div>
             </li>
         </ul>
     </section>

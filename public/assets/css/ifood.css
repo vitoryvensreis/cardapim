@@ -176,7 +176,7 @@ body.ifood-aguardando-ativo { overflow: hidden; }
   .ifood-aguardando-conteudo .icon, .ifood-estado-pendente .icon { animation: none; }
 }
 
-/* Navegacao por rotas: quatro categorias, uma por tela. */
+/* Navegacao por rotas: tres abas, uma por tela. */
 .ifood-abas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; margin: 1.1rem 0 1.5rem; padding: .35rem; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-white); }
 .ifood-aba { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3rem; padding: .7rem .45rem; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--c-muted); text-decoration: none; font-weight: 700; font-size: .9rem; white-space: nowrap; transition: background-color .15s ease, color .15s ease; }
 .ifood-aba .icon { flex: 0 0 auto; }
@@ -257,3 +257,41 @@ body.ifood-aguardando-ativo { overflow: hidden; }
 .ifood-seta { transition: transform .15s ease; }
 details[open] > summary > .ifood-seta { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .ifood-seta { transition: none; } }
+
+/* Abas: linha simples, alinhada ao conteudo; a ativa tem o traco laranja. */
+.ifood-abas { display: flex; gap: 1.75rem; margin: 0 0 1.5rem; padding: 0; border: 0; border-bottom: 1px solid var(--c-line); border-radius: 0; background: none; }
+.ifood-aba { justify-content: flex-start; min-height: 3rem; margin-bottom: -1px; padding: .6rem .1rem; border: 0; border-bottom: 3px solid transparent; border-radius: 0; font-size: .95rem; }
+.ifood-aba:hover { background: none; }
+.ifood-aba.is-active, .ifood-aba[aria-current="page"] { border-color: var(--c-orange); background: none; color: var(--c-ink); }
+@media (max-width: 36rem) { .ifood-abas { gap: 0; justify-content: space-between; } .ifood-aba { padding-inline: .15rem; font-size: .88rem; } }
+@media (max-width: 22rem) { .ifood-aba { flex-direction: row; } .ifood-aba .icon { display: none; } }
+
+/* Paginas em faixas empilhadas (rotulo a esquerda vem de integracoes.css). */
+.ifood-dashboard-section { margin-block: 0; }
+.ifood-dashboard-grid, .ifood-painel-operacao { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.ifood-faixa { display: grid; border: 1px solid var(--c-line); border-radius: var(--r-xl); background: var(--c-white); }
+.ifood-faixa > * { padding: clamp(1.1rem, 2vw, 1.6rem); }
+.ifood-faixa .ifood-faixa-numeros { margin: 0; padding-block: 1rem; border-top: 1px solid var(--c-line); }
+.ifood-agora-topo h2 { font-size: clamp(1.25rem, 1.1rem + .6vw, 1.6rem); }
+.ifood-agora-icone .icon { width: 1.6rem; height: 1.6rem; }
+@media (min-width: 60rem) {
+  .ifood-faixa { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .ifood-faixa .ifood-faixa-numeros { border-top: 0; border-left: 1px solid var(--c-line); }
+}
+.ifood-pausa-rapida { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin: 0; padding: 0; border: 0; }
+.ifood-pausa-vazia { margin-top: .75rem; color: var(--c-muted); font-size: .88rem; }
+#pausas .ifood-lista { margin-top: 1rem; }
+.ifood-pausa-agendada { margin-top: 1rem; }
+.ifood-horario-perfil { margin-bottom: 1rem; padding: 0; border: 0; background: none; }
+.ifood-horario-perfil-rotulo { color: var(--c-muted); font-size: .85rem; }
+.ifood-horario-resumo li { justify-content: flex-start; padding: .5rem 0; border-bottom-style: solid; }
+.ifood-horario-resumo strong { flex: 0 0 11rem; color: var(--c-ink); }
+.ifood-horario-resumo span { color: var(--c-ink); text-align: left; }
+.ifood-detalhes-tecnicos { margin-top: 1rem; }
+.ifood-detalhes-tecnicos .bloco { padding: 1rem; }
+.ifood-dashboard-page { max-width: 76rem; }
+.ifood-detalhes-tecnicos > summary { padding: 1rem clamp(1.1rem, 3vw, 1.6rem); }
+.ifood-detalhes-tecnicos > summary .ifood-seta { margin-left: auto; color: var(--c-muted); }
+@media (min-width: 60rem) { .ifood-faixa .ifood-faixa-numeros { align-self: stretch; align-items: center; } .ifood-faixa-numeros > div + div { align-self: center; } }
+.ifood-dashboard-page .ifood-detalhes-tecnicos { padding: 0; }
+@media (max-width: 40rem) { .ifood-detalhes-tecnicos > summary { padding: 1rem; } .ifood-detalhes-tecnicos > summary small { order: 3; width: 100%; } }
