@@ -52,7 +52,7 @@ $formulario = static function () use ($e, $base, $csrf, $valores, $erros, $conec
 };
 ?>
 <div class="painel-page integracao-page">
-    <?php $topo = ['asaas', 'wallet', $plataforma ? 'Asaas' : 'Pix online (Asaas)', $plataforma ? 'Conta da plataforma: recebe as assinaturas dos restaurantes.' : 'O cliente paga por Pix no cardápio e o dinheiro cai na conta da loja.']; require __DIR__ . '/_topo.php'; ?>
+    <?php $topo = ['asaas', 'wallet', $plataforma ? 'Asaas' : 'Pix online (Asaas)', $plataforma ? 'Conta da plataforma: recebe o pagamento das assinaturas dos restaurantes.' : 'O cliente paga por Pix no cardápio e o dinheiro cai na conta da loja.']; require __DIR__ . '/_topo.php'; ?>
 
     <?php if ($erroGeral !== null && $erros === []): ?>
         <div class="notice notice-warning erros-form" role="alert" tabindex="-1" data-erros-form><?= Icon::svg('circle-x') ?><div><strong>Não deu certo</strong><p><?= $e($erroGeral) ?></p></div></div>
