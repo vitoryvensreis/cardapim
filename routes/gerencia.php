@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Cardapim\Controllers\Gerencia\AssinaturaController;
+use Cardapim\Controllers\Gerencia\AssistenteController;
 use Cardapim\Controllers\Gerencia\CozinhaController;
 use Cardapim\Controllers\Gerencia\CuponsController;
 use Cardapim\Controllers\Gerencia\EntregaPagamentoController;
@@ -215,6 +216,8 @@ return static function (Router $router): void {
     $router->post($g . '/fiscal/notas/{id}/imprimir', [FiscalNotasController::class, 'imprimir']);
     $router->post($g . '/fiscal/notas/{id}/reenviar', [FiscalNotasController::class, 'reenviar']);
     $router->post($g . '/integracoes/impressoras/fiscal', [ImpressorasController::class, 'fiscal']);
+    $router->get($g . '/integracoes/assistente', [AssistenteController::class, 'inicio']);
+    $router->post($g . '/integracoes/assistente/{id}/desconectar', [AssistenteController::class, 'desconectar']);
     $router->get($g . '/integracoes/impressoras', [ImpressorasController::class, 'inicio']);
     $router->post($g . '/integracoes/impressoras', [ImpressorasController::class, 'salvar']);
     $router->post($g . '/integracoes/impressoras/teste', [ImpressorasController::class, 'teste']);

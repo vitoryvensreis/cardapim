@@ -1,5 +1,5 @@
 <?php
-/** Integracoes: visao geral. Espera: $integracoes (provedor => dados), $ifoodDisponivel, $whatsappDisponivel, $whatsappPermitido, $oficial, $metaTodas, $agentConectado, $agentDownload, $base. */
+/** Integracoes: visao geral. Espera: $integracoes (provedor => dados), $ifoodDisponivel, $whatsappDisponivel, $whatsappPermitido, $oficial, $metaTodas, $agentConectado, $agentDownload, $assistentes (lista de IAs ligadas, ou null), $base. */
 use Cardapim\Core\Icon;
 use Cardapim\Shared\Validation\Documento;
 
@@ -115,6 +115,23 @@ $atencao = array_filter(array_keys($cartoes), static fn (string $k): bool => in_
         <header><h2 id="grupo-pagamento">Pagamentos</h2><p>Receba pelo cardápio online.</p></header>
         <ul class="integracoes-lista"><?php $linha('asaas'); ?></ul>
     </section>
+
+    <?php if ($assistentes !== null): ?>
+    <section class="integracoes-grupo" aria-labelledby="grupo-ia">
+        <header><h2 id="grupo-ia">Inteligência artificial</h2><p>Use a sua IA para consultar e cuidar da loja conversando.</p></header>
+        <ul class="integracoes-lista">
+            <li class="integracao-cartao is-assistente">
+                <span class="integracao-icone is-assistente" aria-hidden="true"><?= Icon::svg('sparkles') ?></span>
+                <div class="integracao-texto">
+                    <h3 id="integracao-ia">Assistente de IA<?php if ($assistentes !== []): ?><span class="etiqueta etiqueta-ok"><?= Icon::svg('circle-check') ?>Conectado</span><?php endif; ?></h3>
+                    <p>Ligue o Claude, o ChatGPT ou outra IA à loja: relatórios, estoque, produtos, pedidos, mesas e iFood.</p>
+                    <?php if ($assistentes !== []): ?><p class="integracao-conta"><?= $e(implode(', ', array_unique(array_column($assistentes, 'aplicativo')))) ?></p><?php endif; ?>
+                </div>
+                <div class="integracao-acoes"><a class="btn <?= $assistentes === [] ? 'btn-primary' : 'btn-outline' ?> btn-sm" href="<?= $e($base . '/integracoes/assistente') ?>" aria-describedby="integracao-ia"><?= $assistentes === [] ? 'Conectar' : 'Gerenciar' ?></a></div>
+            </li>
+        </ul>
+    </section>
+    <?php endif; ?>
 
     <section class="integracoes-grupo" aria-labelledby="grupo-caixa">
         <header><h2 id="grupo-caixa">Computador do caixa</h2><p>Impressão, som de pedido novo e balança.</p></header>

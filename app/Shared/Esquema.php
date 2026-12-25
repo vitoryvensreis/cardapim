@@ -15,6 +15,8 @@ final class Esquema
 {
     /** recurso => tabela/coluna que so existe depois da migracao */
     private const RECURSOS = [
+        // Assistente de IA (MCP das lojas); tabela criada por ultimo.
+        'mcp' => ['mcp_chamadas', 'duracao_ms'],
         'fechamento_temporario' => ['restaurantes', 'fechamentos_temporarios'],
         'complementos' => ['pedido_itens', 'complementos_texto'],
         // Estoque contado no proprio produto (revenda): insumo proprio ligado ao produto.

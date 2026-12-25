@@ -28,7 +28,7 @@ final class EntregaPagamentoService
         'pag_credito' => 'Cartão de crédito',
         'pag_dinheiro' => 'Dinheiro',
     ];
-    private const ROTULOS = [
+    public const ROTULOS = [
         'aceita_entrega' => 'Entrega', 'aceita_retirada' => 'Retirada', 'entrega_minutos_min' => 'Entrega (mín. minutos)',
         'entrega_minutos_max' => 'Entrega (máx. minutos)', 'retirada_minutos' => 'Retirada (minutos)', ...self::FORMAS,
         'pag_pix_comprovante' => 'Pix pela chave', 'pix_chave_tipo' => 'Tipo da chave Pix', 'pix_chave' => 'Chave Pix',

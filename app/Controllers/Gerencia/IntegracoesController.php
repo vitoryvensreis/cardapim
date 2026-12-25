@@ -40,6 +40,8 @@ final class IntegracoesController extends BaseGerencia
             'oficial' => $this->oficial(),
             'metaTodas' => (static fn (array $c): bool => $c['ativo'] && $c['todas'])((new \Cardapim\Services\Plataforma\MetaRestaurantesConfig($this->db))->estado()),
             'bot' => BotWhatsApp::config($this->db, (int) $this->restaurante['id']),
+            // null = Assistente de IA desligado nesta instalacao
+            'assistentes' => \Cardapim\Modules\Mcp\Conexoes::disponivel($this->db) ? (new \Cardapim\Modules\Mcp\Conexoes($this->db))->ativas((int) $this->restaurante['id']) : null,
             'agentConectado' => $this->agentConectado(),
             'agentDownload' => self::agentDownload(),
             'pageStyles' => ['css/integracoes.css'],
