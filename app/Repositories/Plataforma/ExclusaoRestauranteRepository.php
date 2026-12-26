@@ -233,6 +233,10 @@ final class ExclusaoRestauranteRepository
                 $this->db->prepare("UPDATE `$tabela` SET `$coluna` = NULL WHERE `$coluna` IN (SELECT id FROM `$pai` WHERE id_restaurante = ?)")->execute([$id]);
             }
         }
+        if (\Cardapim\Shared\Esquema::tem($this->db, 'envios')) {
+            // O historico de custos fica (como em api_uso), sem os telefones dos clientes da loja.
+            $this->db->prepare('UPDATE mensagens_envios SET destino = NULL, pedido = NULL WHERE loja = ?')->execute([$id]);
+        }
         $apagadas = [];
         foreach (OrdemExclusao::ordenar($existentes, $arestas) as $tabela) {
             $q = $this->db->prepare("DELETE FROM `$tabela` WHERE id_restaurante = ?");

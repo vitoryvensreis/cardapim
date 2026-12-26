@@ -272,6 +272,7 @@ final class SaudacaoWhatsApp
             $claim->execute([date('Y-m-d H:i:s', time() + self::LEASE_MINUTOS * 60), (int) $a['id'], $restaurante, (int) $a['tentativas'], date('Y-m-d H:i:s')]);
             if ($claim->rowCount() !== 1) continue;
             $tentativa = (int) $a['tentativas'] + 1;
+            \Cardapim\Shared\Http\RegistroEnvios::motivo('boas_vindas');
             try {
                 // Apenas o CLI sinaliza presença/leitura; nunca acrescenta chamadas ao webhook.
                 $ref = PHP_SAPI === 'cli' && $api instanceof WahaApi

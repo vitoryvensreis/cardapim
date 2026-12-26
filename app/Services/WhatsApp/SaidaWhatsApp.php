@@ -143,6 +143,7 @@ final class SaidaWhatsApp
                 : 'INSERT IGNORE INTO whatsapp_saidas (id_restaurante, contato, criado_em) VALUES (?, ?, NOW())')->execute([$loja, (string) self::chave($numero)]);
         }
         $nome = (string) ((new PerfilRepository($db))->buscar($loja)['nome'] ?? 'loja');
+        \Cardapim\Shared\Http\RegistroEnvios::motivo('saida', null, $numero ?? null);
         $api->enviarTexto($sessao, $token, str_ends_with($chat, '@lid') ? $chat : substr($chat, 0, -5), $voltou
             ? 'Pronto! Você voltou a receber as mensagens de *' . $nome . '*.'
             : 'Pronto! Você não vai mais receber mensagens automáticas de *' . $nome . '*. Se mudar de ideia, escreva VOLTAR.');

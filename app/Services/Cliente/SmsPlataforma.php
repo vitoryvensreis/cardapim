@@ -44,12 +44,14 @@ final class SmsPlataforma implements CanalCodigo
 
     public function enviarCodigo(string $telefone, string $codigo): void
     {
+        \Cardapim\Shared\Http\RegistroEnvios::motivo('codigo');
         $this->api->enviar('55' . $telefone, self::mensagem($codigo), CodigoVerificacao::VALIDADE);
     }
 
     /** Modelo compartilhado, sem comprometer WebOTP nem aumentar o número de segmentos. */
     public function enviarModelo(string $telefone, string $mensagem): void
     {
+        \Cardapim\Shared\Http\RegistroEnvios::motivo('codigo');
         $this->api->enviar('55' . $telefone, $mensagem, CodigoVerificacao::VALIDADE);
     }
 

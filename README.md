@@ -20,7 +20,7 @@ O gerente liga a IA que já usa (Claude, ChatGPT e outras compatíveis) em **Ger
 
 ## Custos das APIs
 
-O adm_master vê em **Painel → Custos das APIs** o uso e o custo estimado de cada serviço externo, por dia e por loja, muda preços e define limites. Migration aditiva `20261228100000_custos_api.php`. Detalhes em [docs/architecture/custos-api.md](docs/architecture/custos-api.md). Testes: `tests/integration/custos-api.php`, `tests/http/custos-api.sh`.
+O adm_master vê em **Painel → Custos das APIs** o uso e o custo estimado de cada serviço externo, por dia e por loja, muda preços e define limites. O resumo explica cada gasto (por que e com o quê), a aba **Envios** mostra quem recebeu cada mensagem por WhatsApp oficial, QR Code e SMS, e o custo do WhatsApp oficial vem da própria Meta. Migrations aditivas `20261228100000_custos_api.php` e `20261231100000_envios_e_custos_meta.php`. Detalhes em [docs/architecture/custos-api.md](docs/architecture/custos-api.md). Testes: `tests/integration/custos-api.php`, `tests/integration/envios-custos-meta.php`, `tests/http/custos-api.sh`.
 
 ## Programa de influenciadores
 

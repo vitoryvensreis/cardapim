@@ -256,7 +256,7 @@ final class AvisosWhatsApp
     private static function enviarLote(PDO $db, int $idRestaurante, int $limite, ?ProvedorWhatsApp $api): int
     {
         $agora = date('Y-m-d H:i:s');
-        $q = $db->prepare("SELECT a.id, a.evento, a.mensagem, a.tentativas, a.ultimo_erro, p.cliente_whatsapp, p.origem, p.status AS pedido_status
+        $q = $db->prepare("SELECT a.id, a.id_pedido, a.evento, a.mensagem, a.tentativas, a.ultimo_erro, p.cliente_whatsapp, p.origem, p.status AS pedido_status
             FROM pedido_avisos a JOIN pedidos p ON p.id = a.id_pedido AND p.id_restaurante = a.id_restaurante
             WHERE a.id_restaurante = ? AND a.status = 'pendente' AND a.proxima_tentativa_em <= ? ORDER BY a.id LIMIT " . max(1, min(20, $limite)));
         $q->execute([$idRestaurante, $agora]);
@@ -312,6 +312,7 @@ final class AvisosWhatsApp
             }
             // Persiste a intenção antes da chamada externa. Uma queda não deve causar reenvio cego.
             $db->prepare("UPDATE pedido_avisos SET ultimo_erro = ?, canal = ? WHERE id = ?")->execute([self::RESERVA_ENVIO, $canal, (int) $a['id']]);
+            \Cardapim\Shared\Http\RegistroEnvios::motivo('aviso_' . $evento, (int) $a['id_pedido']);
             try {
                 if ($envio instanceof MetaOficialApi) {
                     WhatsAppOficial::enviarAviso($db, $idRestaurante, $envio, $sessao, $token, $a);

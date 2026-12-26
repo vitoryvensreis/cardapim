@@ -306,6 +306,7 @@ jobs:
           php tests/integration/bot-produtos-pix.php
           php tests/integration/bot-audio.php
           php tests/integration/custos-api.php
+          php tests/integration/envios-custos-meta.php
           php tests/integration/whatsapp-oficial.php
           php tests/integration/influenciadores.php
           php tests/integration/whatsapp-cuidados.php

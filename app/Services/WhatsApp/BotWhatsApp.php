@@ -500,6 +500,7 @@ final class BotWhatsApp
             ->execute([$loja, $id, 'bot_' . bin2hex(random_bytes(12)), $r['texto'], $r['duvida'], $r['modelo'], $r['entrada'], $r['saida'], date('Y-m-d H:i:s')]);
         $db->prepare('UPDATE bot_conversas SET sacola = ?, fechamento = ? WHERE id = ?')->execute([$r['sacola'] === [] ? null : json_encode($r['sacola'], JSON_UNESCAPED_UNICODE),
             $r['fechamento'] === null ? null : json_encode($r['fechamento'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $id]);
+        \Cardapim\Shared\Http\RegistroEnvios::motivo('bot', null, $telefone);
         try {
             $api->enviarTexto($sessao, $token, $destino, $r['texto']);
         } catch (IntegracaoErro $e) {

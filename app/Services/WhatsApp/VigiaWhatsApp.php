@@ -122,6 +122,16 @@ final class VigiaWhatsApp
                 error_log('[Deliveryzim] Vigia, custos das APIs: ' . get_class($e));
             }
         }
+        if ((int) date('i') % 10 === 5) {
+            try {
+                (new \Cardapim\Services\Plataforma\CustosMeta($this->db))->sincronizar();
+                if ((int) date('G') === 4 && \Cardapim\Shared\Esquema::tem($this->db, 'envios')) {
+                    (new \Cardapim\Repositories\Plataforma\EnvioMensagemRepository($this->db))->limpar();
+                }
+            } catch (Throwable $e) {
+                error_log('[Deliveryzim] Vigia, custos da Meta: ' . get_class($e));
+            }
+        }
         \Cardapim\Services\Pedidos\SaudacaoWhatsApp::expirar($this->db);
         foreach (FilaWhatsApp::lojas($this->db) as $loja) {
             if (FilaWhatsApp::vivo($loja)) {

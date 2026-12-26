@@ -1,5 +1,5 @@
 <?php
-/** Funcoes de exibicao dos custos das APIs. Espera: $config, $nomes, $r. */
+/** Funcoes de exibicao dos custos das APIs. Espera: $config, $nomes, $r, $precosMes. */
 use Cardapim\Core\Icon;
 use Cardapim\Services\Plataforma\CustosApi;
 
@@ -10,6 +10,8 @@ $nomeLoja = static fn (int $id): string => $id === 0 ? 'Plataforma' : ($nomes[$i
 $nomeMes = static fn (string $m): string => ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][(int) substr($m, 5) - 1] . ' de ' . substr($m, 0, 4);
 $recurso = static fn (string $item): string => [
     'google_rotas:geral' => 'Rota calculada', 'meta:codigo' => 'Código de acesso', 'meta:mensagem_loja' => 'Mensagens das lojas (a Meta cobra da loja)', 'meta:consulta' => 'Consultas (grátis)',
+    'meta:mensagem' => 'Mensagens das lojas (só para estimar: quem paga é a loja)', 'meta:marketing' => 'Divulgação das lojas (só para estimar: quem paga é a loja)',
+    'meta:informado_authentication' => 'Códigos de acesso', 'meta:informado_utility' => 'Avisos', 'meta:informado_service' => 'Respostas', 'meta:informado_marketing' => 'Divulgação', 'meta:informado_gratis' => 'Mensagens grátis', 'waha:geral' => 'Mensagens e conferência das conexões',
     'asaas:pix' => 'Recebimento por Pix', 'asaas:boleto' => 'Recebimento por boleto', 'asaas:credit_card' => 'Recebimento por cartão', 'asaas:geral' => 'Consultas (grátis)',
 ][$item] ?? (str_ends_with($item, ':geral') ? 'Chamadas' : explode(':', $item, 2)[1]);
 $tempo = static fn (int $s): string => $s >= 3600 ? number_format($s / 3600, 1, ',', '.') . ' h' : ($s >= 60 ? intdiv($s, 60) . ' min' : $s . ' s');
@@ -40,6 +42,31 @@ $situacao = static function (string $api) use ($config, $r): string {
         default => ['etiqueta-ok', 'circle-check', 'Ligada'],
     };
     return '<span class="etiqueta ' . $classe . '">' . Icon::svg($icone, 'icon-sm') . $texto . '</span>';
+};
+$dataCurta = static fn (string $d): string => date('d/m', (int) strtotime($d));
+$porcento = static fn (float $parte, float $todo): int => $todo > 0 ? (int) round($parte / $todo * 100) : 0;
+$plural = static fn (int $q, string $um, string $varios): string => $n($q) . ' ' . ($q === 1 ? $um : $varios);
+/** De onde vem o valor: da Meta, de um custo fixo ou da conta do painel. */
+$fonte = static function (string $api) use ($r, $dataCurta): string {
+    if ($api === 'meta' && $r['meta']['ate'] !== null) {
+        return '<span class="etiqueta etiqueta-ok">' . Icon::svg('badge-check', 'icon-sm') . 'Informado pela Meta até ' . $dataCurta($r['meta']['ate']) . '</span>';
+    }
+    return '<span class="etiqueta etiqueta-neutra">' . Icon::svg('calculator', 'icon-sm') . ($r['apis'][$api]['custo'] <= 0 && $r['apis'][$api]['fixo'] > 0 ? 'Custo fixo' : 'Estimado pelo uso') . '</span>';
+};
+/** A conta aberta: item, quantidade, preco e valor. Usada no resumo e no detalhe. */
+$contaAberta = static function (string $api) use ($r, $precosMes, $recurso, $reais, $e): string {
+    $linhas = '';
+    $itens = array_filter($r['itens'], static fn (array $i): bool => $i['api'] === $api);
+    uasort($itens, static fn (array $a, array $b): int => $b['custo'] <=> $a['custo']);
+    foreach ($itens as $item => $i) {
+        foreach (CustosApi::conta($i, $precosMes) as $c) {
+            $linhas .= '<li><span><strong>' . $e($c['nome'] !== '' ? $c['nome'] : $recurso($item)) . ($item === 'meta:codigo' && $r['meta']['ate'] !== null ? ' (dias que a Meta ainda não fechou)' : '') . '</strong><small>' . $e($c['uso'] . (str_starts_with($i['recurso'], 'informado_') ? ' · ' : ' × ') . $c['preco']) . ($c['nome'] !== '' ? '<br>' . $e($recurso($item)) : '') . '</small></span><b>' . $e($reais($c['custo'])) . '</b></li>';
+        }
+    }
+    if ($r['apis'][$api]['fixo'] > 0) {
+        $linhas .= '<li><span><strong>Custo fixo</strong><small>Plano, servidor ou chip, por mês</small></span><b>' . $e($reais($r['apis'][$api]['fixo'])) . '</b></li>';
+    }
+    return $linhas === '' ? '' : '<ul class="custos-conta">' . $linhas . '</ul>';
 };
 $grafico = static function (array $dias, string $mes): array {
     $barras = [];

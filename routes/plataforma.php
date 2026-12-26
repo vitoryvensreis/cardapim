@@ -155,6 +155,8 @@ return static function (Router $router): void {
     // Custos das APIs
     $router->get('/painel/custos', [CustosController::class, 'inicio']);
     $router->get('/painel/custos/exportar', [CustosController::class, 'exportar']);
+    $router->get('/painel/custos/envios/exportar', [CustosController::class, 'exportarEnvios']);
+    $router->post('/painel/custos/meta/atualizar', [CustosController::class, 'atualizarMeta']);
     $router->get('/painel/custos/api/{api}', [CustosController::class, 'api']);
     $router->post('/painel/custos/precos', [CustosController::class, 'precos']);
     $router->post('/painel/custos/limites', [CustosController::class, 'limites']);
