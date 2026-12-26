@@ -42,6 +42,32 @@ final class CustosApi
         'audio' => 'Parado, o bot pede para o cliente escrever.',
         'google_rotas' => 'Parado, a distância é medida em linha reta, sem custo.',
     ];
+    /** Para que serve o gasto: finalidade => [texto, icone, APIs]. Toda API de APIS aparece em uma so. */
+    public const FINALIDADES = [
+        'atendimento' => ['Responder clientes com o bot', 'sparkles', ['gemini', 'groq', 'audio']],
+        'acesso' => ['Enviar códigos de acesso', 'key-round', ['meta', 'sms']],
+        'avisos' => ['Enviar mensagens pelo QR Code', 'message-circle', ['waha']],
+        'entrega' => ['Calcular a entrega', 'map-pin', ['google_rotas', 'enderecos']],
+        'recebimentos' => ['Receber assinaturas e faturas', 'wallet', ['asaas']],
+        'notas' => ['Emitir notas fiscais', 'receipt', ['fiscal']],
+        'ifood' => ['Integrar com o iFood', 'shopping-bag', ['ifood']],
+        'outras' => ['Outros serviços', 'plug-zap', ['outras']],
+    ];
+    /** Por que cada API cobra, em linguagem simples. */
+    public const PORQUES = [
+        'gemini' => 'A cada resposta, o bot lê a conversa e o cardápio e escreve o texto. O Google cobra pelo que ele lê e pelo que ele escreve.',
+        'groq' => 'Entra no lugar do Gemini quando ele falha. Também cobra pelo que o bot lê e escreve.',
+        'audio' => 'O cliente mandou áudio e ele virou texto para o bot entender. A cobrança é pelo tempo, com mínimo de 10 segundos por áudio.',
+        'google_rotas' => 'O sistema mediu a distância da loja até o cliente para achar a taxa de entrega. Cada medição conta uma vez.',
+        'meta' => 'Um cliente pediu para entrar no cardápio e recebeu o código pelo WhatsApp oficial. A Meta cobra por código entregue.',
+        'asaas' => 'Uma loja pagou a assinatura ou uma fatura. O Asaas cobra uma tarifa por pagamento recebido.',
+        'fiscal' => 'O sistema emitiu ou consultou notas fiscais das lojas.',
+        'ifood' => 'O sistema busca pedidos novos e atualiza cardápio e horários no iFood o tempo todo.',
+        'waha' => 'Mensagens das lojas e conferência das conexões, a cada minuto. Roda no seu servidor, por isso não há cobrança por mensagem.',
+        'sms' => 'O código de acesso foi por SMS, pelo chip do celular da plataforma.',
+        'enderecos' => 'Busca de endereço pelo CEP e posição no mapa. São serviços gratuitos.',
+        'outras' => 'Serviços que o sistema usou e que ainda não têm nome no painel.',
+    ];
     private const IAS = ['gemini', 'groq', 'audio'];
     /** Precos publicos conferidos em 23/12/2026. item => [moeda, valor, valor de saida, franquia por mes] */
     private const PADRAO = [
@@ -55,9 +81,12 @@ final class CustosApi
         'audio:whisper-large-v3-turbo' => ['USD', 0.04, 0, 0],
         'google_rotas:geral' => ['USD', 5.0, 0, 10000],
         'meta:codigo' => ['BRL', 0.035, 0, 0],
+        // Quem paga e a loja: so para estimar no relatorio de envios. Tabela da Meta para o Brasil desde 01/10/2026.
+        'meta:mensagem' => ['BRL', 0.035, 0, 0],
+        'meta:marketing' => ['BRL', 0.3217, 0, 0],
     ];
     /** Itens que aparecem na tela de precos mesmo sem uso. */
-    private const SEMPRE = ['gemini:gemini-3.1-flash-lite', 'groq:openai/gpt-oss-120b', 'audio:whisper-large-v3', 'audio:whisper-large-v3-turbo', 'google_rotas:geral', 'meta:codigo', 'asaas:pix', 'asaas:boleto', 'asaas:credit_card'];
+    private const SEMPRE = ['gemini:gemini-3.1-flash-lite', 'groq:openai/gpt-oss-120b', 'audio:whisper-large-v3', 'audio:whisper-large-v3-turbo', 'google_rotas:geral', 'meta:codigo', 'meta:mensagem', 'meta:marketing', 'asaas:pix', 'asaas:boleto', 'asaas:credit_card'];
     /** Uso sem custo para a plataforma: a Meta cobra da loja; consultas sao gratis. */
     private const DE_GRACA = ['meta:mensagem_loja', 'meta:consulta', 'asaas:geral'];
     private const DOLAR = 5.6568;
@@ -136,12 +165,13 @@ final class CustosApi
     public function resumo(string $mes): array
     {
         $precos = $this->precos($mes);
-        $linhas = [...$this->uso($mes), ...$this->pagamentos($mes)];
+        $meta = $this->daMeta($mes, $precos['cambio']['valor']);
+        $linhas = [...self::semRepetir($this->uso($mes), $meta), ...$meta['linhas'], ...$this->pagamentos($mes)];
         $itens = [];
         foreach ($linhas as &$l) {
             $l['item'] = $l['api'] . ':' . $l['recurso'];
-            $l['bruto'] = self::custo($l, $precos[$l['item']] ?? null, $precos['cambio']['valor'], $precos['acrescimo']['valor']);
-            $l['quantidade'] = self::quantidade($l);
+            $l['bruto'] = $l['informado'] ?? self::custo($l, $precos[$l['item']] ?? null, $precos['cambio']['valor'], $precos['acrescimo']['valor']);
+            $l['quantidade'] = $l['volume'] ?? self::quantidade($l);
             $i = &$itens[$l['item']];
             $i ??= ['api' => $l['api'], 'recurso' => $l['recurso'], 'chamadas' => 0, 'erros' => 0, 'entrada' => 0, 'saida' => 0, 'segundos' => 0, 'quantidade' => 0, 'bruto' => 0.0, 'custo' => 0.0];
             foreach (['chamadas', 'erros', 'entrada', 'saida', 'segundos', 'quantidade', 'bruto'] as $k) {
@@ -189,7 +219,60 @@ final class CustosApi
         $variavel = array_sum(array_column($apis, 'custo'));
         $fixo = array_sum(array_column($apis, 'fixo'));
         return ['mes' => $mes, 'variavel' => $variavel, 'fixo' => $fixo, 'total' => $variavel + $fixo, 'previsao' => self::previsao($mes, $variavel, array_keys($dias)) + $fixo,
-            'chamadas' => array_sum(array_column($apis, 'chamadas')), 'erros' => array_sum(array_column($apis, 'erros')), 'apis' => $apis, 'itens' => $itens, 'lojas' => $lojas, 'dias' => $dias, 'linhas' => $linhas, 'sem_preco' => $semPreco];
+            'chamadas' => array_sum(array_column($apis, 'chamadas')), 'erros' => array_sum(array_column($apis, 'erros')), 'apis' => $apis, 'itens' => $itens, 'lojas' => $lojas, 'dias' => $dias, 'linhas' => $linhas, 'sem_preco' => $semPreco,
+            'meta' => ['de' => $meta['de'], 'ate' => $meta['ate'], 'erro' => $meta['erro'], 'certo' => $meta['certo'], 'lojas' => $meta['lojas']]];
+    }
+
+    /**
+     * Custo informado pela Meta neste mes. Linhas = conta da plataforma, nos dias ja fechados; lojas = o que cada loja paga direto a Meta.
+     * @return array{linhas:list<array<string,mixed>>, de:?string, ate:?string, erro:?string, certo:?string, lojas:array<int,array{custo:float, volume:int, gratis:int}>}
+     */
+    private function daMeta(string $mes, float $cambio): array
+    {
+        $r = ['linhas' => [], 'de' => null, 'ate' => null, 'erro' => null, 'certo' => null, 'lojas' => []];
+        if (!Esquema::tem($this->db, 'envios')) {
+            return $r;
+        }
+        $s = (new CustosMeta($this->db))->situacao()[0] ?? null;
+        $r['erro'] = $s['erro'] ?? null;
+        $r['certo'] = $s['certo'] ?? null;
+        $q = $this->db->prepare('SELECT dia, loja, categoria, cobranca, moeda, custo, volume FROM meta_custos WHERE dia BETWEEN ? AND ? ORDER BY dia');
+        $q->execute([$mes . '-01', date('Y-m-t', (int) strtotime($mes . '-01'))]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $l) {
+            $reais = match ($l['moeda']) {
+                'BRL' => (float) $l['custo'],
+                'USD' => (float) $l['custo'] * $cambio,
+                default => null,
+            };
+            if ($reais === null) {
+                $r['erro'] = 'A conta da Meta usa a moeda ' . $l['moeda'] . ', que o painel ainda não converte.';
+            } elseif ((int) $l['loja'] > 0) {
+                $x = &$r['lojas'][(int) $l['loja']];
+                $x ??= ['custo' => 0.0, 'volume' => 0, 'gratis' => 0];
+                $x['custo'] += $reais;
+                $x['volume'] += (int) $l['volume'];
+                $x['gratis'] += $l['cobranca'] === 'regular' ? 0 : (int) $l['volume'];
+                unset($x);
+            } elseif (($s['ate'] ?? null) !== null && $l['dia'] <= $s['ate']) {
+                $r['linhas'][] = ['dia' => $l['dia'], 'api' => 'meta', 'recurso' => 'informado_' . ($l['cobranca'] === 'regular' ? $l['categoria'] : 'gratis'), 'loja' => 0, 'chamadas' => 0, 'erros' => 0,
+                    'entrada' => 0, 'saida' => 0, 'segundos' => 0, 'valor' => 0.0, 'volume' => (int) $l['volume'], 'informado' => $reais];
+            }
+        }
+        // Conta sem nenhuma mensagem no mes: a Meta pode nao ter fechado ainda, entao segue a estimativa.
+        if ($r['linhas'] !== []) {
+            $r['de'] = max($mes . '-01', (string) $s['de']);
+            $r['ate'] = min(date('Y-m-t', (int) strtotime($mes . '-01')), (string) $s['ate']);
+        }
+        return $r;
+    }
+
+    /** Nos dias que a Meta ja informou, a estimativa dos codigos sai da conta (as chamadas continuam contadas). @param list<array<string,mixed>> $uso @param array<string,mixed> $meta @return list<array<string,mixed>> */
+    private static function semRepetir(array $uso, array $meta): array
+    {
+        if ($meta['ate'] === null) {
+            return $uso;
+        }
+        return array_map(static fn (array $l): array => $l['api'] === 'meta' && $l['recurso'] === 'codigo' && $l['dia'] >= $meta['de'] && $l['dia'] <= $meta['ate'] ? $l + ['volume' => 0, 'informado' => 0.0] : $l, $uso);
     }
 
     /** Media por dia desde o primeiro uso do mes, levada ate o ultimo dia. @param list<string> $dias */
@@ -261,6 +344,37 @@ final class CustosApi
             default => self::quantidade($l) / 1000 * $p['valor'],
         };
         return $p['moeda'] === 'USD' ? $v * $cambio * (1 + $acrescimo / 100) : $v;
+    }
+
+    /**
+     * A conta aberta de um item: quanto foi usado, a que preco e quanto deu.
+     * @param array<string,mixed> $i item de resumo()['itens'] @param array<string,array<string,mixed>> $precos @return list<array{nome:string, uso:string, preco:string, custo:float}>
+     */
+    public static function conta(array $i, array $precos): array
+    {
+        $p = $precos[$i['api'] . ':' . $i['recurso']] ?? null;
+        $n = static fn (int $v): string => number_format($v, 0, ',', '.');
+        if (str_starts_with($i['recurso'], 'informado_')) {
+            return [['nome' => '', 'uso' => $n($i['quantidade']) . ($i['quantidade'] === 1 ? ' mensagem' : ' mensagens'), 'preco' => 'valor informado pela Meta', 'custo' => $i['custo']]];
+        }
+        if ($p === null) {
+            return [];
+        }
+        $dolar = $p['moeda'] === 'USD';
+        $fator = ($dolar ? $precos['cambio']['valor'] * (1 + $precos['acrescimo']['valor'] / 100) : 1) * $i['cobrado'];
+        $m = static fn (float $v): string => ($dolar ? 'US$ ' : 'R$ ') . (round($v, 2) === $v ? number_format($v, 2, ',', '.') : self::campo($v));
+        $gratis = $i['franquia'] > 0 ? ' (' . $n(min($i['quantidade'], $i['franquia'])) . ' grátis)' : '';
+        return match (self::APIS[$i['api']][3]) {
+            'tokens' => [
+                ['nome' => 'O que o bot leu', 'uso' => $n($i['entrada']) . ' tokens', 'preco' => $m($p['valor']) . ' por milhão', 'custo' => $i['entrada'] * $p['valor'] / 1000000 * $fator],
+                ['nome' => 'O que o bot escreveu', 'uso' => $n($i['saida']) . ' tokens', 'preco' => $m($p['saida']) . ' por milhão', 'custo' => $i['saida'] * $p['saida'] / 1000000 * $fator],
+            ],
+            'horas' => [['nome' => 'Áudio que virou texto', 'uso' => $n($i['segundos']) . ' segundos', 'preco' => $m($p['valor']) . ' por hora', 'custo' => $i['custo']]],
+            'pagamento' => [['nome' => '', 'uso' => $n($i['quantidade']) . ($i['quantidade'] === 1 ? ' pagamento' : ' pagamentos'),
+                'preco' => $m($p['valor']) . ' cada' . ($p['saida'] > 0 ? ' mais ' . self::campo($p['saida']) . '% do valor' : ''), 'custo' => $i['custo']]],
+            'unidade' => $i['quantidade'] === 0 ? [] : [['nome' => '', 'uso' => $n($i['quantidade']) . ($i['quantidade'] === 1 ? ' mensagem' : ' mensagens') . $gratis, 'preco' => $m($p['valor']) . ' cada', 'custo' => $i['custo']]],
+            default => [['nome' => '', 'uso' => $n($i['quantidade']) . ' chamadas' . $gratis, 'preco' => $m($p['valor']) . ' por mil', 'custo' => $i['custo']]],
+        };
     }
 
     /* ---------- Precos ---------- */

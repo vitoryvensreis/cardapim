@@ -30,6 +30,7 @@ final class MetaOtpRastreado
         } catch (Throwable $e) {
             error_log('[Deliveryzim] Registro Meta OTP indisponível: ' . get_class($e));
         }
+        \Cardapim\Shared\Http\RegistroEnvios::motivo($tipo === 'teste' ? 'teste' : 'codigo');
         try {
             $mensagem = $api->enviarCodigo($telefone, $codigo, $id);
         } catch (Throwable $e) {

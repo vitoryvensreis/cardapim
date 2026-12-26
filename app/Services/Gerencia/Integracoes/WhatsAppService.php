@@ -253,6 +253,7 @@ final class WhatsAppService extends BaseIntegracao
         if ($limite->excedido($chave)) {
             return Resultado::falha('Você já enviou muitas mensagens de teste nesta hora. Tente mais tarde.');
         }
+        \Cardapim\Shared\Http\RegistroEnvios::motivo('teste');
         try {
             $this->provedor($atual['dados'])->enviarTexto($sessao, (string) $cred['token'], '55' . $digitos, $mensagem);
         } catch (IntegracaoErro $erro) {

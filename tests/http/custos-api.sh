@@ -31,19 +31,38 @@ esperar "gerente nao muda limite" "$(curl -s -o /dev/null -w '%{http_code}' -b "
 
 echo "Telas"
 a="$tmp/a"; entrar "$a" ci_master
-for aba in resumo lojas limites precos; do
+for aba in resumo envios lojas limites precos; do
   esperar "aba $aba" "$(ver "$a" "$u?aba=$aba")" 200
   sem "aba $aba sem estilo inline" "$tmp/p.html" ' style="'
 done
 ver "$a" "$u" >/dev/null
 contem "gasto em reais" "$tmp/p.html" 'R$ 7,35'
-contem "Gemini na lista" "$tmp/p.html" '4.000.000 tokens de entrada'
+contem "com o que gastou" "$tmp/p.html" '4.000.000 tokens'
+contem "por que gastou" "$tmp/p.html" 'Por que gastou'
+contem "para que foi usado" "$tmp/p.html" 'Responder clientes com o bot'
 contem "menu do painel" "$tmp/p.html" 'href="/painel/custos"'
 ver "$a" "$u?aba=lojas" >/dev/null; contem "gasto por loja" "$tmp/p.html" 'Gemini R$ 7,35'
 esperar "detalhe da API" "$(ver "$a" "$u/api/gemini")" 200
 contem "modelo no detalhe" "$tmp/p.html" 'gemini-3.1-flash-lite'
 esperar "API inexistente volta" "$(ver "$a" "$u/api/nada")" 303
 esperar "mes invalido usa o atual" "$(ver "$a" "$u?mes=2026-99")" 200
+
+echo "Envios"
+sql "DELETE FROM mensagens_envios WHERE destino = '5585912345678'" >/dev/null
+sql "INSERT INTO mensagens_envios (criado_em, atualizado_em, loja, canal, motivo, destino, situacao, cobranca, categoria) VALUES (NOW(), NOW(), $loja, 'oficial', 'aviso_pronto', '5585912345678', 4, 'regular', 'utility')" >/dev/null
+esperar "gerente nao exporta envios" "$(ver "$g" "$u/envios/exportar")" 403
+esperar "filtro por telefone" "$(ver "$a" "$u?aba=envios&telefone=912345678")" 200
+contem "telefone escondido na lista" "$tmp/p.html" '(85) 9****-5678'
+contem "motivo do envio" "$tmp/p.html" 'Pedido pronto'
+contem "quem paga" "$tmp/p.html" 'A loja, direto à Meta'
+ver "$a" "$u?aba=envios&telefone=912345678&canal=sms" >/dev/null; contem "sem resultado orienta" "$tmp/p.html" 'Nada com esses filtros'
+esperar "filtro invalido nao quebra" "$(ver "$a" "$u?aba=envios&de=x&ate[]=1&loja=abc&pagina=99999999999")" 200
+curl -s -b "$a" -o "$tmp/e.csv" "$u/envios/exportar?telefone=912345678"
+contem "planilha com o telefone" "$tmp/e.csv" '(85) 91234-5678'
+esperar "exportacao na auditoria" "$(sql "SELECT COUNT(*) > 0 FROM log_user WHERE titulo = 'Custos das APIs: envios exportados'")" 1
+esperar "atualizar a Meta sem CSRF" "$(curl -s -o /dev/null -w '%{http_code}' -b "$g" -X POST "$u/meta/atualizar")" 403
+esperar "atualizar a Meta sem configuracao" "$(enviar "$a" "$u/api/meta" "$u/meta/atualizar")" 303
+sql "DELETE FROM mensagens_envios WHERE destino = '5585912345678'" >/dev/null
 
 echo "Precos e limites"
 esperar "sem CSRF nao salva" "$(curl -s -o /dev/null -w '%{http_code}' -b "$a" --data 'limite[total]=5' "$u/limites")" 303

@@ -34,6 +34,7 @@ $legalLead = 'Quais dados o ' . marca() . ' usa, para quê, com quem compartilha
                 <li><strong>Entregadores:</strong> dados da conta e a última localização enviada durante uma entrega, usada para o cliente acompanhar o pedido. Essa localização é apagada quando o entregador encerra o turno.</li>
                 <li><strong>Pedidos recebidos do iFood:</strong> os dados que o iFood envia para preparar e entregar o pedido.</li>
                 <li><strong>Conversas com o atendimento virtual:</strong> nas lojas que ativam o bot do WhatsApp, o número e o texto das mensagens trocadas com a loja.</li>
+                <li><strong>Registro das mensagens enviadas:</strong> número, data, motivo (por exemplo, código de acesso ou aviso do pedido) e situação da entrega, para controlar custos e resolver falhas. O texto da mensagem não fica nesse registro.</li>
                 <li><strong>Pedidos para não receber mensagens:</strong> o número de quem respondeu PARAR ao WhatsApp de uma loja, guardado só para respeitar essa escolha até a pessoa escrever VOLTAR.</li>
                 <li><strong>Atendimento:</strong> mensagens enviadas ao suporte e e-mails trocados com você.</li>
             </ul>
@@ -74,6 +75,7 @@ $legalLead = 'Quais dados o ' . marca() . ' usa, para quê, com quem compartilha
                 <li><strong>Sessão da equipe:</strong> encerra após 2 horas sem uso ou 12 horas desde o login. Com "Lembrar de mim", até 30 dias.</li>
                 <li><strong>Sessão do cliente no cardápio:</strong> até o cliente tocar em "Sair" no aparelho. Sem uso por 400 dias, encerra sozinha.</li>
                 <li><strong>Conversas com o atendimento virtual no WhatsApp:</strong> até 90 dias.</li>
+                <li><strong>Registro das mensagens enviadas:</strong> o número é removido depois de 90 dias.</li>
                 <li><strong>Localização do entregador:</strong> só enquanto o turno está aberto.</li>
                 <li><strong>Registros de acesso:</strong> pelo menos 6 meses, como exige o Marco Civil da Internet.</li>
                 <li><strong>Pedidos, pagamentos e faturas:</strong> pelo prazo exigido pela legislação fiscal e contábil, em geral 5 anos.</li>

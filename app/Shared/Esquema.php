@@ -75,6 +75,8 @@ final class Esquema
         'whatsapp_qr' => ['restaurantes', 'whatsapp_qr'],
         // Uso e custo das APIs externas (tabela criada no fim da migracao).
         'custos_api' => ['api_uso', 'segundos'],
+        // Relatorio de envios e custo informado pela Meta (tabela criada no fim da migracao).
+        'envios' => ['meta_custos', 'volume'],
         // Preco proprio do produto no iFood.
         'ifood_precos' => ['ifood_precos', 'preco'],
         'meta_otp_status' => ['meta_otp_envios', 'atualizado_em'],

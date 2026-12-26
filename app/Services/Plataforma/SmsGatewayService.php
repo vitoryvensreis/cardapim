@@ -100,6 +100,7 @@ final class SmsGatewayService
         if ($limite->excedido('sms-teste|plataforma')) {
             return Resultado::falha('Você já enviou muitas mensagens de teste nesta hora. Tente mais tarde.');
         }
+        \Cardapim\Shared\Http\RegistroEnvios::motivo('teste');
         try {
             $api->enviar('55' . $digitos, 'Teste do SMS do ' . marca() . '. Se voce recebeu esta mensagem, o envio por SMS esta funcionando.', 600);
         } catch (IntegracaoErro $erro) {

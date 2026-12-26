@@ -7,6 +7,7 @@ namespace Cardapim\Controllers;
 use Cardapim\Core\Database;
 use Cardapim\Core\Response;
 use Cardapim\Modules\Integracoes\MetaWebhook;
+use Cardapim\Repositories\Plataforma\EnvioMensagemRepository;
 use Cardapim\Repositories\Plataforma\MetaOtpEnvioRepository;
 use Cardapim\Repositories\Plataforma\MetaOtpRepository;
 use Cardapim\Repositories\Plataforma\MetaWebhookRepository;
@@ -58,6 +59,7 @@ final class MetaWebhookController
                     $repo->registrarPorMensagem($phoneId, $evento['message_id'], $evento['situacao']);
                 }
             }
+            self::anotarEnvios($db, $dados, (string) ($cfg['waba_id'] ?? ''), $phoneId);
             if (Esquema::tem($db, 'meta_restaurantes')) {
                 $lojas = new \Cardapim\Repositories\Gerencia\MetaRestauranteRepository($db);
                 $entries = is_array($dados['entry'] ?? null) ? $dados['entry'] : [];
@@ -79,6 +81,30 @@ final class MetaWebhookController
         } catch (Throwable $e) {
             error_log('[Deliveryzim] Meta webhook indisponível: ' . get_class($e));
             return Response::json(['erro' => 'Serviço indisponível.'], 503);
+        }
+    }
+
+    /** Entrega e cobranca de cada mensagem, para o relatorio do adm. Falha aqui nao pode fazer a Meta repetir o aviso. @param array<string,mixed> $dados */
+    private static function anotarEnvios(\PDO $db, array $dados, string $waba, string $phoneId): void
+    {
+        try {
+            if (!Esquema::tem($db, 'envios') || ($dados['object'] ?? null) !== 'whatsapp_business_account') {
+                return;
+            }
+            $repo = new EnvioMensagemRepository($db);
+            $lojas = Esquema::tem($db, 'meta_restaurantes') ? new \Cardapim\Repositories\Gerencia\MetaRestauranteRepository($db) : null;
+            foreach (array_filter((array) ($dados['entry'] ?? []), 'is_array') as $entry) {
+                $id = (string) ($entry['id'] ?? '');
+                if ($id !== '' && $id === $waba && $phoneId !== '') {
+                    $repo->daMeta($entry, $phoneId, 0);
+                    continue;
+                }
+                foreach ($id === '' || $lojas === null ? [] : $lojas->contasPorWaba($id) as $loja) {
+                    $repo->daMeta($entry, (string) $loja['phone_id'], (int) $loja['id_restaurante']);
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[Deliveryzim] Meta webhook, registro de envios: ' . get_class($e));
         }
     }
 }

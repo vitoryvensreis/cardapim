@@ -168,6 +168,7 @@ final class MetaRestauranteController extends BaseGerencia
                 throw new \DomainException('Escolha um modelo de utilidade aprovado e um celular válido.');
             }
             $id = $this->repo()->criarEnvio($this->loja(),$c['phone_id']);
+            \Cardapim\Shared\Http\RegistroEnvios::motivo('teste');
             try {
                 $msg = $api->enviar($c['phone_id'],$token,$numero,$modelo,$id);
             } catch (IntegracaoErro $e) {

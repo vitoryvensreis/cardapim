@@ -67,6 +67,7 @@ final class WhatsAppPlataforma implements CanalCodigo
             || WhatsAppProvedores::legado($integracao['dados'])) {
             throw new IntegracaoErro('O envio de códigos pelo WhatsApp está indisponível no momento. Tente de novo em alguns minutos.');
         }
+        \Cardapim\Shared\Http\RegistroEnvios::motivo('codigo');
         $api->enviarTexto($sessao, $token, '55' . $whatsapp, $mensagem);
     }
 }

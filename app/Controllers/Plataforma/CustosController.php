@@ -9,12 +9,14 @@ use Cardapim\Services\Auditoria;
 use Cardapim\Services\Gerencia\FiltrosRelatorios;
 use Cardapim\Services\Gerencia\Resultado;
 use Cardapim\Services\Plataforma\CustosApi;
+use Cardapim\Services\Plataforma\CustosMeta;
+use Cardapim\Services\Plataforma\EnviosMensagens;
 
 /** Painel > Custos das APIs: uso, custo estimado, precos e limites. So adm_master (BasePlataforma). */
 final class CustosController extends BasePlataforma
 {
     private const URL = '/painel/custos';
-    public const ABAS = ['resumo' => 'Resumo', 'lojas' => 'Por loja', 'limites' => 'Limites', 'precos' => 'Preços'];
+    public const ABAS = ['resumo' => 'Resumo', 'envios' => 'Envios', 'lojas' => 'Por loja', 'limites' => 'Limites', 'precos' => 'Preços'];
 
     public function inicio(): Response
     {
@@ -30,7 +32,10 @@ final class CustosController extends BasePlataforma
         $mes = $this->mes();
         $resumo = $c->resumo($mes);
         $config = $c->config();
-        return $this->tela('plataforma/custos/inicio', 'custos', 'Custos das APIs', ['aba' => $aba, 'mes' => $mes, 'r' => $resumo, 'config' => $config, 'desde' => $c->desde(), 'nomes' => $c->nomes(array_keys($resumo['lojas'])),
+        $envios = $aba === 'envios' ? $this->envios() : null;
+        $ids = [...array_keys($resumo['lojas']), ...array_keys($resumo['meta']['lojas']), ...($envios['lojas'] ?? [])];
+        return $this->tela('plataforma/custos/inicio', 'custos', 'Custos das APIs', ['aba' => $aba, 'mes' => $mes, 'r' => $resumo, 'config' => $config, 'desde' => $c->desde(), 'nomes' => $c->nomes($ids), 'envios' => $envios,
+            'precosMes' => $c->precos($mes), 'anterior' => $aba === 'resumo' ? $c->resumo(date('Y-m', (int) strtotime($mes . '-01 -1 month')))['total'] : 0.0,
             'alertas' => $mes === date('Y-m') ? $c->alertas($resumo, $config) : [], 'precos' => $c->precos(date('Y-m')), 'itens' => $c->itensDePreco(),
             'erros' => $r->erros ?? [], 'erroGeral' => $r?->mensagem, 'enviado' => $r !== null ? $_POST : [], ...$this->arquivos()], $r !== null ? 422 : 200);
     }
@@ -46,7 +51,52 @@ final class CustosController extends BasePlataforma
         }
         $mes = $this->mes();
         $resumo = $c->resumo($mes);
-        return $this->tela('plataforma/custos/api', 'custos', CustosApi::APIS[$api][0], ['api' => $api, 'mes' => $mes, 'r' => $resumo, 'config' => $c->config(), 'nomes' => $c->nomes(array_keys($resumo['lojas'])), ...$this->arquivos()]);
+        return $this->tela('plataforma/custos/api', 'custos', CustosApi::APIS[$api][0], ['api' => $api, 'mes' => $mes, 'r' => $resumo, 'precosMes' => $c->precos($mes), 'config' => $c->config(), 'nomes' => $c->nomes([...array_keys($resumo['lojas']), ...array_keys($resumo['meta']['lojas'])]), ...$this->arquivos()]);
+    }
+
+    /** Dados da aba Envios; null = a tabela ainda nao foi criada. @return array<string,mixed>|null */
+    private function envios(): ?array
+    {
+        $s = new EnviosMensagens($this->db);
+        if (!$s->disponivel()) {
+            return null;
+        }
+        $f = EnviosMensagens::filtros($_GET);
+        $resumo = $s->resumo($f);
+        $pagina = is_string($_GET['pagina'] ?? null) && ctype_digit($_GET['pagina']) ? (int) substr($_GET['pagina'], 0, 7) : 1;
+        $pagina = max(1, min($pagina, (int) ceil($resumo['total'] / EnviosMensagens::POR_PAGINA)));
+        return ['filtros' => $f, 'resumo' => $resumo, 'pagina' => $pagina, 'linhas' => $s->pagina($f, $pagina), 'lojas' => $s->lojas()];
+    }
+
+    /** Planilha dos envios filtrados, com o telefone completo. */
+    public function exportarEnvios(): Response
+    {
+        if ($r = $this->entrar()) {
+            return $r;
+        }
+        $s = new EnviosMensagens($this->db);
+        if (!$s->disponivel()) {
+            return $this->voltar(self::URL, 'erro', 'Planilha ainda não disponível.');
+        }
+        $f = EnviosMensagens::filtros($_GET);
+        $linhas = $s->planilha($f);
+        $nomes = (new CustosApi($this->db))->nomes(array_column($linhas, 'loja'));
+        Auditoria::registrar($this->usuario, 'Custos das APIs: envios exportados', $f['de'] . ' a ' . $f['ate'] . ' (' . count($linhas) . ' linhas, com telefone).');
+        return $this->csv('envios-' . $f['de'] . '-a-' . $f['ate'], ['Data', 'Hora', 'Loja', 'Telefone', 'Por quê', 'Canal', 'Situação', 'Motivo da falha', 'Cobrança', 'Custo estimado (R$)', 'Quem paga'], array_map(static function (array $l) use ($nomes): array {
+            $em = (int) strtotime((string) $l['criado_em']);
+            return [date('d/m/Y', $em), date('H:i:s', $em), FiltrosRelatorios::csvSeguro($l['loja'] === 0 ? 'Plataforma' : ($nomes[$l['loja']] ?? 'Loja excluída (' . $l['loja'] . ')')), $l['destino'] === null ? '' : EnviosMensagens::telefone($l['destino'], true),
+                $l['motivo_texto'], EnviosMensagens::CANAIS[$l['canal']][0] ?? '', EnviosMensagens::SITUACOES[$l['situacao_chave']][0], $l['erro_texto'] ?? '', $l['custo']['tipo'] === 'pago' ? 'Cobrada' : $l['custo']['texto'],
+                number_format($l['custo']['valor'], 4, ',', ''), $l['custo']['tipo'] !== 'pago' ? '' : ($l['canal'] === 'oficial' && $l['loja'] > 0 ? 'Loja' : 'Plataforma')];
+        }, $linhas));
+    }
+
+    /** Consulta a Meta na hora, sem esperar a rotina. */
+    public function atualizarMeta(): Response
+    {
+        if ($r = $this->entrar(true)) {
+            return $r;
+        }
+        return $this->responder((new CustosMeta($this->db))->atualizarAgora(), self::URL . '/api/meta');
     }
 
     public function precos(): Response
@@ -89,15 +139,23 @@ final class CustosController extends BasePlataforma
         $resumo = $c->resumo($mes);
         $nomes = $c->nomes(array_keys($resumo['lojas']));
         Auditoria::registrar($this->usuario, 'Custos das APIs: planilha exportada', $mes . ' (' . count($resumo['linhas']) . ' linhas).');
+        return $this->csv('custos-apis-' . $mes, ['Dia', 'API', 'Recurso', 'Loja', 'Chamadas', 'Erros', 'Tokens de entrada', 'Tokens de saída', 'Segundos de áudio', 'Pagamentos', 'Mensagens cobradas pela Meta', 'Custo (R$)', 'Origem do valor'], array_map(static function (array $l) use ($nomes): array {
+            $loja = $l['loja'] === 0 ? 'Plataforma' : ($nomes[$l['loja']] ?? 'Loja excluída (' . $l['loja'] . ')');
+            return [$l['dia'], CustosApi::APIS[$l['api']][0], FiltrosRelatorios::csvSeguro((string) $l['recurso']), FiltrosRelatorios::csvSeguro($loja), $l['chamadas'], $l['erros'], $l['entrada'], $l['saida'], $l['segundos'], $l['pagamentos'] ?? 0,
+                $l['volume'] ?? 0, number_format($l['custo'], 6, ',', ''), isset($l['informado']) ? 'Informado pela Meta' : 'Estimado'];
+        }, $resumo['linhas']));
+    }
+
+    /** @param list<string> $titulos @param list<list<mixed>> $linhas */
+    private function csv(string $nome, array $titulos, array $linhas): Response
+    {
         $saida = fopen('php://temp', 'r+');
         fwrite($saida, "\xEF\xBB\xBF");
-        fputcsv($saida, ['Dia', 'API', 'Recurso', 'Loja', 'Chamadas', 'Erros', 'Tokens de entrada', 'Tokens de saída', 'Segundos de áudio', 'Pagamentos', 'Custo estimado (R$)'], ';', '"', '');
-        foreach ($resumo['linhas'] as $l) {
-            $loja = $l['loja'] === 0 ? 'Plataforma' : ($nomes[$l['loja']] ?? 'Loja excluída (' . $l['loja'] . ')');
-            fputcsv($saida, [$l['dia'], CustosApi::APIS[$l['api']][0], FiltrosRelatorios::csvSeguro((string) $l['recurso']), FiltrosRelatorios::csvSeguro($loja), $l['chamadas'], $l['erros'], $l['entrada'], $l['saida'], $l['segundos'], $l['pagamentos'] ?? 0, number_format($l['custo'], 6, ',', '')], ';', '"', '');
+        foreach ([$titulos, ...$linhas] as $l) {
+            fputcsv($saida, $l, ';', '"', '');
         }
         rewind($saida);
-        return new Response((string) stream_get_contents($saida), 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="custos-apis-' . $mes . '.csv"', 'Cache-Control' => 'no-store']);
+        return new Response((string) stream_get_contents($saida), 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="' . $nome . '.csv"', 'Cache-Control' => 'no-store']);
     }
 
     private function mes(): string
@@ -109,6 +167,6 @@ final class CustosController extends BasePlataforma
     /** @return array<string,list<string>> */
     private function arquivos(): array
     {
-        return ['pageStyles' => ['css/visao-geral.css', 'css/influenciadores.css', 'css/custos.css'], 'pageScripts' => ['js/forms.js']];
+        return ['pageStyles' => ['css/visao-geral.css', 'css/influenciadores.css', 'css/plataforma-gestao.css', 'css/custos.css'], 'pageScripts' => ['js/forms.js']];
     }
 }

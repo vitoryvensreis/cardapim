@@ -39,9 +39,11 @@ class ClienteHttp
                 : $this->viaStream(strtoupper($metodo), $url, $linhas, $corpo);
         } catch (ErroHttp $erro) {
             MedidorApi::registrar($url, $original, null);
+            RegistroEnvios::registrar($url, $original, null);
             throw $erro;
         }
         MedidorApi::registrar($url, $original, $resposta);
+        RegistroEnvios::registrar($url, $original, $resposta);
         return $resposta;
     }
 
